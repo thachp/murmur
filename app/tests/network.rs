@@ -220,3 +220,20 @@ fn locked_devices_relay_and_release_pieces_but_read_nothing() {
     assert!(v[2].node.item(&w).is_some() && ev.contains(&Event::New(w)));
     assert_eq!(v[2].node.spot(&id), Some("fountain"));
 }
+
+#[tokio::test]
+async fn chat_reaches_friends_through_a_stranger_who_cannot_read_it() {
+    let mut n = friends(3);
+    let (a, c) = (n[0].key(), n[2].key());
+    n.insert(1, node());
+    let mut all = line(n).await; // a, stranger, b, c
+    assert!(all[0].chat("see you at six".into(), None));
+    until(&mut all, "chat", |v| v[2].engine.node.chats().len() == 1 && v[3].engine.node.chats().len() == 1).await;
+    assert!(all[1].engine.node.chats().is_empty() && !all[1].engine.have().is_empty());
+    assert!(all[0].chat("only for c".into(), Some(c)));
+    until(&mut all, "private chat", |v| v[3].engine.node.chats().len() == 2 && v[2].engine.have().len() == 2).await;
+    assert_eq!(all[2].engine.node.chats().len(), 1);
+    assert!(all[3].engine.node.chats().iter().all(|m| m.author == a));
+    let (mut alone, _) = start(node(), vec![]).await;
+    assert!(!alone.chat("anyone?".into(), None));
+}

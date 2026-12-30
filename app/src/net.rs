@@ -94,7 +94,7 @@ impl Session {
                 Ok(Behaviour {
                     limits: connection_limits::Behaviour::new(connection_limits::ConnectionLimits::default()
                         .with_max_established(Some(MAX_PEERS)).with_max_established_per_peer(Some(2))),
-                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/2"), rr::ProtocolSupport::Full)], rr::Config::default()),
+                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/3"), rr::ProtocolSupport::Full)], rr::Config::default()),
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(24 * 3600)))
@@ -114,6 +114,11 @@ impl Session {
     pub fn say(&mut self, body: Body) -> (Id, Vec<Event>) {
         let (id, out) = self.engine.say(body, now());
         (id, self.done(out))
+    }
+    pub fn chat(&mut self, text: String, to: Option<Key>) -> bool {
+        let (sent, out) = self.engine.chat(text, to, now());
+        self.done(out);
+        sent
     }
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.

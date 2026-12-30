@@ -15,6 +15,11 @@ use tokio::{net::UdpSocket, time::Instant};
 /// Beacons older or newer than this are ignored.
 const MAX_AGE: u64 = 5 * 60;
 
+/// Codes never contain 0, 1 or 8, so someone who types one misread O, I or B.
+pub fn tidy(code: &str) -> String {
+    code.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| match c.to_ascii_uppercase() { '0' => 'O', '1' => 'I', '8' => 'B', c => c }).collect()
+}
+
 #[derive(Clone)]
 pub struct Crowd { secret: [u8; 32], open: bool }
 
@@ -28,7 +33,7 @@ impl Crowd {
     }
     /// Only codes made by `new_code` are accepted, as people pick guessable ones.
     pub fn join(code: &str) -> Option<Self> {
-        let c: String = code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
+        let c = tidy(code);
         let raw = BASE32_NOPAD.decode(c.as_bytes()).ok().filter(|r| r.len() == 10)?;
         // Deliberately slow, to make guessing dearer still.
         let mut secret = [0; 32];
@@ -134,6 +139,8 @@ mod tests {
         assert_eq!(a.link_key(), b.link_key());
         assert_ne!(a.link_key(), other.link_key());
     }
+    #[test]
+    fn lookalike_digits_are_forgiven() { assert_eq!(tidy("ob1-0 8z"), "OBIOBZ"); }
     #[test]
     fn home_made_codes_are_refused() {
         for c in ["", "password", "freedom2026", "AAAA-BBBB", "march on friday"] { assert!(Crowd::join(c).is_none(), "{c}"); }

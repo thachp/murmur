@@ -119,6 +119,7 @@ impl App {
                 let shown = self.s.engine.node.alerts(t).iter().any(|a| a.id == id) || self.node().plans().contains(&id);
                 if shown { if let Some(d) = self.describe(&id) { println!("{d}"); } }
             }
+            Update::Engine(Event::Chat(_)) => {}
             Update::Engine(Event::Confirmed(id) | Event::SpotOpen(id)) => if let Some(d) = self.describe(&id) { println!("\x07{d}"); },
         }
     }

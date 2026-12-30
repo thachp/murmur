@@ -19,6 +19,8 @@ pub enum Event {
     SpotOpen(Id),
     /// Something new to look at, quietly.
     New(Id),
+    /// A chat message from someone else.
+    Chat(Box<Msg>),
 }
 
 /// What to pass on, and what to tell the user.
@@ -91,6 +93,7 @@ impl Engine {
         let id = m.id();
         match self.node.receive(&m, now) {
             Ok(got) => {
+                if got.chat { if m.author != self.node.key() { out.events.push(Event::Chat(Box::new(m))); } return; }
                 if let Some(c) = got.confirmed { out.events.push(Event::Confirmed(c)); }
                 else if self.node.item(&id).is_some() { out.events.push(Event::New(id)); }
                 if let Some(e) = got.echo {
@@ -157,6 +160,16 @@ impl Engine {
         }
         self.catch_up(now, &mut out);
         (id, out)
+    }
+    /// Chat to everyone we've met, or to one of them. False if there is nobody to send to.
+    pub fn chat(&mut self, text: String, to: Option<Key>, now: u64) -> (bool, Out) {
+        let mut out = Out::default();
+        let m = self.node.sign(Body::Chat { text, to, at: now });
+        let env = match to { Some(k) => self.node.seal_for_one(&k, &[m.clone()], now), None => self.node.seal_for_contacts(&[m.clone()], now) };
+        let Some(env) = env else { return (false, out) };
+        self.launch(env, now, &mut out);
+        self.read(m, now, &mut out);
+        (true, out)
     }
     /// Warn everyone in range, strangers included. Not linked to us.
     pub fn shout(&mut self, body: Body, now: u64) -> Out {

@@ -24,6 +24,13 @@ pub const STRANGER_CAP: usize = 300;
 pub const MAX_UNCONFIRMED: usize = 3;
 /// Longest text field, in bytes.
 pub const MAX_TEXT: usize = 200;
+/// Longest chat message, in bytes.
+pub const MAX_CHAT: usize = 1000;
+/// Chat is erased this long after it was written.
+pub const CHAT_LIFE: u64 = 3 * HOUR;
+/// Most chat messages kept, and most kept from any one contact.
+const CHAT_CAP: usize = 300;
+const CHAT_CAP_EACH: usize = 100;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush }
@@ -62,6 +69,9 @@ pub enum Body {
     /// One piece of the key that unlocks the spot. Anyone may carry it: it is
     /// checked against the proposal, not by who sent it.
     SpotPiece { proposal: Id, piece: Vec<u8> },
+    /// Free text from someone we've met. `to` is set if it's for one person only.
+    /// Never spreads further and can't be backed.
+    Chat { text: String, to: Option<Key>, at: u64 },
 }
 
 impl Body {
@@ -204,7 +214,7 @@ impl Default for Policy {
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub enum Reject { BadSignature, Duplicate, Expired, BadTime, UnknownProposal, BadLock, BadPiece, TooLong, TooEarly, Full }
+pub enum Reject { BadSignature, Duplicate, Expired, BadTime, UnknownProposal, BadLock, BadPiece, TooLong, Stranger, NotForUs, TooEarly, Full }
 
 #[derive(Debug, Default)]
 pub struct Received {
@@ -213,6 +223,8 @@ pub struct Received {
     pub confirmed: Option<Id>,
     /// Message this node generated in response and should now send.
     pub echo: Option<Msg>,
+    /// It was a chat message, now last in `chats`.
+    pub chat: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -240,6 +252,7 @@ pub struct Node {
     /// Pieces this phone is responsible for, ready to send when due.
     holding: HashMap<Id, Msg>,
     seen: HashMap<Id, u64>,
+    chats: Vec<Msg>,
 }
 
 impl Node {
@@ -248,7 +261,7 @@ impl Node {
     pub fn random(policy: Policy) -> Self { Self::new(SigningKey::from_bytes(&rand::random()), policy) }
     pub fn new(sk: SigningKey, policy: Policy) -> Self {
         Node { sk: Box::new(sk), policy, direct: HashSet::new(), secrets: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
-            backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new() }
+            backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new(), chats: vec![] }
     }
     pub fn key(&self) -> Key { self.sk.verifying_key().to_bytes() }
     pub fn sign(&self, body: Body) -> Msg { Msg::new(&self.sk, body) }
@@ -286,6 +299,12 @@ impl Node {
         if readers.is_empty() { return None; }
         seal::seal(&postcard::to_stdvec(msgs).ok()?, &readers, now)
     }
+    /// Seal for one contact only.
+    pub fn seal_for_one(&self, k: &Key, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
+        seal::seal(&postcard::to_stdvec(msgs).ok()?, &[self.secrets.get(k)?.0], now)
+    }
+    /// Chat messages still kept, oldest first.
+    pub fn chats(&self) -> &[Msg] { &self.chats }
     /// Seal for everyone who has read the plan: its id is unguessable to others.
     pub fn seal_for_plan(&self, plan: &Id, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
         seal::seal(&postcard::to_stdvec(msgs).ok()?, &[seal::hash("murmur/plan/v0", &[plan])], now)
@@ -389,11 +408,11 @@ impl Node {
 
     /// Everything about the action still held on this phone.
     pub fn held(&self) -> usize {
-        self.items.len() + self.arrival.len() + self.backing.len() + self.confirmed.len() + self.spots.len() + self.pieces.len() + self.holding.len() + self.seen.len()
+        self.items.len() + self.arrival.len() + self.backing.len() + self.confirmed.len() + self.spots.len() + self.pieces.len() + self.holding.len() + self.chats.len() + self.seen.len()
     }
 
     pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> {
-        if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) { return Err(Reject::TooLong); }
+        if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) || matches!(&m.body, Body::Chat { text, .. } if text.len() > MAX_CHAT) { return Err(Reject::TooLong); }
         let id = m.id();
         if self.seen.get(&id).map_or(false, |e| *e > now) { return Err(Reject::Duplicate); }
         if !m.valid() { return Err(Reject::BadSignature); }
@@ -434,6 +453,22 @@ impl Node {
                     else { b.witnesses.insert(m.author); }
                 }
                 (*target, e)
+            }
+            Body::Chat { to, at, .. } => {
+                let me = self.key();
+                if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
+                // So a private message can't be passed off as one to everybody else.
+                if m.author != me && to.map_or(false, |t| t != me) { return Err(Reject::NotForUs); }
+                if *at > now + CLOCK_SKEW { return Err(Reject::BadTime); }
+                let e = at + CHAT_LIFE;
+                if e <= now { return Err(Reject::Expired); }
+                if self.chats.iter().filter(|c| c.author == m.author).count() >= CHAT_CAP_EACH {
+                    if let Some(i) = self.chats.iter().position(|c| c.author == m.author) { self.chats.remove(i); }
+                }
+                if self.chats.len() >= CHAT_CAP { self.chats.remove(0); }
+                self.chats.push(m.clone());
+                self.seen.insert(id, e);
+                return Ok(Received { chat: true, ..Received::default() });
             }
             Body::SpotPiece { proposal, piece } => {
                 let (lock, reveal_at) = self.locked(proposal).ok_or(Reject::UnknownProposal)?;
@@ -492,6 +527,7 @@ impl Node {
     pub fn purge(&mut self, now: u64) {
         self.backing.retain(|_, b| b.expires > now);
         self.seen.retain(|_, e| *e > now);
+        self.chats.retain(|c| matches!(c.body, Body::Chat { at, .. } if at + CHAT_LIFE > now));
         let live = &self.backing;
         self.items.retain(|id, _| live.contains_key(id));
         self.arrival.retain(|id, _| live.contains_key(id));

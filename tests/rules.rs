@@ -266,3 +266,40 @@ fn pair() -> (Node, Node) {
     let env = a.seal_for_contacts(&[p, b], T).unwrap();
     assert!(v.iter().all(|b| b.open(&env).unwrap().len() == 2));
 }
+fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text: text.into(), to, at: T }) }
+#[test] fn chat_is_only_taken_from_people_i_met() {
+    let (mut me, f) = world(2);
+    assert!(me.receive(&chat(&f[0], "hi", None), T).unwrap().chat);
+    assert_eq!(me.receive(&chat(&stranger(), "go to the bridge", None), T).unwrap_err(), Reject::Stranger);
+    // Passed on by someone else, a private message to a third person is refused.
+    assert_eq!(me.receive(&chat(&f[0], "just for f1", Some(f[1].key())), T).unwrap_err(), Reject::NotForUs);
+    let k = me.key();
+    assert!(me.receive(&chat(&f[0], "just for you", Some(k)), T).unwrap().chat);
+    assert_eq!(me.chats().len(), 2);
+    assert!(me.alerts(T).is_empty() && me.plans().is_empty());
+}
+#[test] fn vouched_strangers_cannot_chat_either() {
+    let mut me = Node::new(sk(), Policy { vouches_needed: Some(1), ..Policy::default() });
+    let (a, x) = (stranger(), stranger());
+    me.met_in_person(a.key()); me.add_vouch(&a.vouch_for(x.key()));
+    assert!(me.trusts(&x.key()));
+    assert_eq!(me.receive(&chat(&x, "hi", None), T).unwrap_err(), Reject::Stranger);
+}
+#[test] fn chat_is_limited_and_erased() {
+    let (mut me, f) = world(2);
+    assert_eq!(me.receive(&chat(&f[0], &"x".repeat(MAX_CHAT + 1), None), T).unwrap_err(), Reject::TooLong);
+    me.receive(&chat(&f[1], "keep me", None), T).unwrap();
+    for i in 0..400 { me.receive(&chat(&f[0], &i.to_string(), None), T).unwrap(); }
+    assert!(me.chats().len() <= 101 && me.chats().iter().any(|c| c.author == f[1].key()), "one contact can't push out another");
+    me.purge(T + CHAT_LIFE);
+    assert_eq!(me.held(), 0);
+}
+#[test] fn longest_chat_fits_and_reaches_only_its_reader() {
+    let (mut a, mut b, mut c) = (stranger(), stranger(), stranger());
+    a.befriend(b.key()); a.befriend(c.key()); b.befriend(a.key()); c.befriend(a.key());
+    let m = chat(&a, &"س".repeat(MAX_CHAT / 2), Some(b.key()));
+    let env = a.seal_for_one(&b.key(), &[m.clone()], T).unwrap();
+    assert_eq!(b.open(&env), Some(vec![m.clone()]));
+    assert_eq!(c.open(&env), None);
+    assert_eq!(env.len(), a.seal_for_contacts(&[chat(&a, "hi", None)], T).unwrap().len());
+}
