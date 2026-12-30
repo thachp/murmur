@@ -1,0 +1,14 @@
+[package]
+name = "bt-test"
+version = "0.1.0"
+edition = "2021"
+description = "Checks whether two computers can swap messages over Bluetooth. Not part of murmur itself."
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+btleplug = "0.13.7"
+ble-peripheral-rust = "0.2.0"
+futures = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+uuid = "1"
+rand = "0.8"
+sha2 = "0.10"

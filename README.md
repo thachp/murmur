@@ -156,6 +156,15 @@ With about 8 outside contacts, the default reaches 63%, but 3 moles reach 32%.
 The crowd layout, friendships and 40% confirm rate are made-up assumptions.
 Use the table to compare rules, not to predict a real protest.
 
+## Bluetooth
+
+Not in murmur yet. `bt-test` only checks whether two computers can find each other
+and swap messages over Bluetooth. Run it on both within two minutes:
+
+    cargo run --release -p bt-test
+
+It isn't hidden or encrypted, and sends only test data.
+
 ## Known gaps
 
 - **Hiding has limits.** Anyone with the crowd code, including a plant, can see the
