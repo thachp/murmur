@@ -1,0 +1,190 @@
+import CoreLocation
+import SwiftUI
+
+/// Where this phone is. Worked out by the phone itself; never sent anywhere from here.
+@MainActor @Observable
+final class Position: NSObject, CLLocationManagerDelegate {
+    var here: CLLocationCoordinate2D?
+    var refused = false
+    var asked = false
+    @ObservationIgnored private let gps = CLLocationManager()
+    override init() {
+        super.init()
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "demo") != nil { here = .init(latitude: 35.6892, longitude: 51.389); asked = true; return }
+        #endif
+        gps.delegate = self
+        gps.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        gps.distanceFilter = 20
+    }
+    func ask() { asked = true; gps.requestWhenInUseAuthorization() }
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        let s = m.authorizationStatus
+        Task { @MainActor in
+            refused = s == .denied || s == .restricted
+            if s == .authorizedWhenInUse || s == .authorizedAlways { asked = true; gps.startUpdatingLocation() }
+        }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations all: [CLLocation]) {
+        guard let c = all.last?.coordinate else { return }
+        Task { @MainActor in here = c }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
+    func away(_ s: Square) -> Away? { here.flatMap { murmur_away(s, $0) } }
+}
+private func murmur_away(_ s: Square, _ c: CLLocationCoordinate2D) -> Away? { away(square: s, lat: c.latitude, lon: c.longitude) }
+
+struct Spot: Hashable, Identifiable { var east = 0, north = 0; var id: Self { self } }
+
+struct Around: View {
+    @Environment(Model.self) private var model
+    @State private var position = Position()
+    @State private var warning: Spot?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Header(title: "Around you", under: model.now.near == 0 ? "Looking for phones nearby" : "\(model.now.near) connected, no internet")
+            ScrollView {
+                VStack(spacing: 10) {
+                    if position.here != nil {
+                        Grid7(marks: marks, picked: nil) { warning = $0 }
+                        Text("North is up. Each square is about 100 meters. Tap one to warn about it.").font(.footnote).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading)
+                    } else { place }
+                    if model.now.alerts.isEmpty { Text("No warnings right now").foregroundStyle(Color.quiet).padding(.vertical, 20) }
+                    ForEach(model.now.alerts) { a in Row(a: a, away: a.square.flatMap(position.away)) }
+                }
+                .padding(16)
+            }
+            Button("Send a warning") { warning = Spot() }.buttonStyle(Big()).disabled(position.here == nil).padding(.horizontal, 16).padding(.bottom, 10)
+        }
+        .background(Color.ink)
+        .sheet(item: $warning) { Warn(spot: $0, position: position) }
+    }
+    private var place: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(position.refused ? "Location is off for murmur" : position.asked ? "Finding where you are..." : "Where are you?").font(.headline)
+            Text(position.refused ? "Turn it on in Settings to see how far away a danger is, and to send warnings." : "murmur needs your location to show how far away a danger is. It works without internet, and is only sent if you send a warning, as a square of about 100 meters.").foregroundStyle(Color.quiet)
+            if position.refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Small()) }
+            else if !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.panel, in: .rect(cornerRadius: 14))
+    }
+    private var marks: [Spot: Alert] {
+        var m: [Spot: Alert] = [:]
+        for a in model.now.alerts { if let s = a.square, let w = position.away(s) { let k = Spot(east: Int(w.east), north: Int(w.north)); if m[k] == nil { m[k] = a } } }
+        return m
+    }
+
+    private struct Row: View {
+        @Environment(Model.self) private var model
+        let a: Alert, away: Away?
+        var body: some View {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(a.sure ? (a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)") : "Unconfirmed, may be false. From \(a.from.isEmpty ? "you" : a.from)").font(.subheadline)
+                        .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
+                }
+                Spacer(minLength: 0)
+                if a.sure || a.backed { Text(ago(a.at)).font(.subheadline.weight(.semibold)) }
+                else { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()) }
+            }
+            .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
+            .background(a.sure ? Color.amber : .clear, in: .rect(cornerRadius: 14))
+            .overlay { if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
+        }
+        private var title: String {
+            guard let d = a.danger else { return "Go: \(a.text)" }
+            return "\(d.name), \(away?.words ?? "place unknown")"
+        }
+    }
+}
+
+/// You in the middle, three squares each way.
+struct Grid7: View {
+    let marks: [Spot: Alert], picked: Spot?
+    let tap: (Spot) -> Void
+    var body: some View {
+        Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+            ForEach(0..<7, id: \.self) { row in
+                GridRow { ForEach(0..<7, id: \.self) { col in cell(Spot(east: col - 3, north: 3 - row)) } }
+            }
+        }
+    }
+    private func cell(_ s: Spot) -> some View {
+        let a = marks[s], me = s == Spot()
+        return Button { tap(s) } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6).fill(a?.sure == true ? Color.amber : Color.panel)
+                if let a, !a.sure { RoundedRectangle(cornerRadius: 6).stroke(Color.quiet, style: .init(lineWidth: 1.5, dash: [4, 3])) }
+                if picked == s { RoundedRectangle(cornerRadius: 6).stroke(Color.sky, lineWidth: 3) }
+                if let d = a?.danger { Image(systemName: d.icon).foregroundStyle(a?.sure == true ? Color.onAmber : Color.quiet) }
+                else if me { Circle().fill(Color.sky).padding(14) }
+            }
+            .aspectRatio(1, contentMode: .fit)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(a?.danger.map { "\($0.name), \(a?.sure == true ? "confirmed" : "unconfirmed"), " } ?? "")\(words(s))")
+    }
+}
+func words(_ s: Spot) -> String {
+    if s == Spot() { return "where you are" }
+    func part(_ n: Int, _ plus: String, _ minus: String) -> String? { n == 0 ? nil : "\(abs(n)) \(abs(n) == 1 ? "square" : "squares") \(n > 0 ? plus : minus)" }
+    return [part(s.north, "north", "south"), part(s.east, "east", "west")].compactMap { $0 }.joined(separator: ", ")
+}
+
+struct Warn: View {
+    @Environment(Model.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State var spot: Spot
+    let position: Position
+    @State private var danger: Danger?
+    @State private var everyone = false
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("What do you see?").font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                        ForEach(Danger.allCases) { d in
+                            Button { danger = d } label: { Label(d.name, systemImage: d.icon) }
+                                .buttonStyle(Big(fill: danger == d ? .amber : .raised, text: danger == d ? .onAmber : .paper))
+                                .accessibilityAddTraits(danger == d ? .isSelected : [])
+                        }
+                    }
+                    Text("Where? \(words(spot).prefix(1).uppercased() + words(spot).dropFirst())").font(.headline).padding(.top, 8)
+                    Grid7(marks: [:], picked: spot) { spot = $0 }.frame(maxWidth: 300)
+                    Text("Who can read it?").font(.headline).padding(.top, 8)
+                    choice("People you've met", "And people they know, once backed", !everyone) { everyone = false }
+                    choice("Everyone nearby", "Strangers too. Not signed by you", everyone) { everyone = true }
+                    TextField("Add a detail (shown once confirmed)", text: $note, axis: .vertical).autocorrectionDisabled()
+                        .padding(14).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
+                }
+                .padding(16)
+            }
+            .safeAreaInset(edge: .bottom) { Button("Send warning", action: send).buttonStyle(Big()).disabled(danger == nil).padding(16).background(Color.ink) }
+            .background(Color.ink)
+            .navigationTitle("Send a warning").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .foregroundStyle(Color.paper)
+    }
+    private func choice(_ title: String, _ under: String, _ on: Bool, _ pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack {
+                VStack(alignment: .leading) { Text(title).font(.body.weight(.semibold)); Text(under).font(.subheadline).foregroundStyle(Color.quiet) }
+                Spacer()
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.sky : Color.quiet).font(.title3)
+            }
+            .padding(14).background(Color.panel, in: .rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    private func send() {
+        guard let danger, let c = position.here, let at = squareAt(lat: c.latitude, lon: c.longitude, east: Int32(spot.east), north: Int32(spot.north)) else { return }
+        let (note, everyone) = (note, everyone)
+        Task { if await model.act({ try $0.warn(danger: danger, at: at, note: note, everyone: everyone) }) != nil { dismiss() } }
+    }
+}

@@ -7,6 +7,7 @@ pub mod engine;
 pub mod link;
 pub mod net;
 pub mod plan;
+#[cfg(feature = "terminal")]
 pub mod ui;
 pub mod vault;
 pub mod wipe;

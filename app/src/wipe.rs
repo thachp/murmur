@@ -118,6 +118,7 @@ pub fn lines() -> mpsc::UnboundedReceiver<String> {
     rx
 }
 
+#[cfg(feature = "terminal")]
 /// Returns on Ctrl+C, or when the window is closed or the system shuts down.
 pub async fn alarm() {
     #[cfg(unix)]

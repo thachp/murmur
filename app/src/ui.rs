@@ -358,3 +358,15 @@ mod tests {
         assert!(!row.contains("hunter") && rows.is_empty());
     }
 }
+
+/// A QR code made of half blocks. Dark on light in any colour scheme, as phones expect.
+pub fn qr(text: &str) -> Option<String> {
+    let q = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L).ok()?;
+    let n = q.width() as i32;
+    let dark = |x: i32, y: i32| (0..n).contains(&x) && (0..n).contains(&y) && q[(x as usize, y as usize)] == qrcode::Color::Dark;
+    let rows = (-2..n + 2).step_by(2).map(|y| {
+        let line: String = (-2..n + 2).map(|x| match (dark(x, y), dark(x, y + 1)) { (true, true) => '\u{2588}', (true, false) => '\u{2580}', (false, true) => '\u{2584}', _ => ' ' }).collect();
+        format!("  \x1b[30;107m{line}\x1b[0m")
+    });
+    Some(rows.collect::<Vec<_>>().join("\n"))
+}

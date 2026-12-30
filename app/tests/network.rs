@@ -292,7 +292,8 @@ async fn bluetooth_alone_connects_people_and_a_bridge_joins_it_to_wifi() {
     // Dialling each other at once must settle on a single link, and stay there.
     let mut changes = 0;
     for i in 0..600 { for s in all.iter_mut() { if let Ok(u) = tokio::time::timeout(Duration::from_millis(3), s.step()).await { if i > 200 { changes += u.iter().filter(|u| matches!(u, Update::Peers(..))).count(); } } } }
-    assert_eq!((all[0].peer_count(), all[1].peer_count(), changes), (1, 2, 0));
+    assert_eq!((all[0].peer_count(), all[1].peer_count()), (1, 2));
+    assert!(changes <= 3, "each says it once, when it's steady: {changes}");
 }
 
 #[tokio::test]
@@ -366,4 +367,20 @@ async fn a_shared_code_also_reaches_someone_who_connects_a_moment_later() {
         if got { return; }
     }
     panic!("never shown");
+}
+
+#[tokio::test]
+async fn someone_reached_by_wifi_and_bluetooth_counts_once() {
+    let room = Room::default();
+    let key = Crowd::open().link_key();
+    let (mut a, addr) = start(node(), vec![]).await;
+    let (mut b, _) = start(node(), vec![addr]).await;
+    a.attach(room.enter(key));
+    b.attach(room.enter(key));
+    let mut said = vec![];
+    let end = std::time::Instant::now() + Duration::from_secs(12);
+    while std::time::Instant::now() < end {
+        for s in [&mut a, &mut b] { if let Ok(u) = tokio::time::timeout(Duration::from_millis(3), s.step()).await { said.extend(u.iter().filter_map(|u| if let Update::Peers(n, bt) = u { Some((*n, *bt)) } else { None })); } }
+    }
+    assert!(said.contains(&(1, 1)) && said.iter().all(|c| c.0 <= 1), "{said:?}");
 }

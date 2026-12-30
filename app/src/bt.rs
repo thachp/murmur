@@ -177,23 +177,23 @@ pub async fn dialled(links: &Links, wire: &impl Wire, size: usize) -> Ended {
 /// Service and slot names for this crowd.
 pub fn names(crowd: &[u8; 32]) -> [u128; 3] {
     ["service", "in", "out"].map(|n| {
-        let mut b: [u8; 16] = hash("murmur/bt-name/v0", &[crowd, n.as_bytes()])[..16].try_into().expect("16 bytes");
+        let mut b: [u8; 16] = hash("murmur/bt-name/v1", &[crowd, n.as_bytes()])[..16].try_into().expect("16 bytes");
         b[6] = b[6] & 0x0f | 0x40; // shaped like any random identifier
         b[8] = b[8] & 0x3f | 0x80;
         u128::from_be_bytes(b)
     })
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
 pub fn start(crowd: [u8; 32]) -> Radio { radio::start(crowd) }
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
 pub fn start(_: [u8; 32]) -> Radio {
     let ((cmds, _), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
     let _ = ev.send(BtEvent::Note("Bluetooth works on Mac and Windows only, so far.".into()));
     Radio { cmds, events }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
 mod radio {
     use super::*;
     use ble_peripheral_rust::{gatt::{characteristic::Characteristic as Slot, peripheral_event::*, properties::{AttributePermission as Allow, CharacteristicProperty as Can}, service::Service},
@@ -221,18 +221,21 @@ mod radio {
             }
         });
         let (l, e, o) = (links.clone(), ev.clone(), on.clone());
-        tokio::spawn(async move { if let Err(x) = be_found(l, ids, o).await { let _ = e.send(BtEvent::Note(format!("Others can't find this computer by Bluetooth: {x}. It can still find them."))); } });
+        tokio::spawn(async move { if let Err(x) = be_found(l, ids, o).await { let _ = e.send(BtEvent::Note(format!("Others can't find this {} by Bluetooth: {x}. It can still find them.", if PHONE { "phone" } else { "computer" }))); } });
         tokio::spawn(async move { if let Err(x) = find(links, ids, on).await { let _ = ev.send(BtEvent::Note(format!("Can't look for others by Bluetooth: {x}."))); } });
         Radio { cmds, events }
     }
-    const OFF: &str = "Bluetooth is off, or your terminal isn't allowed to use it";
+    const OFF: &str = if PHONE { "Bluetooth is off, or murmur isn't allowed to use it" } else { "Bluetooth is off, or your terminal isn't allowed to use it" };
+    const PHONE: bool = cfg!(target_os = "ios");
+    /// How long to wait for Bluetooth to come on. On a phone, someone may still be reading the question that asks for it.
+    const PATIENCE: Duration = Duration::from_secs(if PHONE { 3600 } else { 30 });
 
     async fn be_found(links: Links, [service, inn, out]: [Uuid; 3], mut on: watch::Receiver<bool>) -> Res<()> {
         let (tx, mut rx) = mpsc::channel(256);
         // Can only be created once per run, so it's kept and paused instead.
         let mut b = Beacon::new(tx).await?;
         let t = Instant::now();
-        while !b.is_powered().await.unwrap_or(false) { if t.elapsed() > Duration::from_secs(30) { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
+        while !b.is_powered().await.unwrap_or(false) { if t.elapsed() > PATIENCE { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
         b.add_service(&Service { uuid: service, primary: true, characteristics: vec![
             // Acknowledged writes only; the Windows library crashes on the other kind.
             Slot { uuid: inn, properties: vec![Can::Write], permissions: vec![Allow::Writeable], ..Default::default() },
@@ -273,7 +276,7 @@ mod radio {
     async fn find(links: Links, [service, inn, out]: [Uuid; 3], mut on: watch::Receiver<bool>) -> Res<()> {
         let radio = Manager::new().await?.adapters().await?.into_iter().next().ok_or("no Bluetooth on this computer")?;
         let t = Instant::now();
-        while radio.adapter_state().await? != CentralState::PoweredOn { if t.elapsed() > Duration::from_secs(30) { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
+        while radio.adapter_state().await? != CentralState::PoweredOn { if t.elapsed() > PATIENCE { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
         // Who we're talking to, and who to leave alone until when.
         let busy: Arc<Mutex<HashMap<PeripheralId, Option<Instant>>>> = Default::default();
         loop {

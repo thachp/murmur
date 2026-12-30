@@ -1,0 +1,132 @@
+//! Several phones in one room, with a pretend radio.
+use murmur_app::{bt::pretend::Room, crowd::Crowd};
+use murmur_phone::{place::Square, *};
+use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
+
+#[derive(Default)]
+struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<u32>, notes: Mutex<Vec<String>> }
+impl Watcher for Eyes {
+    fn changed(&self, s: Snapshot) { *self.now.lock().unwrap() = s; }
+    fn buzz(&self) { *self.buzzes.lock().unwrap() += 1; }
+    fn note(&self, t: String) { self.notes.lock().unwrap().push(t); }
+}
+struct One { p: Arc<Phone>, e: Arc<Eyes> }
+impl One { fn see(&self) -> Snapshot { self.e.now.lock().unwrap().clone() } }
+
+/// `n` phones that can hear each other, in one crowd.
+fn room(n: usize, need: u32) -> (tokio::runtime::Runtime, Vec<One>) {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let (r, code) = (Room::default(), new_crowd_code());
+    let key = Crowd::join(&code).unwrap().link_key();
+    let v = (0..n).map(|_| {
+        let radio = { let _in = rt.enter(); r.enter(key) };
+        let e = Arc::new(Eyes::default());
+        One { p: Phone::open(Some(code.clone()), need, e.clone(), Some(radio)).unwrap(), e }
+    }).collect();
+    (rt, v)
+}
+fn until(what: &str, f: impl Fn() -> bool) {
+    let t = Instant::now();
+    while !f() { assert!(t.elapsed() < Duration::from_secs(40), "never happened: {what}"); std::thread::sleep(Duration::from_millis(20)); }
+}
+fn all_meet(v: &[One], names: &[&str]) {
+    until("ready", || v.iter().all(|a| !a.see().my_code.is_empty()));
+    for (i, a) in v.iter().enumerate() { for (j, b) in v.iter().enumerate() { if i != j {
+        let Scanned::Person { code } = read_qr(person_qr(b.see().my_code)) else { panic!() };
+        a.p.meet(code, names[j].into()).unwrap();
+    } } }
+    until("everyone reachable", || v.iter().all(|a| a.see().contacts.len() == v.len() - 1 && a.see().contacts.iter().all(|c| c.reachable)));
+}
+
+#[test]
+fn people_meet_chat_and_warn_each_other() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    // A shown code turns up on screens nearby, to be compared by eye.
+    v[0].p.show_code();
+    until("code seen", || v[1].see().nearby == vec![v[0].see().my_code]);
+    assert!(v[0].p.chat("hello?".into(), None).is_err(), "nobody met yet");
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    assert!(v[1].see().nearby.is_empty());
+
+    assert_eq!(v[0].p.chat("hi all".into(), None), Ok(0));
+    assert_eq!(v[1].p.chat("just you".into(), Some(v[0].see().my_code)), Ok(0));
+    until("chat", || v[0].see().chat.len() == 2 && v[2].see().chat.len() == 1);
+    let private = v[0].see().chat.into_iter().find(|l| l.text == "just you").unwrap();
+    assert_eq!((private.from.as_str(), private.only.as_deref(), private.mine), ("Ben", Some("Ben"), false));
+
+    v[0].p.warn(Danger::Gas, Square { x: 5, y: -6 }, "by the fountain".into(), false).unwrap();
+    until("grey warning", || v[1].see().alerts.len() == 1);
+    let a = v[1].see().alerts[0].clone();
+    assert!(!a.sure && a.text.is_empty() && !a.backed && a.from == "Ana" && a.danger == Some(Danger::Gas));
+    assert_eq!(*v[1].e.buzzes.lock().unwrap(), 0);
+    v[1].p.back(a.id).unwrap();
+    until("confirmed", || v.iter().all(|p| p.see().alerts.first().map_or(false, |a| a.sure && a.text == "by the fountain")));
+    assert!(*v[2].e.buzzes.lock().unwrap() > 0 && v[1].see().alerts[0].backed);
+}
+
+#[test]
+fn a_plan_hides_its_place_until_time() {
+    let (_rt, v) = room(3, 2);
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let t = murmur_app::net::now();
+    let plan = |opens, holders| NewPlan { what: "vigil".into(), area: "old town".into(), spot: "courtyard steps".into(), starts: t + 600, opens, holders, me_too: true };
+    let others: Vec<String> = v[0].see().contacts.iter().map(|c| c.code.clone()).collect();
+    assert!(v[0].p.plan(plan(t, vec![])).is_err(), "one holder isn't enough");
+    v[0].p.plan(plan(t + 3, others)).unwrap();
+    until("plan arrives with pieces", || v[1..].iter().all(|p| p.see().plans.first().map_or(false, |p| p.holding)));
+    assert!(v.iter().all(|p| p.see().plans[0].spot.is_none()));
+    v[1].p.back(v[1].see().plans[0].id.clone()).unwrap();
+    until("place appears", || v.iter().all(|p| p.see().plans[0].spot.as_deref() == Some("courtyard steps")));
+}
+
+#[test]
+fn locking_hides_everything_and_five_wrong_tries_wipe_it() {
+    let (_rt, v) = room(2, 2);
+    all_meet(&v, &["Ana", "Ben"]);
+    assert!(v[0].p.lock().is_err(), "no passphrase yet");
+    assert!(v[0].p.set_passphrase("short".into()).is_err());
+    v[0].p.set_passphrase("three random words".into()).unwrap();
+    v[0].p.lock().unwrap();
+    let s = v[0].see();
+    assert!(s.locked && s.contacts.is_empty() && s.my_code.is_empty() && s.crowd.is_none() && s.chat.is_empty());
+    assert!(v[0].p.chat("x".into(), None).is_err());
+    v[1].p.chat("while you were away".into(), None).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(v[0].p.unlock("wrong".into()), Unlocked::Wrong { left: 4 });
+    assert_eq!(v[0].p.unlock("three random words".into()), Unlocked::Open);
+    until("missed message", || v[0].see().chat.len() == 1 && v[0].see().contacts.len() == 1);
+    v[0].p.lock().unwrap();
+    for left in (1..5).rev() { assert_eq!(v[0].p.unlock("wrong".into()), Unlocked::Wrong { left }); }
+    assert_eq!(v[0].p.unlock("wrong".into()), Unlocked::Wiped);
+    assert_eq!(v[0].p.unlock("three random words".into()), Unlocked::Wiped, "too late");
+}
+
+#[test]
+fn burning_makes_someone_new_and_contacts_drop_the_old() {
+    let (_rt, v) = room(2, 2);
+    all_meet(&v, &["Ana", "Ben"]);
+    let old = v[0].see().my_code;
+    v[0].p.burn().unwrap();
+    until("new code", || { let s = v[0].see(); s.my_code != old && s.contacts.is_empty() });
+    until("dropped", || v[1].see().contacts.is_empty());
+    assert!(v[1].e.notes.lock().unwrap().iter().any(|n| n.starts_with("Ana dropped")));
+}
+
+#[test]
+fn codes_and_names_are_checked() {
+    assert_eq!(read_qr("https://example.com".into()), Scanned::Other);
+    assert_eq!(read_qr("MURMUR:MET:ABC".into()), Scanned::Other);
+    let c = new_crowd_code();
+    let Scanned::Crowd { code } = read_qr(crowd_qr(c.clone())) else { panic!() };
+    assert_eq!(Crowd::join(&code).unwrap().link_key(), Crowd::join(&c).unwrap().link_key());
+    assert!(matches!(Phone::open(Some("nonsense".into()), 2, Arc::new(Eyes::default()), None), Err(_)));
+    let (_rt, v) = room(2, 2);
+    until("ready", || v.iter().all(|a| !a.see().my_code.is_empty()));
+    let (me, them) = (v[0].see().my_code, v[1].see().my_code);
+    assert!(v[0].p.meet(me, "me".into()).is_err());
+    assert!(v[0].p.meet(them.clone(), " ".into()).is_err());
+    assert!(v[0].p.meet("junk".into(), "x".into()).is_err());
+    v[0].p.meet(them, "Ben\u{202e}".into()).unwrap();
+    until("clean name", || v[0].see().contacts.first().map_or(false, |c| c.name == "Ben"));
+}

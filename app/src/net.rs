@@ -40,7 +40,8 @@ pub enum Wire {
 
 /// The same three messages, packed smaller for Bluetooth.
 #[derive(Serialize, Deserialize)]
-enum Small { Item(Envelope), Have(Vec<[u8; 8]>), Hello(Key) }
+enum Small { Item(Envelope), Have(Vec<[u8; 8]>), Hello(Key), /// Our network name, so someone reached by Wi-Fi too isn't counted twice.
+    Me(Vec<u8>) }
 /// Limits per sync over Bluetooth, which moves only a few messages a second.
 const BT_HAVE: usize = 300;
 const BT_ITEMS: usize = 25;
@@ -87,6 +88,11 @@ pub struct Session {
     bt_sync_in: u32,
     /// Showing our contact code to newcomers until then.
     showing: Option<Instant>,
+    /// Who each Bluetooth link leads to, if they said.
+    same: HashMap<LinkId, PeerId>,
+    /// The count last reported, and the one waiting to prove it's steady.
+    told: (usize, usize),
+    maybe: (usize, usize),
 }
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
@@ -133,11 +139,13 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0) })
     }
 
-    pub fn peer_count(&self) -> usize { self.peers.len() + self.links.len() }
-    fn count(&self) -> Update { Update::Peers(self.peer_count(), self.links.len()) }
+    /// Different computers and phones connected right now.
+    pub fn peer_count(&self) -> usize { self.peers.len() + self.links.keys().filter(|l| self.same.get(l).map_or(true, |p| !self.peers.contains_key(p))).count() }
+    /// The same, but only once it has held for a moment, so it doesn't jump about.
+    pub fn steady_count(&self) -> usize { self.told.0 }
 
     /// Become someone new, on the network too. The old connections are dropped.
     pub fn burn(&mut self) -> Result<(), Box<dyn Error>> {
@@ -173,8 +181,8 @@ impl Session {
     fn on_bt(&mut self, e: BtEvent) -> Vec<Update> {
         match e {
             BtEvent::Note(n) => vec![Update::Note(n)],
-            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } self.small_sync(id); vec![self.count()] }
-            BtEvent::Down(id) => { if self.links.remove(&id).is_none() { return vec![]; } vec![self.count()] }
+            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.small_sync(id); vec![] }
+            BtEvent::Down(id) => { self.links.remove(&id); self.same.remove(&id); vec![] }
             BtEvent::Msg(id, b) => {
                 let cost = 1.0 + b.len() as f64 / 1000.0;
                 let ok = self.links.get_mut(&id).map_or(false, |l| l.spend(cost));
@@ -184,6 +192,7 @@ impl Session {
                 };
                 match m {
                     Small::Hello(k) => vec![Update::Hello(k)],
+                    Small::Me(p) => { if let Ok(p) = PeerId::from_bytes(&p) { self.same.insert(id, p); } vec![] }
                     Small::Item(env) => self.arrived(vec![env], Via::Bt(id)),
                     Small::Have(ids) => {
                         for env in self.engine.missing_short(&ids.into_iter().collect(), BT_ITEMS, now()) { self.small(id, &Small::Item(env)); }
@@ -288,7 +297,11 @@ impl Session {
             }
             if self.peers.is_empty() { for a in self.fixed.clone() { let _ = self.swarm.dial(a); } }
         }
-        events.into_iter().map(Update::Engine).collect()
+        let mut all: Vec<Update> = events.into_iter().map(Update::Engine).collect();
+        let count = (self.peer_count(), self.links.len().min(self.peer_count()));
+        if count == self.maybe && count != self.told { self.told = count; all.push(Update::Peers(count.0, count.1)); }
+        self.maybe = count;
+        all
     }
 
     fn dial(&mut self, p: PeerId, a: Multiaddr) {
@@ -323,12 +336,12 @@ impl Session {
                 self.peers.insert(peer_id, Budget { left: BUDGET, at: Instant::now() });
                 if self.is_showing() { let w = Wire::Hello(self.engine.node.key()); self.swarm.behaviour_mut().rr.send_request(&peer_id, w); }
                 self.sync(&peer_id);
-                vec![self.count()]
+                vec![]
             }
             SwarmEvent::ConnectionClosed { peer_id, num_established: 0, .. } => {
                 self.peers.remove(&peer_id);
                 if self.peers.is_empty() { if let Some(f) = &mut self.finder { f.hurry(); } }
-                vec![self.count()]
+                vec![]
             }
             SwarmEvent::Behaviour(BehaviourEvent::Rr(rr::Event::Message { peer, message: rr::Message::Request { request, channel, .. }, .. })) => {
                 let _ = self.swarm.behaviour_mut().rr.send_response(channel, ());

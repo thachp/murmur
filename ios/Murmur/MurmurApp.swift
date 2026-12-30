@@ -1,0 +1,63 @@
+import SwiftUI
+
+@main
+struct MurmurApp: App {
+    @UIApplicationDelegateAdaptor(Delegate.self) private var delegate
+    @State private var model = Model()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            Root()
+                .environment(model)
+                // Hides everything from the app switcher, which keeps a picture of the screen.
+                .overlay { if phase != .active { Cover() } }
+                .tint(.sky)
+                .foregroundStyle(Color.paper)
+                .preferredColorScheme(.dark)
+                .onChange(of: phase) { _, now in if now == .background { model.left() } }
+        }
+    }
+}
+
+final class Delegate: NSObject, UIApplicationDelegate {
+    /// Other companies' keyboards can record what is typed.
+    func application(_ application: UIApplication, shouldAllowExtensionPointIdentifier id: UIApplication.ExtensionPointIdentifier) -> Bool { id != .keyboard }
+}
+
+struct Root: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.ink.ignoresSafeArea()
+            if !model.running { Welcome() }
+            else if model.now.locked { LockScreen() }
+            else { Tabs() }
+            if let note = model.note {
+                Text(note).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.raised, in: .rect(cornerRadius: 14)).padding(.horizontal, 12)
+                    .onTapGesture { model.note = nil }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.default, value: model.note)
+    }
+}
+
+struct Cover: View {
+    var body: some View { ZStack { Color.ink.ignoresSafeArea(); Flock().frame(width: 120, height: 120) } }
+}
+
+struct Tabs: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        @Bindable var model = model
+        TabView(selection: $model.tab) {
+            Around().tabItem { Label("Around you", systemImage: "square.grid.3x3") }.tag(Tab.around)
+            Chat().tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
+            Plans().tabItem { Label("Plans", systemImage: "flag") }.tag(Tab.plans)
+            People().tabItem { Label("People", systemImage: "person.2") }.tag(Tab.people)
+        }
+    }
+}
+enum Tab: String { case around, chat, plans, people }

@@ -1,5 +1,5 @@
 [workspace]
-members = ["app", "bt-test"]
+members = ["app", "bt-test", "phone"]
 
 [package]
 name = "murmur"

@@ -368,7 +368,9 @@ impl App {
             "share" => {
                 self.s.hello();
                 let to = if self.s.peer_count() == 0 { "Your code. Nobody is connected yet; it goes to anyone who connects in the next 2 minutes" } else { "Your code, now also on nearby screens" };
-                out!("{to}:\n  {}", code(&self.node().key()));
+                let mine = code(&self.node().key());
+                out!("{to}:\n  {mine}");
+                if let Some(q) = ui::qr(&format!("MURMUR:MET:{}", mine.replace('-', ""))) { out!("{q}\nOr let their phone scan this."); }
             }
             "met" => {
                 let (c, name) = rest.rsplit_once(' ').ok_or("Usage: /met <code or number> <name>")?;
