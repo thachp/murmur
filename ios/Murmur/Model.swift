@@ -73,10 +73,10 @@ final class Model {
     /// Erase everything and close. Ending the app also clears what the screens held in memory.
     func wipe() {
         now = Model.nothing
-        guard let phone else { exit(0) }
+        guard let phone else { Streets.eraseDisk(); exit(0) }
         // In case the core is busy, leave anyway.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) }
-        DispatchQueue.global(qos: .userInteractive).async { phone.wipe(); exit(0) }
+        DispatchQueue.global(qos: .userInteractive).async { phone.wipe(); Streets.eraseDisk(); exit(0) }
     }
 }
 

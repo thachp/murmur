@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}};
 use tokio::sync::mpsc;
 
+pub mod map;
 pub mod place;
 use place::Square;
 

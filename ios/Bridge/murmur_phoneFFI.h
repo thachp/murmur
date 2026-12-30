@@ -390,6 +390,41 @@ void uniffi_murmur_phone_fn_method_watcher_buzz(uint64_t ptr, RustCallStatus *_N
 void uniffi_murmur_phone_fn_method_watcher_note(uint64_t ptr, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_MAPCUTTER
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_MAPCUTTER
+uint64_t uniffi_murmur_phone_fn_clone_mapcutter(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FREE_MAPCUTTER
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FREE_MAPCUTTER
+void uniffi_murmur_phone_fn_free_mapcutter(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_MAPCUTTER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_MAPCUTTER_NEW
+uint64_t uniffi_murmur_phone_fn_constructor_mapcutter_new(double lat, double lon, RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_GIVE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_GIVE
+void uniffi_murmur_phone_fn_method_mapcutter_give(uint64_t ptr, RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_NEXT
+RustBuffer uniffi_murmur_phone_fn_method_mapcutter_next(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_PROGRESS
+double uniffi_murmur_phone_fn_method_mapcutter_progress(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_SIZE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_MAPCUTTER_SIZE
+uint64_t uniffi_murmur_phone_fn_method_mapcutter_size(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_CROWD_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_CROWD_QR
 RustBuffer uniffi_murmur_phone_fn_func_crowd_qr(RustBuffer code, RustCallStatus *_Nonnull out_status
@@ -409,6 +444,11 @@ RustBuffer uniffi_murmur_phone_fn_func_person_qr(RustBuffer code, RustCallStatus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_READ_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_READ_QR
 RustBuffer uniffi_murmur_phone_fn_func_read_qr(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAP_BOUNDS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAP_BOUNDS
+RustBuffer uniffi_murmur_phone_fn_func_map_bounds(RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_AWAY
@@ -705,6 +745,12 @@ uint16_t uniffi_murmur_phone_checksum_func_read_qr(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_BOUNDS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_BOUNDS
+uint16_t uniffi_murmur_phone_checksum_func_map_bounds(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_AWAY
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_AWAY
 uint16_t uniffi_murmur_phone_checksum_func_away(void
@@ -819,9 +865,39 @@ uint16_t uniffi_murmur_phone_checksum_method_watcher_note(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_GIVE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_GIVE
+uint16_t uniffi_murmur_phone_checksum_method_mapcutter_give(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_NEXT
+uint16_t uniffi_murmur_phone_checksum_method_mapcutter_next(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_PROGRESS
+uint16_t uniffi_murmur_phone_checksum_method_mapcutter_progress(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_SIZE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_SIZE
+uint16_t uniffi_murmur_phone_checksum_method_mapcutter_size(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_PHONE_START
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_PHONE_START
 uint16_t uniffi_murmur_phone_checksum_constructor_phone_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_MAPCUTTER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_MAPCUTTER_NEW
+uint16_t uniffi_murmur_phone_checksum_constructor_mapcutter_new(void
     
 );
 #endif

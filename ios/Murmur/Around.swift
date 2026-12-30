@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Where this phone is. Worked out by the phone itself; never sent anywhere from here.
 @MainActor @Observable
@@ -40,15 +41,28 @@ struct Around: View {
     @Environment(Model.self) private var model
     @State private var position = Position()
     @State private var warning: Spot?
+    @State private var streets = Streets()
+    @State private var center = 0
+    @State private var opening = false
 
     var body: some View {
         VStack(spacing: 0) {
             Header(title: "Around you", under: model.now.near == 0 ? "Looking for phones nearby" : "\(model.now.near) connected nearby")
             ScrollView {
                 VStack(spacing: 10) {
-                    if position.here != nil {
-                        Grid7(marks: marks, picked: nil) { warning = $0 }
-                        Text("North is up. Each square is about 100 meters. Tap one to warn about it.").font(.footnote).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading)
+                    if let here = position.here {
+                        if streets.has(here) {
+                            StreetMap(here: here, marks: marks, center: center) { warning = $0 }
+                                .id(streets.version).frame(height: 380).clipShape(.rect(cornerRadius: 14))
+                                .overlay(alignment: .topTrailing) { Button { center += 1 } label: { Image(systemName: "location.fill").frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }.accessibilityLabel("Back to where you are").padding(8) }
+                                .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
+                        } else { Grid7(marks: marks, picked: nil) { warning = $0 } }
+                        HStack(alignment: .top) {
+                            Text("Each square is about 100 meters. Tap one to warn about it.").font(.footnote).foregroundStyle(Color.quiet)
+                            Spacer()
+                            if streets.covers != nil { options(here) }
+                        }
+                        if !streets.has(here) || streets.progress != nil { offer(here) }
                     } else { place }
                     if model.now.alerts.isEmpty { Text("No warnings right now").foregroundStyle(Color.quiet).padding(.vertical, 20) }
                     ForEach(model.now.alerts) { a in Row(a: a, away: a.square.flatMap(position.away)) }
@@ -58,10 +72,40 @@ struct Around: View {
             Button("Send a warning") { warning = Spot() }.buttonStyle(Big()).disabled(position.here == nil).padding(.horizontal, 16).padding(.bottom, 10)
         }
         .background(Color.ink)
+        .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
         #if DEBUG
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "demo") == "streets", let here = position.here { streets.save(around: here, model) }
+        }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
         .sheet(item: $warning) { Warn(spot: $0, position: position) }
+    }
+    private func offer(_ here: CLLocationCoordinate2D) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let p = streets.progress {
+                Text(streets.megabytes == 0 ? "Finding your streets..." : "Saving the map, \(streets.megabytes) MB").font(.headline)
+                ProgressView(value: p).tint(.sky)
+                Button("Stop") { streets.stop() }.buttonStyle(Small())
+            } else {
+                Text("Get the streets for this area").font(.headline)
+                Text("Needs internet once, so do it before you need it. The map server sees your internet address and roughly where you are, within about 20 km.").font(.subheadline).foregroundStyle(Color.quiet)
+                HStack {
+                    Button("Save the map") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
+                    Button("Open a file") { opening = true }.buttonStyle(Small())
+                }
+                Text("Someone who has it can also send you the file.").font(.footnote).foregroundStyle(Color.quiet)
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.panel, in: .rect(cornerRadius: 14))
+    }
+    private func options(_ here: CLLocationCoordinate2D) -> some View {
+        Menu {
+            ShareLink(item: Streets.file) { Label("Give this map to someone", systemImage: "square.and.arrow.up") }
+            Button("Open a map file", systemImage: "folder") { opening = true }
+            Button("Save this area again", systemImage: "arrow.clockwise") { streets.save(around: here, model) }
+            Button("Delete the map", systemImage: "trash", role: .destructive) { streets.delete() }
+        } label: { Text("Map options").font(.footnote.weight(.semibold)).frame(minHeight: 32) }
     }
     private var place: some View {
         VStack(alignment: .leading, spacing: 12) {

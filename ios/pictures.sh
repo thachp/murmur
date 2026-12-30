@@ -22,6 +22,11 @@ shot() {
 }
 shot welcome
 for s in around warn chat plans newplan people lock; do shot $s -demo $s; done
+# Downloads a real map, so it needs a while.
+xcrun simctl terminate "$phone" $id 2>/dev/null || true
+xcrun simctl launch "$phone" $id -demo streets >/dev/null
+sleep 75
+shot streets -demo around
 shot real -autostart yes
 sleep 40
 xcrun simctl spawn "$phone" launchctl list | grep -q "$id" && echo "still running after 45 seconds" || { echo "it crashed"; find ~/Library/Logs/DiagnosticReports -name "murmur*" -exec head -c 6000 {} \; ; exit 1; }

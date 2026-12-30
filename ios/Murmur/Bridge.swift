@@ -640,6 +640,212 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
+
+
+
+public protocol MapCutterProtocol: AnyObject, Sendable {
+    
+    /**
+     * Hand over exactly the part asked for.
+     */
+    func give(bytes: Data) throws 
+    
+    /**
+     * What to download next. None when the map is finished.
+     */
+    func next()  -> Part?
+    
+    /**
+     * From 0 to 1.
+     */
+    func progress()  -> Double
+    
+    /**
+     * Size of the finished map in bytes. 0 until known.
+     */
+    func size()  -> UInt64
+    
+}
+open class MapCutter: MapCutterProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_murmur_phone_fn_clone_mapcutter(self.handle, $0) }
+    }
+    /**
+     * The map is written to `path` as it comes in.
+     */
+public convenience init(lat: Double, lon: Double, path: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_constructor_mapcutter_new(
+        FfiConverterDouble.lower(lat),
+        FfiConverterDouble.lower(lon),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_murmur_phone_fn_free_mapcutter(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Hand over exactly the part asked for.
+     */
+open func give(bytes: Data)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_mapcutter_give(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What to download next. None when the map is finished.
+     */
+open func next() -> Part?  {
+    return try!  FfiConverterOptionTypePart.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_mapcutter_next(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * From 0 to 1.
+     */
+open func progress() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_mapcutter_progress(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Size of the finished map in bytes. 0 until known.
+     */
+open func size() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_mapcutter_size(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMapCutter: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = MapCutter
+
+    public static func lift(_ handle: UInt64) throws -> MapCutter {
+        return MapCutter(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: MapCutter) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MapCutter {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: MapCutter, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMapCutter_lift(_ handle: UInt64) throws -> MapCutter {
+    return try FfiConverterTypeMapCutter.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMapCutter_lower(_ value: MapCutter) -> UInt64 {
+    return FfiConverterTypeMapCutter.lower(value)
+}
+
+
+
 
 
 
@@ -1429,6 +1635,68 @@ public func FfiConverterTypeAway_lift(_ buf: RustBuffer) throws -> Away {
 }
 
 
+public struct Bounds: Equatable, Hashable {
+    public var south: Double
+    public var west: Double
+    public var north: Double
+    public var east: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(south: Double, west: Double, north: Double, east: Double) {
+        self.south = south
+        self.west = west
+        self.north = north
+        self.east = east
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Bounds: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBounds: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bounds {
+        return
+            try Bounds(
+                south: FfiConverterDouble.read(from: &buf), 
+                west: FfiConverterDouble.read(from: &buf), 
+                north: FfiConverterDouble.read(from: &buf), 
+                east: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Bounds, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.south, into: &buf)
+        FfiConverterDouble.write(value.west, into: &buf)
+        FfiConverterDouble.write(value.north, into: &buf)
+        FfiConverterDouble.write(value.east, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBounds_lift(_ buf: RustBuffer) throws -> Bounds {
+    return try FfiConverterTypeBounds.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBounds_lower(_ value: Bounds) -> RustBuffer {
+    return FfiConverterTypeBounds.lower(value)
+}
+
+
 public struct Contact: Equatable, Hashable {
     /**
      * Their code, as letters.
@@ -1664,6 +1932,63 @@ public func FfiConverterTypeNewPlan_lift(_ buf: RustBuffer) throws -> NewPlan {
 #endif
 @Sendable public func FfiConverterTypeNewPlan_lower(_ value: NewPlan) -> RustBuffer {
     return FfiConverterTypeNewPlan.lower(value)
+}
+
+
+/**
+ * A part of the world map to download.
+ */
+public struct Part: Equatable, Hashable {
+    public var from: UInt64
+    public var length: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(from: UInt64, length: UInt64) {
+        self.from = from
+        self.length = length
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Part: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePart: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Part {
+        return
+            try Part(
+                from: FfiConverterUInt64.read(from: &buf), 
+                length: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Part, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.from, into: &buf)
+        FfiConverterUInt64.write(value.length, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePart_lift(_ buf: RustBuffer) throws -> Part {
+    return try FfiConverterTypePart.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePart_lower(_ value: Part) -> RustBuffer {
+    return FfiConverterTypePart.lower(value)
 }
 
 
@@ -2295,6 +2620,54 @@ fileprivate struct FfiConverterOptionTypeAway: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeBounds: FfiConverterRustBuffer {
+    typealias SwiftType = Bounds?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBounds.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBounds.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePart: FfiConverterRustBuffer {
+    typealias SwiftType = Part?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePart.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePart.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSquare: FfiConverterRustBuffer {
     typealias SwiftType = Square?
 
@@ -2496,6 +2869,17 @@ public func readQr(text: String) -> Scanned  {
 })
 }
 /**
+ * What a map file covers, or None if it isn't a street map we can show.
+ */
+public func mapBounds(path: String) -> Bounds?  {
+    return try!  FfiConverterOptionTypeBounds.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_map_bounds(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
  * Where a square is, seen from this position. None if it can't be anywhere near.
  */
 public func away(square: Square, lat: Double, lon: Double) -> Away?  {
@@ -2548,6 +2932,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_read_qr() != 24081) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_away() != 48205) {
@@ -2607,7 +2994,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_watcher_note() != 17498) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_mapcutter_give() != 31454) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_mapcutter_next() != 33069) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_mapcutter_progress() != 19680) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_mapcutter_size() != 6622) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_constructor_phone_start() != 7250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_constructor_mapcutter_new() != 29234) {
         return InitializationResult.apiChecksumMismatch
     }
 

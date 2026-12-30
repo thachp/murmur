@@ -1,0 +1,10 @@
+import {layers,namedFlavor} from '@protomaps/basemaps';
+import fs from 'fs';
+const f={...namedFlavor('dark'),background:'#10141A',earth:'#161C24',water:'#0F2A3D',buildings:'#1D2530',park_a:'#1A2A22',park_b:'#1A2A22',wood_a:'#1A2A22',wood_b:'#1A2A22',pedestrian:'#1B222C',school:'#1B222C',hospital:'#221F28',industrial:'#1A2028',scrub_a:'#1A2A22',scrub_b:'#1A2A22',other:'#2B3542',minor_a:'#364252',minor_b:'#364252',minor_service:'#2B3542',link:'#44536A',major:'#4A5A70',highway:'#5A6C85',railway:'#2B3542',bridges_other:'#2B3542',bridges_minor:'#364252',bridges_link:'#44536A',bridges_major:'#4A5A70',bridges_highway:'#5A6C85',roads_label_minor:'#A3AEBB',roads_label_minor_halo:'#161C24',roads_label_major:'#C5CDD7',roads_label_major_halo:'#161C24',subplace_label:'#A3AEBB',subplace_label_halo:'#161C24',city_label:'#F2F4F7',city_label_halo:'#161C24',ocean_label:'#7FA6C2'};
+let ls=layers('streets',f,{lang:'en'});
+const fonts=new Set();
+ls=ls.filter(l=>!['pois','roads_shields','roads_oneway'].includes(l.id)).map(l=>{ if(l.layout){ for(const k of Object.keys(l.layout)) if(k.startsWith('icon-')) delete l.layout[k]; if(l.layout['text-font']){ fonts.add(JSON.stringify(l.layout['text-font'])); l.layout['text-font']=['noto']; } } return l; });
+console.log([...fonts], ls.length, ls.map(l=>l.id).join(' '));
+ls=JSON.parse(JSON.stringify(ls).replaceAll('Noto Sans Devanagari Regular v1','noto').replaceAll('Noto Sans Regular','noto'));const txt=JSON.stringify(ls); console.log([...new Set(txt.match(/noto[^"]*/g))]);
+fs.writeFileSync('style.json',JSON.stringify({version:8,name:'murmur streets',glyphs:'GLYPHS',sources:{streets:{type:'vector',url:'STREETS',attribution:'© OpenStreetMap'}},layers:ls}));
+console.log(fs.statSync('style.json').size);

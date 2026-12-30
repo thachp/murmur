@@ -29,6 +29,9 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 - **It has to be open on screen.** iPhones pause apps in the background, and iOS may
   close a paused app. Everything is kept in memory only, so your contacts and
   messages are gone then.
+- **Street map.** One tap saves the streets around you, about 20 km across, for use without
+  internet. The server that has the maps sees your internet address and that rough area.
+  Anyone with the map can pass the file on. Wiping deletes it too.
 - Warnings use squares of about 100 meters, worked out from the phone's own
   location. Laptops show the same squares as plain numbers.
 - Hold to wipe ends the app. Text that was on screen may linger in the phone's
@@ -41,5 +44,8 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 - `ios/Murmur/` (Swift): the screens. `Bridge.swift` and `ios/Bridge/` are generated;
   run `ios/make-bridge.sh` after changing `phone/src`.
 - `ios/build-core.sh`: run by Xcode on every build.
+- `ios/Murmur/Map/`: the map's look and lettering. Streets are © OpenStreetMap contributors (ODbL),
+  cut from the daily maps of the [Protomaps](https://protomaps.com) project and drawn by
+  [MapLibre](https://maplibre.org). `ios/map-style/make.mjs` makes `streets.json`.
 - `ios/pictures.sh`: opens every screen on a simulated iPhone. GitHub runs it on
   each push.

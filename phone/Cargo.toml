@@ -17,6 +17,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 data-encoding = "2.12.0"
+flate2 = "1"
 murmur = { path = ".." }
 murmur-app = { path = "../app", default-features = false }
 postcard = { version = "1", features = ["use-std"] }
