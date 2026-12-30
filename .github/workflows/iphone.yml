@@ -20,11 +20,11 @@ jobs:
         run: |
           xcodebuild -version
           set -o pipefail
-          xcodebuild -project ios/Murmur.xcodeproj -scheme Murmur -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error|warning: |BUILD|Compiling murmur" 
+          xcodebuild -project ios/Murmur.xcodeproj -scheme Murmur -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error:|error\[|Compiling murmur|\*\* BUILD" 
       - name: Build for the simulator
         run: |
           set -o pipefail
-          xcodebuild -project ios/Murmur.xcodeproj -scheme Murmur -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build | grep -E "error|BUILD"
+          xcodebuild -project ios/Murmur.xcodeproj -scheme Murmur -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build | grep -E "error:|error\[|\*\* BUILD"
       - name: Open every screen
         run: ios/pictures.sh build/Build/Products/Debug-iphonesimulator/murmur.app
       - if: always()

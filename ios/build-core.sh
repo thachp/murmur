@@ -3,7 +3,7 @@
 # phone or the simulator.
 set -eu
 cd "$(dirname "$0")/.."
-PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/usr/local/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 if ! command -v cargo >/dev/null; then echo "error: Rust isn't installed. Get it from https://rustup.rs, then press Run again."; exit 1; fi
 out="target/ios/$PLATFORM_NAME"
 mkdir -p "$out"
@@ -15,6 +15,7 @@ for arch in $ARCHS; do
     iphonesimulator-x86_64) t=x86_64-apple-ios ;;
     *) echo "error: murmur doesn't build for $PLATFORM_NAME $arch"; exit 1 ;;
   esac
+  if ! command -v rustup >/dev/null; then echo "error: This Rust can't build for iPhones. Get the one from https://rustup.rs, then press Run again."; exit 1; fi
   rustup target add "$t"
   # A clean environment: Xcode's own settings would break the parts of the build that run on the Mac.
   # Always optimised; the passphrase check takes half a minute otherwise.
