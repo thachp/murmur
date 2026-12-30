@@ -108,7 +108,7 @@ struct Tabs: View {
                 Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(Color.onSky)
                     .frame(width: 66, height: 66).background(Color.sky, in: .circle).padding(5).background(Color.ink, in: .circle)
             }
-            .buttonStyle(.plain).offset(y: -18).padding(.bottom, -22).frame(width: 88)
+            .buttonStyle(.plain).opacity(menu ? 0 : 1).offset(y: -18).padding(.bottom, -22).frame(width: 88)
             .accessibilityLabel("Warn, plan or meet")
             item(.plans, "Plans", "flag")
             item(.people, "People", "person.2")
