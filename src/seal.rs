@@ -1,6 +1,7 @@
 //! Sealed envelopes: what actually travels. A relay sees a time, some random-
 //! looking slots and a fixed-size blob: not the author, the readers, or the kind of message.
 use chacha20poly1305::{aead::{Aead, KeyInit, Payload}, ChaCha20Poly1305, Nonce};
+use curve25519_dalek::MontgomeryPoint;
 use sha2::{Digest, Sha256};
 
 /// How long relays carry an envelope. Longer-lived messages are re-sealed by people who back them.
@@ -28,15 +29,35 @@ fn slot_keys(reader: &[u8; 32], salt: &[u8]) -> ([u8; 32], [u8; 32]) {
     (hash("murmur/slot-tag/v0", &[reader, salt]), hash("murmur/slot-key/v0", &[reader, salt]))
 }
 
-/// Seal `plain` so that holders of any of the `readers` secrets can open it.
-pub fn seal(plain: &[u8], readers: &[[u8; 32]], now: u64) -> Option<Vec<u8>> {
+/// Someone who can open an envelope.
+#[derive(Clone, Copy)]
+pub enum Reader {
+    /// Holder of the private half of this X25519 key.
+    Key([u8; 32]),
+    /// Everyone who knows this secret.
+    Secret([u8; 32]),
+}
+pub fn public_half(private: &[u8; 32]) -> [u8; 32] { MontgomeryPoint::mul_base_clamped(*private).to_bytes() }
+/// None for the few bad keys that would make the result predictable.
+fn meet(private: &[u8; 32], public: &[u8; 32]) -> Option<[u8; 32]> {
+    let p = MontgomeryPoint(*public).mul_clamped(*private).to_bytes();
+    (p != [0; 32]).then_some(p)
+}
+pub fn usable(public: &[u8; 32]) -> bool { meet(&[7; 32], public).is_some() }
+
+/// Seal `plain` so that any of the `readers` can open it. Uses a one-time key that is
+/// thrown away at once, so the sender can't reopen it later either.
+pub fn seal(plain: &[u8], readers: &[Reader], now: u64) -> Option<Vec<u8>> {
     if plain.len() + 4 > BODY || readers.len() > MAX_READERS { return None; }
     let steps = *SLOT_STEPS.iter().find(|n| **n >= readers.len())?;
-    let (salt, key): ([u8; 32], [u8; 32]) = (rand::random(), rand::random());
+    let (once, key): ([u8; 32], [u8; 32]) = (rand::random(), rand::random());
+    let salt = public_half(&once);
     // Every key below is used once, so a fixed nonce is safe.
     let nonce = Nonce::default();
-    let mut slots: Vec<Vec<u8>> = readers.iter().map(|r| {
-        let (tag, wrap) = slot_keys(r, &salt);
+    let mut slots: Vec<Vec<u8>> = readers.iter().filter_map(|r| {
+        let secret = match r { Reader::Key(k) => hash("murmur/reader/v0", &[&meet(&once, k)?, k]), Reader::Secret(s) => *s };
+        Some(slot_keys(&secret, &salt))
+    }).map(|(tag, wrap)| {
         [&tag[..16], &crypt(&wrap).encrypt(&nonce, &key[..]).expect("small input")].concat()
     }).collect();
     while slots.len() < steps { slots.push((0..SLOT).map(|_| rand::random()).collect()); }
@@ -67,6 +88,13 @@ pub fn carry_until(env: &[u8], now: u64) -> Option<u64> {
     (born <= now.saturating_add(crate::CLOCK_SKEW) && now < end).then_some(end)
 }
 
+/// Open with one of our private keys.
+pub fn open_with_key(env: &[u8], private: &[u8; 32]) -> Option<Vec<u8>> {
+    slot_count(env)?;
+    let shared = meet(private, env[9..41].try_into().ok()?)?;
+    open(env, [hash("murmur/reader/v0", &[&shared, &public_half(private)])])
+}
+/// Open with a shared secret.
 pub fn open(env: &[u8], readers: impl IntoIterator<Item = [u8; 32]>) -> Option<Vec<u8>> {
     let n = slot_count(env)?;
     let (head, sealed) = env.split_at(HEAD + n * SLOT);

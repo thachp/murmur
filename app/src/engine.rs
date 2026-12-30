@@ -9,6 +9,8 @@ const CARRY_CAP: usize = 2000;
 const READABLE_ROOM: usize = 500;
 /// Re-seal what we back this often, so it outlives `CARRY_FOR`.
 const REFRESH: u64 = CARRY_FOR * 3 / 4;
+/// Repeat our newest reading key this often, for people who were away.
+const ANNOUNCE: u64 = CARRY_FOR / 2;
 
 pub type Envelope = Vec<u8>;
 
@@ -40,6 +42,7 @@ pub struct Engine {
     early: Vec<Msg>,
     /// While locked: key pieces still owed to a plan, and nothing else about it.
     owed: Vec<(Id, u64, Msg)>,
+    announced: Option<u64>,
 }
 
 /// Everything worth protecting. Encrypted while locked.
@@ -50,7 +53,7 @@ fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![] }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None }
     }
 
     /// Take the private state out, leaving a blank stranger that only relays.
@@ -66,6 +69,7 @@ impl Engine {
     pub fn unlock(&mut self, p: Private, now: u64) -> Out {
         (self.node, self.open, self.mine, self.early) = (p.node, p.open, p.mine, p.early);
         self.owed.clear();
+        self.announced = None;
         for c in self.carry.values_mut() { c.read = false; }
         let mut out = Out::default();
         self.reread(now, &mut out);
@@ -93,6 +97,7 @@ impl Engine {
         let id = m.id();
         match self.node.receive(&m, now) {
             Ok(got) => {
+                if let Some(k) = got.back { return self.fill_in(k, now, out); }
                 if got.chat { if m.author != self.node.key() { out.events.push(Event::Chat(Box::new(m))); } return; }
                 if let Some(c) = got.confirmed { out.events.push(Event::Confirmed(c)); }
                 else if self.node.item(&id).is_some() { out.events.push(Event::New(id)); }
@@ -107,6 +112,19 @@ impl Engine {
         }
     }
 
+    /// A contact can be reached (again): give them what they couldn't get before.
+    fn fill_in(&mut self, k: Key, now: u64, out: &mut Out) {
+        let mut sets: Vec<Vec<Msg>> = self.mine.iter().filter_map(|(id, (votes, _))| Some(std::iter::once(self.node.item(id)?.clone()).chain(votes.clone()).collect())).collect();
+        let me = self.node.key();
+        sets.extend(self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Chat { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(|m| vec![m.clone()]));
+        for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
+    }
+    fn announce(&mut self, now: u64, out: &mut Out) {
+        let new = self.node.turn_keys(now);
+        if new || self.announced.map_or(true, |t| now >= t + ANNOUNCE) {
+            if let Some(env) = self.node.announce_key(now) { self.announced = Some(now); self.launch(env, now, out); }
+        }
+    }
     /// Send our contacts an item together with our votes for it, so it reaches
     /// people who don't know its author.
     fn back(&mut self, target: Id, vote: Option<Msg>, now: u64, out: &mut Out) {
@@ -161,15 +179,17 @@ impl Engine {
         self.catch_up(now, &mut out);
         (id, out)
     }
-    /// Chat to everyone we've met, or to one of them. False if there is nobody to send to.
-    pub fn chat(&mut self, text: String, to: Option<Key>, now: u64) -> (bool, Out) {
+    /// Chat to everyone we've met, or to one of them. Returns how many of them can't
+    /// be reached yet (they get it if they turn up within the hour), or None if there's nobody.
+    pub fn chat(&mut self, text: String, to: Option<Key>, now: u64) -> (Option<usize>, Out) {
         let mut out = Out::default();
+        let readers: Vec<Key> = self.node.contacts().filter(|k| to.map_or(true, |t| t == **k)).copied().collect();
+        if readers.is_empty() { return (None, out); }
         let m = self.node.sign(Body::Chat { text, to, at: now });
         let env = match to { Some(k) => self.node.seal_for_one(&k, &[m.clone()], now), None => self.node.seal_for_contacts(&[m.clone()], now) };
-        let Some(env) = env else { return (false, out) };
-        self.launch(env, now, &mut out);
+        if let Some(env) = env { self.launch(env, now, &mut out); }
         self.read(m, now, &mut out);
-        (true, out)
+        (Some(readers.iter().filter(|k| !self.node.reachable(k, now)).count()), out)
     }
     /// Warn everyone in range, strangers included. Not linked to us.
     pub fn shout(&mut self, body: Body, now: u64) -> Out {
@@ -181,8 +201,11 @@ impl Engine {
     pub fn befriend(&mut self, k: Key, now: u64) -> Option<Out> {
         if !self.node.befriend(k) { return None; }
         let mut out = Out::default();
+        self.node.turn_keys(now);
+        // They need our key before they can send us anything.
+        self.announced = None;
+        self.announce(now, &mut out);
         self.reread(now, &mut out);
-        for id in self.mine.keys().copied().collect::<Vec<_>>() { self.back(id, None, now, &mut out); }
         self.spots(&mut out);
         Some(out)
     }
@@ -191,6 +214,8 @@ impl Engine {
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
         self.carry.retain(|_, c| c.until > now);
+        // While locked we have no contacts, so nothing goes out.
+        self.announce(now, &mut out);
         for (plan, at, m) in std::mem::take(&mut self.owed) {
             if now < at { self.owed.push((plan, at, m)); continue; }
             if let Some(env) = self.node.seal_for_plan(&plan, &[m], now) { self.launch(env, now, &mut out); }

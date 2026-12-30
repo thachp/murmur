@@ -1,6 +1,7 @@
 //! Coordination layer prototype. No networking: a transport (libp2p, Bluetooth)
 //! hands messages to `Node::receive` and sends out whatever `Received` says to.
 pub mod seal;
+use seal::Reader;
 
 use blahaj::{Share, Sharks};
 use chacha20poly1305::{aead::{Aead, KeyInit}, ChaCha20Poly1305, Nonce};
@@ -31,6 +32,13 @@ pub const CHAT_LIFE: u64 = 3 * HOUR;
 /// Most chat messages kept, and most kept from any one contact.
 const CHAT_CAP: usize = 300;
 const CHAT_CAP_EACH: usize = 100;
+/// A new reading key is made this often...
+pub const KEY_TURN: u64 = HOUR;
+/// ...others may seal to it for this long...
+pub const KEY_USE: u64 = 2 * HOUR;
+/// ...and it's destroyed after this, once everything sealed to it has stopped
+/// travelling. Whatever was sealed to it can never be opened again.
+pub const KEY_LIFE: u64 = KEY_USE + seal::CARRY_FOR + 10 * MIN;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush }
@@ -72,6 +80,8 @@ pub enum Body {
     /// Free text from someone we've met. `to` is set if it's for one person only.
     /// Never spreads further and can't be backed.
     Chat { text: String, to: Option<Key>, at: u64 },
+    /// "Seal messages for me to this key from now on." Only between people who've met.
+    Fresh { key: [u8; 32], at: u64 },
 }
 
 impl Body {
@@ -225,6 +235,8 @@ pub struct Received {
     pub echo: Option<Msg>,
     /// It was a chat message, now last in `chats`.
     pub chat: bool,
+    /// A contact we had no current key for can be reached (again).
+    pub back: Option<Key>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -237,8 +249,10 @@ pub struct Node {
     sk: Box<SigningKey>,
     pub policy: Policy,
     direct: HashSet<Key>,
-    /// Per contact: (for sealing to them, for opening from them).
-    secrets: HashMap<Key, ([u8; 32], [u8; 32])>,
+    /// Our recent reading keys, newest last: (private half, made at).
+    reading: Vec<(Box<[u8; 32]>, u64)>,
+    /// Contacts' newest reading keys: (public half, made at).
+    fresh: HashMap<Key, ([u8; 32], u64)>,
     vouches: HashMap<Key, HashSet<Key>>,
     items: HashMap<Id, Msg>,
     /// Order of arrival, so later spam cannot push out what is already shown.
@@ -260,7 +274,7 @@ impl Node {
     #[inline(never)]
     pub fn random(policy: Policy) -> Self { Self::new(SigningKey::from_bytes(&rand::random()), policy) }
     pub fn new(sk: SigningKey, policy: Policy) -> Self {
-        Node { sk: Box::new(sk), policy, direct: HashSet::new(), secrets: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
+        Node { sk: Box::new(sk), policy, direct: HashSet::new(), reading: vec![], fresh: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
             backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new(), chats: vec![] }
     }
     pub fn key(&self) -> Key { self.sk.verifying_key().to_bytes() }
@@ -269,10 +283,9 @@ impl Node {
 
     /// Call after meeting face to face (e.g. scanning a QR code).
     pub fn met_in_person(&mut self, k: Key) { self.direct.insert(k); }
-    /// `met_in_person`, plus the shared secrets needed to exchange sealed messages.
+    /// `met_in_person`, for a key that sealed messages can be sent to.
     pub fn befriend(&mut self, k: Key) -> bool {
-        let (Some(out), Some(inn)) = (self.pair(&k, true), self.pair(&k, false)) else { return false };
-        self.secrets.insert(k, (out, inn));
+        if Self::meeting_key(&k).is_none() { return false; }
         self.met_in_person(k);
         true
     }
@@ -284,45 +297,74 @@ impl Node {
     pub fn add_verified_vouch(&mut self, by: Key, subject: Key) {
         if self.direct.contains(&by) { self.vouches.entry(subject).or_default().insert(by); }
     }
-    /// Secret shared with one contact, for messages in one direction.
-    fn pair(&self, them: &Key, from_me: bool) -> Option<[u8; 32]> {
-        let k = VerifyingKey::from_bytes(them).ok()?;
-        if k.is_weak() { return None; }
-        let shared = k.to_montgomery().mul_clamped(self.sk.to_scalar_bytes()).to_bytes();
-        let me = self.key();
-        let (from, to) = if from_me { (&me, them) } else { (them, &me) };
-        Some(seal::hash("murmur/pair/v0", &[&shared, from, to]))
+    /// The lasting key behind a contact code, used only to deliver `Fresh`.
+    fn meeting_key(k: &Key) -> Option<[u8; 32]> {
+        let k = VerifyingKey::from_bytes(k).ok().filter(|k| !k.is_weak())?;
+        Some(k.to_montgomery().to_bytes()).filter(seal::usable)
     }
-    /// Seal for everyone I've met. None if there is nobody to send to.
+    /// Make a new reading key if it's time, and destroy old ones. True if there is a new one.
+    #[inline(never)]
+    pub fn turn_keys(&mut self, now: u64) -> bool {
+        self.reading.retain(|(_, at)| now < at + KEY_LIFE);
+        self.fresh.retain(|_, (_, at)| now < *at + KEY_USE);
+        // Nobody could use it. Also keeps the blank stand-in of a locked device keyless.
+        if self.direct.is_empty() { return false; }
+        // A key from the future means our clock was set back; don't rely on it.
+        if self.reading.last().map_or(false, |(_, at)| *at <= now + CLOCK_SKEW && now < at + KEY_TURN) { return false; }
+        self.reading.push((Box::new(rand::random()), now));
+        true
+    }
+    /// Our newest reading key, sealed for everyone we've met.
+    pub fn announce_key(&self, now: u64) -> Option<Vec<u8>> {
+        let (k, at) = self.reading.last()?;
+        let readers: Vec<_> = self.direct.iter().filter_map(Self::meeting_key).map(Reader::Key).take(seal::MAX_READERS).collect();
+        if readers.is_empty() { return None; }
+        seal::seal(&postcard::to_stdvec(&[self.sign(Body::Fresh { key: seal::public_half(k), at: *at })][..]).ok()?, &readers, now)
+    }
+    fn reader(&self, k: &Key, now: u64) -> Option<Reader> {
+        self.fresh.get(k).filter(|(_, at)| now < at + KEY_USE).map(|(key, _)| Reader::Key(*key))
+    }
+    /// Whether we have a current key for this contact, so they can be sent anything.
+    pub fn reachable(&self, k: &Key, now: u64) -> bool { self.reader(k, now).is_some() }
+    pub fn contacts(&self) -> impl Iterator<Item = &Key> { self.direct.iter() }
+
+    /// Seal for everyone we've met and have a current key for. None if there is nobody.
     pub fn seal_for_contacts(&self, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
-        let readers: Vec<_> = self.secrets.values().map(|s| s.0).take(seal::MAX_READERS).collect();
+        let readers: Vec<_> = self.direct.iter().filter_map(|k| self.reader(k, now)).take(seal::MAX_READERS).collect();
         if readers.is_empty() { return None; }
         seal::seal(&postcard::to_stdvec(msgs).ok()?, &readers, now)
     }
     /// Seal for one contact only.
     pub fn seal_for_one(&self, k: &Key, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
-        seal::seal(&postcard::to_stdvec(msgs).ok()?, &[self.secrets.get(k)?.0], now)
+        if !self.direct.contains(k) { return None; }
+        seal::seal(&postcard::to_stdvec(msgs).ok()?, &[self.reader(k, now)?], now)
     }
     /// Chat messages still kept, oldest first.
     pub fn chats(&self) -> &[Msg] { &self.chats }
     /// Seal for everyone who has read the plan: its id is unguessable to others.
     pub fn seal_for_plan(&self, plan: &Id, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
-        seal::seal(&postcard::to_stdvec(msgs).ok()?, &[seal::hash("murmur/plan/v0", &[plan])], now)
+        seal::seal(&postcard::to_stdvec(msgs).ok()?, &[Reader::Secret(seal::hash("murmur/plan/v0", &[plan]))], now)
     }
     /// A warning anyone may read, signed with a throwaway key so it can't be tied to us.
     pub fn shout(&self, body: Body, now: u64) -> Option<Vec<u8>> {
         if !matches!(body, Body::Warning { .. }) { return None; }
         let once = SigningKey::from_bytes(&rand::random());
-        seal::seal(&postcard::to_stdvec(&[Msg::new(&once, body)][..]).ok()?, &[seal::hash("murmur/public/v0", &[])], now)
+        seal::seal(&postcard::to_stdvec(&[Msg::new(&once, body)][..]).ok()?, &[Reader::Secret(seal::hash("murmur/public/v0", &[]))], now)
     }
     /// Messages inside, if this envelope is meant for us.
     pub fn open(&self, env: &[u8]) -> Option<Vec<Msg>> {
+        let parse = |b: Vec<u8>| postcard::from_bytes::<Vec<Msg>>(&b).ok();
+        if let Some(b) = self.reading.iter().rev().find_map(|(k, _)| seal::open_with_key(env, k)) { return parse(b); }
         let plans = self.items.iter().filter(|(_, m)| matches!(m.body, Body::Proposal { .. })).map(|(id, _)| seal::hash("murmur/plan/v0", &[id]));
-        if let Some(b) = seal::open(env, self.secrets.values().map(|s| s.1).chain(plans)) { return postcard::from_bytes(&b).ok(); }
+        if let Some(b) = seal::open(env, plans) { return parse(b); }
+        // The lasting key may only bring new reading keys, from people we've added.
+        // Anything else sealed to it would stay readable for as long as we run.
+        if let Some(b) = seal::open_with_key(env, &self.sk.to_scalar_bytes()) {
+            return parse(b).filter(|m| m.iter().all(|m| matches!(m.body, Body::Fresh { .. }) && self.direct.contains(&m.author)));
+        }
         // Only warnings may be public.
         let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
-        let m: Vec<Msg> = postcard::from_bytes(&b).ok()?;
-        m.iter().all(|m| matches!(m.body, Body::Warning { .. })).then_some(m)
+        parse(b).filter(|m| m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
     }
 
     pub fn trusts(&self, k: &Key) -> bool {
@@ -453,6 +495,15 @@ impl Node {
                     else { b.witnesses.insert(m.author); }
                 }
                 (*target, e)
+            }
+            Body::Fresh { key, at } => {
+                if !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
+                if *at > now + CLOCK_SKEW || !seal::usable(key) { return Err(Reject::BadTime); }
+                if now >= at + KEY_USE { return Err(Reject::Expired); }
+                let gone = !self.reachable(&m.author, now);
+                if self.fresh.get(&m.author).map_or(true, |(_, had)| had < at) { self.fresh.insert(m.author, (*key, *at)); }
+                self.seen.insert(id, at + KEY_USE);
+                return Ok(Received { back: gone.then_some(m.author), ..Received::default() });
             }
             Body::Chat { to, at, .. } => {
                 let me = self.key();

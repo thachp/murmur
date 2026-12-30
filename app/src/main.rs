@@ -122,10 +122,11 @@ impl App {
     fn chat(&mut self, text: &str, to: Option<Key>) -> Result<bool, String> {
         if text.is_empty() { return Err("Nothing to send.".into()); }
         if text.len() > MAX_CHAT { return Err(format!("Too long to send: {} of {MAX_CHAT} bytes.", text.len())); }
-        if !self.s.chat(text.into(), to) { return Err("You haven't met anyone yet, so nobody would get this. Type /share to start.".into()); }
+        let Some(away) = self.s.chat(text.into(), to) else { return Err("You haven't met anyone yet, so nobody would get this. Type /share to start.".into()); };
         let m = self.node().chats().last().cloned();
         if let Some(m) = m { out!("{}", self.chat_line(&m)); }
-        if self.s.peer_count() == 0 { out!("{}", grey("* nobody is connected. It goes out if someone turns up within the hour.")); }
+        if away > 0 { out!("{}", grey(&format!("* {away} of them can't get it yet: they aren't around, or haven't added you. They will if that changes within the hour."))); }
+        else if self.s.peer_count() == 0 { out!("{}", grey("* nobody is connected. It goes out if someone turns up within the hour.")); }
         Ok(true)
     }
     /// What to offer for the text typed so far.

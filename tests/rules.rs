@@ -204,7 +204,13 @@ fn stranger() -> Node { Node::new(sk(), Policy::default()) }
 fn pair() -> (Node, Node) {
     let (mut a, mut b) = (stranger(), stranger());
     assert!(a.befriend(b.key()) && b.befriend(a.key()));
+    swap_keys(&mut a, &mut b, T);
     (a, b)
+}
+fn swap_keys(a: &mut Node, b: &mut Node, now: u64) {
+    a.turn_keys(now); b.turn_keys(now);
+    for m in b.open(&a.announce_key(now).unwrap()).unwrap() { let _ = b.receive(&m, now); }
+    for m in a.open(&b.announce_key(now).unwrap()).unwrap() { let _ = a.receive(&m, now); }
 }
 #[test] fn sealed_messages_open_only_for_contacts() {
     let (a, b) = pair();
@@ -223,6 +229,9 @@ fn pair() -> (Node, Node) {
     for other in [a.seal_for_contacts(&[p.clone()], T), a.seal_for_plan(&p.id(), &[piece(&p, &[1; 33])], T),
         a.shout(Body::Warning { hazard: Hazard::Gas, square: (1, 1), note: String::new(), at: T }, T)] {
         assert_eq!(other.unwrap().len(), one.len());
+    }
+    for x in [a.announce_key(T)] {
+        assert_eq!(x.unwrap().len(), one.len());
     }
     for i in [0, 3, 20, 41, one.len() / 2, one.len() - 1] {
         let mut bad = one.clone(); bad[i] ^= 1;
@@ -258,7 +267,7 @@ fn pair() -> (Node, Node) {
 #[test] fn sixty_contacts_and_the_biggest_plan_fit() {
     let mut a = stranger();
     let mut v: Vec<Node> = (0..60).map(|_| stranger()).collect();
-    for b in &mut v { a.befriend(b.key()); b.befriend(a.key()); }
+    for b in &mut v { a.befriend(b.key()); b.befriend(a.key()); swap_keys(&mut a, b, T); }
     let (lock, _) = LockedSpot::lock(&"x".repeat(128), 5, 10).unwrap();
     let t = "y".repeat(MAX_TEXT);
     let p = a.sign(Body::Proposal { what: t.clone(), area: t, starts_at: T + HOUR, reveal_at: T, spot: lock });
@@ -297,9 +306,46 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
 #[test] fn longest_chat_fits_and_reaches_only_its_reader() {
     let (mut a, mut b, mut c) = (stranger(), stranger(), stranger());
     a.befriend(b.key()); a.befriend(c.key()); b.befriend(a.key()); c.befriend(a.key());
+    swap_keys(&mut a, &mut b, T); swap_keys(&mut a, &mut c, T);
     let m = chat(&a, &"س".repeat(MAX_CHAT / 2), Some(b.key()));
     let env = a.seal_for_one(&b.key(), &[m.clone()], T).unwrap();
     assert_eq!(b.open(&env), Some(vec![m.clone()]));
     assert_eq!(c.open(&env), None);
     assert_eq!(env.len(), a.seal_for_contacts(&[chat(&a, "hi", None)], T).unwrap().len());
+}
+#[test] fn old_recordings_cannot_be_opened_even_with_every_key_on_the_device() {
+    let (mut a, mut b) = pair();
+    let recorded = a.seal_for_contacts(&[warn(&a, 1, "by the bank")], T).unwrap();
+    assert!(b.open(&recorded).is_some());
+    // Keys keep turning while both stay in touch.
+    let mut t = T;
+    while t < T + KEY_LIFE { assert!(b.open(&recorded).is_some()); t += 30 * MIN; swap_keys(&mut a, &mut b, t); }
+    assert_eq!(b.open(&recorded), None, "the reader's keys are gone");
+    assert_eq!(a.open(&recorded), None, "the sender never could");
+    let now = a.seal_for_contacts(&[warn(&a, 2, "")], t).unwrap();
+    assert!(b.open(&now).is_some(), "still in touch");
+}
+#[test] fn nothing_is_ever_sealed_to_the_lasting_key_but_new_keys() {
+    let (mut a, mut b) = (stranger(), stranger());
+    a.befriend(b.key()); b.befriend(a.key());
+    a.turn_keys(T); b.turn_keys(T);
+    let m = warn(&a, 1, "");
+    assert!(a.seal_for_contacts(&[m.clone()], T).is_none() && a.seal_for_one(&b.key(), &[m.clone()], T).is_none());
+    // Someone sealing to it anyway is ignored.
+    let lasting = ed25519_dalek::VerifyingKey::from_bytes(&b.key()).unwrap().to_montgomery().to_bytes();
+    let bad = seal::seal(&postcard::to_stdvec(&vec![m]).unwrap(), &[seal::Reader::Key(lasting)], T).unwrap();
+    assert_eq!(b.open(&bad), None);
+    swap_keys(&mut a, &mut b, T);
+    assert!(a.reachable(&b.key(), T) && !a.reachable(&b.key(), T + KEY_USE));
+}
+#[test] fn new_keys_are_only_taken_from_contacts_and_never_go_backwards() {
+    let (mut me, f) = world(1);
+    let fresh = |n: &Node, k: u8, at| n.sign(Body::Fresh { key: seal::public_half(&[k; 32]), at });
+    assert_eq!(me.receive(&fresh(&stranger(), 1, T), T).unwrap_err(), Reject::Stranger);
+    assert_eq!(me.receive(&fresh(&f[0], 2, T), T).unwrap().back, Some(f[0].key()));
+    assert_eq!(me.receive(&fresh(&f[0], 3, T - MIN), T).unwrap().back, None);
+    let env = me.seal_for_one(&f[0].key(), &[], T).unwrap();
+    assert!(seal::open_with_key(&env, &[2; 32]).is_some() && seal::open_with_key(&env, &[3; 32]).is_none());
+    assert!(me.receive(&f[0].sign(Body::Fresh { key: [0; 32], at: T + 1 }), T + 1).is_err());
+    assert!(me.receive(&fresh(&f[0], 4, T + HOUR), T).is_err());
 }

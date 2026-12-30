@@ -84,6 +84,11 @@ Messages hop from peer to peer, strangers included, but strangers can't read the
 - Whoever carries it sees a rounded time, a random-looking block, and at most a
   rough range for how many readers it has (up to 16, 64, 128 or 256). Not the
   author, the readers or the type.
+- Messages are sealed to short-lived reading keys. Everyone makes a new one each hour
+  and destroys it about 3 hours later, so a recording can't be opened after that,
+  even with everything on both computers. Your contact code only delivers new keys.
+- Someone who is away for over 2 hours can't be sent anything until they're back.
+  What they missed in the last hour is then sent again.
 - `shout` sends a warning anyone in range can read, signed with a throwaway key.
 - All computers must run the same version. This one can't talk to older ones.
 
@@ -203,8 +208,9 @@ person can still copy or photograph it.
 - Putting a computer to sleep or hibernating can write memory to disk. Use full-disk
   encryption, and exit murmur first. Some terminals also save what they showed.
 - The download itself, and your terminal's command history, show that you have murmur.
-- Messages can be read by whoever holds a seized, unlocked computer, and with its key,
-  so can older traffic the police recorded. There is no forward secrecy yet.
+- Whoever holds a seized, unlocked computer can read what's on it, and open traffic
+  recorded in about the last 3 hours. Older recordings can't be opened (see below).
+  Key pieces for meeting spots are the exception: anyone who gets the plan can open those.
 - A plant who was trusted by one person can read, and leak, all that person's contacts back.
 - Relays can't tell spam from real sealed messages, so filling their storage is easier than before.
 - The sealing is built from standard parts, but the design is new and unreviewed.

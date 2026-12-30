@@ -108,13 +108,17 @@ fn pass(v: &mut [Engine], envs: Vec<Vec<u8>>, t: u64) -> Vec<Event> {
     ev
 }
 
+/// Everyone's regular housekeeping, which is what hands out reading keys.
+fn settle(v: &mut [Engine], t: u64) { for _ in 0..2 { for i in 0..v.len() { let o = v[i].tick(t); pass(v, o.send, t); } } }
+
 #[test]
 fn friends_of_friends_read_it_once_a_shared_friend_backs_it() {
     // a - b - c: a and c have never met.
     let mut v: Vec<Engine> = (0..3).map(|_| Engine::new(node())).collect();
     let k: Vec<Key> = v.iter().map(|e| e.node.key()).collect();
-    for (x, y) in [(0, 1), (1, 0), (1, 2), (2, 1)] { v[x].befriend(k[y], 1000).unwrap(); }
+    for (x, y) in [(0, 1), (1, 0), (1, 2), (2, 1)] { let o = v[x].befriend(k[y], 1_800_000_000).unwrap(); pass(&mut v, o.send, 1_800_000_000); }
     let t = 1_800_000_000;
+    settle(&mut v, t);
     let (id, out) = v[0].say(Body::Direction { text: "left at the park".into(), at: t }, t);
     pass(&mut v, out.send, t);
     assert!(v[1].node.item(&id).is_some() && v[2].node.item(&id).is_none());
@@ -124,17 +128,40 @@ fn friends_of_friends_read_it_once_a_shared_friend_backs_it() {
 }
 
 #[test]
-fn adding_a_contact_later_opens_what_was_waiting() {
+fn adding_someone_back_later_brings_what_was_said_meanwhile() {
     let mut v: Vec<Engine> = (0..2).map(|_| Engine::new(node())).collect();
     let k: Vec<Key> = v.iter().map(|e| e.node.key()).collect();
     let t = 1_800_000_000;
-    v[0].befriend(k[1], t).unwrap();
-    let (id, out) = v[0].say(police(), now());
-    let t = now();
+    let out = v[0].befriend(k[1], t).unwrap();
     pass(&mut v, out.send, t);
-    assert!(v[1].node.item(&id).is_none());
-    let ev = v[1].befriend(k[0], t).unwrap().events;
-    assert_eq!(ev, vec![Event::New(id)]);
+    let (id, out) = v[0].say(police_at(t), t);
+    pass(&mut v, out.send, t);
+    let (away, out) = v[0].chat("hello?".into(), None, t);
+    assert_eq!(away, Some(1));
+    pass(&mut v, out.send, t);
+    assert!(v[1].node.item(&id).is_none() && v[1].node.chats().is_empty());
+    let out = v[1].befriend(k[0], t).unwrap();
+    pass(&mut v, out.send, t);
+    assert!(v[1].node.item(&id).is_some());
+    assert_eq!(v[1].node.chats().len(), 1);
+}
+
+#[test]
+fn someone_away_for_hours_gets_back_in_touch() {
+    let mut v: Vec<Engine> = friends(2).into_iter().map(Engine::new).collect();
+    let t = 1_800_000_000;
+    settle(&mut v, t);
+    let mut b = v.pop().unwrap();
+    let mut now = t;
+    while now < t + 9 * HOUR { now += 5 * MIN; v[0].tick(now); }
+    let (away, _) = v[0].chat("are you back?".into(), None, now);
+    assert_eq!(away, Some(1), "their old key must not be used");
+    // b was asleep the whole time and wakes up next to a.
+    for e in v[0].missing_from(&Default::default(), now) { b.take(e, now); }
+    v.push(b);
+    settle(&mut v, now);
+    assert_eq!(v[1].node.chats().len(), 1);
+    assert_eq!(v[0].chat("good".into(), None, now).0, Some(0));
 }
 
 #[test]
@@ -142,6 +169,7 @@ fn a_plan_days_away_outlives_the_envelopes_that_carry_it() {
     let mut v: Vec<Engine> = friends(4).into_iter().map(Engine::new).collect();
     let mut late = v.pop().unwrap();
     let t = 1_800_000_000;
+    settle(&mut v, t);
     let (lock, pieces) = LockedSpot::lock("fountain", 2, 3).unwrap();
     let day = 24 * HOUR;
     let (id, out) = v[0].say(Body::Proposal { what: "march".into(), area: "downtown".into(), starts_at: t + 2 * day, reveal_at: t + 2 * day - HOUR, spot: lock }, t);
@@ -160,8 +188,9 @@ fn a_plan_days_away_outlives_the_envelopes_that_carry_it() {
     }
     // Someone turns up two days later and catches up from one peer.
     for e in v[0].missing_from(&Default::default(), now) { late.take(e, now); }
-    assert!(late.node.is_confirmed(&id));
     v.push(late);
+    settle(&mut v, now);
+    assert!(v[2].node.is_confirmed(&id));
     now = t + 2 * day - HOUR;
     let mut ev = vec![];
     for i in 0..v.len() { let out = v[i].tick(now); ev.extend(out.events); ev.extend(pass(&mut v, out.send, now)); }
@@ -197,6 +226,7 @@ async fn outsiders_cannot_connect_and_a_scanner_learns_nothing() {
 fn locked_devices_relay_and_release_pieces_but_read_nothing() {
     let mut v: Vec<Engine> = friends(3).into_iter().map(Engine::new).collect();
     let t = 1_800_000_000;
+    settle(&mut v, t);
     let (lock, pieces) = LockedSpot::lock("fountain", 2, 2).unwrap();
     let (id, out) = v[0].say(Body::Proposal { what: "march".into(), area: "downtown".into(), starts_at: t + HOUR, reveal_at: t + 10 * MIN, spot: lock }, t);
     pass(&mut v, out.send, t);
@@ -208,6 +238,8 @@ fn locked_devices_relay_and_release_pieces_but_read_nothing() {
     let me = v[2].node.key();
     let private = v[2].lock();
     assert!(v[2].node.plans().is_empty() && v[2].node.key() != me);
+    let o = v[2].tick(t); pass(&mut v, o.send, t);
+    assert!(v[2].node.announce_key(t).is_none(), "no reading keys while locked");
     // Something new arrives while locked: carried, not read.
     let (w, out) = v[0].say(police_at(t), t);
     pass(&mut v, out.send, t);
@@ -227,13 +259,13 @@ async fn chat_reaches_friends_through_a_stranger_who_cannot_read_it() {
     let (a, c) = (n[0].key(), n[2].key());
     n.insert(1, node());
     let mut all = line(n).await; // a, stranger, b, c
-    assert!(all[0].chat("see you at six".into(), None));
+    assert_eq!(all[0].chat("see you at six".into(), None).map(|_| ()), Some(()));
     until(&mut all, "chat", |v| v[2].engine.node.chats().len() == 1 && v[3].engine.node.chats().len() == 1).await;
     assert!(all[1].engine.node.chats().is_empty() && !all[1].engine.have().is_empty());
-    assert!(all[0].chat("only for c".into(), Some(c)));
-    until(&mut all, "private chat", |v| v[3].engine.node.chats().len() == 2 && v[2].engine.have().len() == 2).await;
+    assert_eq!(all[0].chat("only for c".into(), Some(c)), Some(0));
+    until(&mut all, "private chat", |v| v[3].engine.node.chats().len() == 2 && v[2].engine.have().len() == v[3].engine.have().len()).await;
     assert_eq!(all[2].engine.node.chats().len(), 1);
     assert!(all[3].engine.node.chats().iter().all(|m| m.author == a));
     let (mut alone, _) = start(node(), vec![]).await;
-    assert!(!alone.chat("anyone?".into(), None));
+    assert_eq!(alone.chat("anyone?".into(), None), None);
 }
