@@ -39,7 +39,7 @@ final class Model {
         defer { starting = false }
         let eyes = Eyes(model: self)
         do {
-            phone = try await onWork { try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep) }
+            phone = try await onWork { try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep, antenna: nil) }
             running = true
             tab = .people
             UIApplication.shared.isIdleTimerDisabled = stayAwake
@@ -50,7 +50,7 @@ final class Model {
         let left: UInt32
         if waiting, let k = Safe.keep {
             let eyes = Eyes(model: self)
-            guard let got = try? await onWork({ resume(keep: k, pass: pass, watcher: eyes) }) else { return }
+            guard let got = try? await onWork({ resume(keep: k, pass: pass, watcher: eyes, antenna: nil) }) else { return }
             switch got {
             case .open(let p):
                 (phone, running, waiting) = (p, true, false)

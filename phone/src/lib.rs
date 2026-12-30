@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
 
+pub mod air;
 pub mod map;
 pub mod place;
+use air::Antenna;
 use place::Square;
 
 uniffi::setup_scaffolding!();
@@ -332,8 +334,9 @@ pub enum Resumed { Open { phone: Arc<Phone> }, Wrong { left: u32 }, Wiped, /// I
     Failed { text: String } }
 /// Come back after the app was closed. Takes a second or two.
 #[uniffi::export]
-pub fn resume(keep: Keep, pass: String, watcher: Arc<dyn Watcher>) -> Resumed { resume_with(keep, pass, watcher, None) }
-pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<Radio>) -> Resumed {
+pub fn resume(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, antenna: Option<Arc<dyn Antenna>>) -> Resumed { resume_on(keep, pass, watcher, fit(antenna)) }
+pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Radio) -> Resumed { resume_on(keep, pass, watcher, Some(radio.into())) }
+fn resume_on(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<Fit>) -> Resumed {
     let Some(mut k) = keep.read() else { return Resumed::Wiped };
     // Counted before trying, so that pulling the plug doesn't help.
     k.tries += 1;
@@ -349,14 +352,20 @@ pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: O
     match Phone::launch(all.crowd, k.need, watcher, Some(keep), radio, Some((l.lock(), plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
 }
 
+/// Makes the radio once we know the crowd.
+struct Fit { wifi: bool, make: Box<dyn FnOnce([u8; 32]) -> Radio + Send> }
+impl From<Radio> for Fit { fn from(r: Radio) -> Self { Fit { wifi: false, make: Box::new(|_| r) } } }
+/// `antenna`: for phones where the app itself runs the Bluetooth.
+fn fit(antenna: Option<Arc<dyn Antenna>>) -> Option<Fit> { antenna.map(|a| Fit { wifi: a.wifi(), make: Box::new(move |c| air::radio(c, a)) }) }
+
 type Job = Box<dyn FnOnce(&mut App) + Send>;
 #[derive(uniffi::Object)]
 pub struct Phone { jobs: mpsc::UnboundedSender<Job> }
 
 impl Phone {
     /// `radio` replaces the real Bluetooth in tests.
-    pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Radio>) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, radio, None) }
-    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Radio>, back: Option<(Lock, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
+    pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Radio) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, Some(radio.into()), None) }
+    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Fit>, back: Option<(Lock, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
         let Some(c) = crowd.as_deref().map_or_else(|| Some(Crowd::open()), Crowd::join) else { return oops("That crowd code isn't right. Check every letter.") };
         let policy = Policy { threshold: need.clamp(2, 10) as usize, ..Policy::default() };
         let (jobs, mut rx) = mpsc::unbounded_channel::<Job>();
@@ -365,15 +374,15 @@ impl Phone {
         std::thread::Builder::new().name("murmur".into()).stack_size(4 << 20).spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
             rt.block_on(async move {
-                // Phones may not search on Wi-Fi, so people met by Bluetooth are told where we are.
-                let s = match Session::start(Engine::new(Node::random(policy)), "/ip4/0.0.0.0/tcp/0".parse().expect("valid"), &c, false, vec![]) {
+                // iPhones may not search on Wi-Fi, so people met by Bluetooth are told where we are.
+                let s = match Session::start(Engine::new(Node::random(policy)), "/ip4/0.0.0.0/tcp/0".parse().expect("valid"), &c, radio.as_ref().is_some_and(|r| r.wifi), vec![]) {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
                 let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
-                match radio { Some(r) => a.s.attach(r), None => a.s.bluetooth(true) }
+                match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
                 // Before anything else runs, so not a single signal goes out.
                 if let Some(t) = quiet {
                     if let Err(e) = a.s.stay_quiet(t) { let _ = tell.send(Err(e.to_string())); return; }
@@ -412,11 +421,11 @@ impl Phone {
         self.jobs.send(Box::new(move |a| { let _ = tx.send(f(a)); })).ok()?;
         rx.recv().ok()
     }
-    /// For things that need everything unlocked.
     /// `act`, for things that go out to others.
     fn send<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> Result<T, Oops> + Send + 'static) -> Result<T, Oops> {
         self.act(|a| match a.s.hushed() { Some(t) => oops(t), None => f(a) })
     }
+    /// For things that need everything unlocked.
     fn act<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> Result<T, Oops> + Send + 'static) -> Result<T, Oops> {
         self.run(|a| if a.locked.is_some() { oops("Unlock first.") } else { f(a) }).unwrap_or_else(|| oops("Everything was wiped."))
     }
@@ -428,7 +437,7 @@ impl Phone {
     /// `crowd`: None for the open crowd, where anyone with murmur can find you.
     /// Only once per run of the app: Bluetooth can't be started twice.
     #[uniffi::constructor]
-    pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>) -> Result<Arc<Self>, Oops> { Self::open(crowd, need, watcher, keep, None) }
+    pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, antenna: Option<Arc<dyn Antenna>>) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, fit(antenna), None) }
     /// Save now. The app is about to go to the background.
     pub fn save(&self) { self.run(|a| a.save()); }
     /// Show our contact code on screens next to us, now and for two minutes.

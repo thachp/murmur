@@ -21,7 +21,7 @@ fn room(n: usize, need: u32) -> (tokio::runtime::Runtime, Vec<One>) {
     let v = (0..n).map(|_| {
         let radio = { let _in = rt.enter(); r.enter(key) };
         let e = Arc::new(Eyes::default());
-        One { p: Phone::open(Some(code.clone()), need, e.clone(), None, Some(radio)).unwrap(), e }
+        One { p: Phone::open(Some(code.clone()), need, e.clone(), None, radio).unwrap(), e }
     }).collect();
     (rt, v)
 }
@@ -123,7 +123,7 @@ fn codes_and_names_are_checked() {
     let c = new_crowd_code();
     let Scanned::Crowd { code } = read_qr(crowd_qr(c.clone())) else { panic!() };
     assert_eq!(Crowd::join(&code).unwrap().link_key(), Crowd::join(&c).unwrap().link_key());
-    assert!(matches!(Phone::open(Some("nonsense".into()), 2, Arc::new(Eyes::default()), None, None), Err(_)));
+    assert!(matches!(Phone::start(Some("nonsense".into()), 2, Arc::new(Eyes::default()), None, None), Err(_)));
     let (_rt, v) = room(2, 2);
     until("ready", || v.iter().all(|a| !a.see().my_code.is_empty()));
     let (me, them) = (v[0].see().my_code, v[1].see().my_code);
@@ -144,7 +144,7 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     let keep = Keep { path: path.clone(), secret: vec![7; 32] };
     let eyes = || Arc::new(Eyes::default());
     let (ea, eb) = (eyes(), eyes());
-    let v = [One { p: Phone::open(Some(code.clone()), 2, ea.clone(), Some(keep.clone()), Some(radio())).unwrap(), e: ea }, One { p: Phone::open(Some(code.clone()), 2, eb.clone(), None, Some(radio())).unwrap(), e: eb }];
+    let v = [One { p: Phone::open(Some(code.clone()), 2, ea.clone(), Some(keep.clone()), radio()).unwrap(), e: ea }, One { p: Phone::open(Some(code.clone()), 2, eb.clone(), None, radio()).unwrap(), e: eb }];
     all_meet(&v, &["Ana", "Ben"]);
     v[0].p.save();
     assert_eq!(kept(keep.clone()), None, "nothing is kept without a passphrase");
@@ -159,10 +159,10 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     let file = std::fs::read(&path).unwrap();
     assert!(!file.windows(6).any(|w| w == b"before") && !file.windows(3).any(|w| w == b"Ben"));
     assert_eq!(kept(Keep { secret: vec![8; 32], ..keep.clone() }), None, "a copied file is useless elsewhere");
-    assert!(matches!(resume_with(keep.clone(), "wrong".into(), eyes(), None), Resumed::Wrong { left: 4 }));
+    assert!(matches!(resume(keep.clone(), "wrong".into(), eyes(), None), Resumed::Wrong { left: 4 }));
 
     let e = eyes();
-    let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), Some(radio())) else { panic!() };
+    let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), radio()) else { panic!() };
     let a = One { p: phone, e };
     until("back", || a.see().contacts.len() == 1);
     let s = a.see();
@@ -176,7 +176,7 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     until("new", || a.see().my_code != me);
     drop(a.p);
     let e = eyes();
-    let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), Some(radio())) else { panic!() };
+    let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), radio()) else { panic!() };
     until("still quiet after being closed", || e.now.lock().unwrap().quiet.is_some());
     assert!(phone.show_code().is_err(), "nothing goes out while quiet");
     until("still new", || { let s = e.now.lock().unwrap().clone(); !s.my_code.is_empty() && s.my_code != me && s.contacts.is_empty() });
@@ -186,7 +186,50 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     phone.lock().unwrap();
     assert_eq!(phone.unlock("no".into()), Unlocked::Wrong { left: 4 });
     drop(phone);
-    for left in (1..4).rev() { assert!(matches!(resume_with(keep.clone(), "no".into(), eyes(), None), Resumed::Wrong { left: l } if l == left)); }
-    assert!(matches!(resume_with(keep.clone(), "no".into(), eyes(), None), Resumed::Wiped));
+    for left in (1..4).rev() { assert!(matches!(resume(keep.clone(), "no".into(), eyes(), None), Resumed::Wrong { left: l } if l == left)); }
+    assert!(matches!(resume(keep.clone(), "no".into(), eyes(), None), Resumed::Wiped));
     assert!(!std::path::Path::new(&path).exists());
+}
+
+/// What the Android app does, with a pretend chip.
+#[derive(Default)]
+struct Chip { air: Mutex<Option<Arc<air::Air>>>, on: Mutex<bool> }
+impl air::Antenna for Chip {
+    fn ready(&self, a: Arc<air::Air>) { *self.air.lock().unwrap() = Some(a); }
+    fn power(&self, on: bool) { *self.on.lock().unwrap() = on; }
+    fn wifi(&self) -> bool { false }
+}
+struct Dial { from: String, to: Arc<Chip> }
+impl Dial { fn there(&self) -> Option<Arc<air::Air>> { std::thread::sleep(Duration::from_millis(1)); if *self.to.on.lock().unwrap() { self.to.air.lock().unwrap().clone() } else { None } } }
+impl air::Call for Dial {
+    fn write(&self, c: Vec<u8>) -> bool { self.there().map(|a| a.written(self.from.clone(), c)).is_some() }
+    fn read(&self) -> Option<Vec<u8>> { Some(self.there()?.read(self.from.clone())) }
+}
+#[test]
+fn a_phone_whose_app_runs_the_bluetooth() {
+    let code = new_crowd_code();
+    let chips = [Arc::new(Chip::default()), Arc::new(Chip::default())];
+    let v: Vec<One> = chips.iter().map(|c| { let e = Arc::new(Eyes::default()); One { p: Phone::start(Some(code.clone()), 2, e.clone(), None, Some(c.clone())).unwrap(), e } }).collect();
+    let name = |i: usize| chips[i].air.lock().unwrap().as_ref().unwrap().names();
+    assert!(name(0).service == name(1).service && name(0).service.len() == 36 && name(0).service != name(0).inbox);
+    for i in 0..2 {
+        let (me, you) = (chips[i].clone(), chips[1 - i].clone());
+        std::thread::spawn(move || loop {
+            if *me.on.lock().unwrap() && *you.on.lock().unwrap() {
+                let a = me.air.lock().unwrap().clone().unwrap();
+                let wait = a.called(Arc::new(Dial { from: i.to_string(), to: you.clone() }), 182);
+                assert!((5..60).contains(&wait));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        });
+    }
+    all_meet(&v, &["Ana", "Ben"]);
+    v[0].p.chat("hello".into(), None).unwrap();
+    until("chat", || v[1].see().chat.len() == 1);
+    v[0].p.burn_for(Some(Duration::from_secs(3600))).unwrap();
+    until("told", || v[1].see().contacts.is_empty());
+    until("switched off", || !*chips[0].on.lock().unwrap());
+    v[0].p.come_back().unwrap();
+    until("switched on again", || *chips[0].on.lock().unwrap());
+    until("linked again", || v[0].see().near == 1);
 }

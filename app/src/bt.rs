@@ -44,7 +44,7 @@ impl Links {
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
     fn count(&self, f: impl FnOnce(&mut Tally)) { f(&mut self.tally.lock().unwrap_or_else(|e| e.into_inner())) }
     /// Is there a working link to this computer, other than `not`?
-    fn linked(&self, peer: [u8; 8], not: LinkId) -> bool { self.with(|a| a.iter().any(|(i, o)| *i != not && o.peer == Some(peer) && o.link.ready())) }
+    pub fn linked(&self, peer: [u8; 8], not: LinkId) -> bool { self.with(|a| a.iter().any(|(i, o)| *i != not && o.peer == Some(peer) && o.link.ready())) }
     fn status(&self) -> String {
         let (mut out, mut inn, mut starting) = (0, 0, 0);
         self.with(|a| for o in a.values() { if !o.link.ready() { starting += 1 } else if o.client.is_none() { out += 1 } else { inn += 1 } });
@@ -109,7 +109,8 @@ impl Links {
             BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
         }
     }
-    fn close_silent(&self) {
+    pub fn none(&self) -> bool { self.with(|a| a.is_empty()) }
+    pub fn close_silent(&self) {
         for id in self.with(|a| a.iter().filter(|(_, o)| o.heard.elapsed() > SILENCE).map(|(i, _)| *i).collect::<Vec<_>>()) { self.close(id); }
     }
 
@@ -192,7 +193,7 @@ pub fn start(crowd: [u8; 32]) -> Radio { radio::start(crowd) }
 #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
 pub fn start(_: [u8; 32]) -> Radio {
     let ((cmds, _), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
-    let _ = ev.send(BtEvent::Note("Bluetooth works on Mac and Windows only, so far.".into()));
+    let _ = ev.send(BtEvent::Note("Bluetooth works on Mac and Windows only, not on Linux.".into()));
     Radio { cmds, events }
 }
 
@@ -288,7 +289,7 @@ mod radio {
                 let _ = radio.stop_scan().await;
                 if on.changed().await.is_err() { return Ok(()); }
             }
-            let alone = links.with(|a| a.is_empty());
+            let alone = links.none();
             // Forgetting old sightings also hangs up on them (on a Mac), so never during a call.
             let calling = busy.lock().unwrap_or_else(|e| e.into_inner()).values().any(|u| u.is_none());
             let seen = look(&radio, service, !calling).await.unwrap_or_default();
