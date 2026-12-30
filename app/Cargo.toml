@@ -1,0 +1,17 @@
+[package]
+name = "murmur-app"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "murmur"
+path = "src/main.rs"
+
+[dependencies]
+data-encoding = "2.12.0"
+ed25519-dalek = "2"
+libp2p = { version = "0.57.1", features = ["tokio", "tcp", "noise", "yamux", "mdns", "request-response", "cbor", "macros"] }
+murmur = { path = ".." }
+rand = "0.8"
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "time"] }

@@ -20,6 +20,8 @@ pub const CLOCK_SKEW: u64 = 2 * MIN;
 pub const STRANGER_CAP: usize = 300;
 /// Most unconfirmed warnings on screen at once.
 pub const MAX_UNCONFIRMED: usize = 3;
+/// Longest text field, in bytes.
+pub const MAX_TEXT: usize = 200;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush }
@@ -58,6 +60,17 @@ pub enum Body {
     /// One piece of the key that unlocks the spot. Anyone may carry it: it is
     /// checked against the proposal, not by who sent it.
     SpotPiece { proposal: Id, piece: Vec<u8> },
+}
+
+impl Body {
+    fn texts(&self) -> Vec<&str> {
+        match self {
+            Body::Proposal { what, area, .. } => vec![what, area],
+            Body::Warning { note, .. } => vec![note],
+            Body::Direction { text, .. } => vec![text],
+            _ => vec![],
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -189,7 +202,7 @@ impl Default for Policy {
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub enum Reject { BadSignature, Duplicate, Expired, BadTime, UnknownProposal, BadLock, BadPiece, TooEarly, Full }
+pub enum Reject { BadSignature, Duplicate, Expired, BadTime, UnknownProposal, BadLock, BadPiece, TooLong, TooEarly, Full }
 
 #[derive(Debug, Default)]
 pub struct Received {
@@ -246,6 +259,21 @@ impl Node {
     }
 
     pub fn is_confirmed(&self, id: &Id) -> bool { self.confirmed.contains(id) }
+    /// When a message this node accepted stops mattering.
+    pub fn expires(&self, id: &Id) -> Option<u64> { self.seen.get(id).copied() }
+    pub fn item(&self, id: &Id) -> Option<&Msg> { self.items.get(id) }
+    pub fn item_ids(&self) -> impl Iterator<Item = &Id> { self.items.keys() }
+    pub fn holds_piece(&self, proposal: &Id) -> bool { self.holding.contains_key(proposal) }
+    /// Known plans: confirmed, then from contacts, then up to `MAX_UNCONFIRMED` from strangers.
+    pub fn plans(&self) -> Vec<Id> {
+        let mut ids: Vec<Id> = self.items.iter().filter(|(_, m)| matches!(m.body, Body::Proposal { .. })).map(|(i, _)| *i).collect();
+        let rank = |id: &Id| if self.confirmed.contains(id) { 0 } else if self.trusts(&self.items[id].author) { 1 } else { 2 };
+        ids.sort_by_key(|id| (rank(id), self.arrival[id]));
+        let mut strangers = 0;
+        ids.retain(|id| rank(id) < 2 || { strangers += 1; strangers <= MAX_UNCONFIRMED });
+        ids
+    }
+
     /// The meeting spot, once it is unlocked and the plan itself is confirmed.
     /// A spot is a "go here", so an unbacked plan never shows one.
     pub fn spot(&self, proposal: &Id) -> Option<&str> {
@@ -308,6 +336,7 @@ impl Node {
     }
 
     pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> {
+        if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) { return Err(Reject::TooLong); }
         let id = m.id();
         if self.seen.get(&id).map_or(false, |e| *e > now) { return Err(Reject::Duplicate); }
         if !m.valid() { return Err(Reject::BadSignature); }

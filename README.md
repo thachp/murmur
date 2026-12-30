@@ -4,8 +4,40 @@ Prototype of the coordination layer: how a crowd decides what to believe when
 some of the people talking are planted. **Not safe for real use.** It has had no
 security review.
 
-    cargo test --release                # the rules
+    cargo run --release -p murmur-app   # the terminal app
+    cargo test --release --workspace    # the rules and the network layer
     cargo run --release --bin sim       # the simulated crowd (about a minute)
+
+## Try it
+
+You need [Rust](https://rustup.rs) and two or more computers on the same Wi-Fi.
+On each one:
+
+    git clone https://github.com/thachp/murmur && cd murmur
+    cargo run --release -p murmur-app -- --need 2
+
+`--need` is how many people you trust must stand behind something, author
+included. Two computers need `--need 2`; the default is 3.
+
+1. Wait for `connected to 1 nearby`. It can take about 20 seconds.
+2. Both type `share`. Check that the code on your screen matches the other
+   person's screen, then type `met 1 Sam`.
+3. One types `warn police 3 4 by the bank`. The other sees it in grey and types
+   `back` plus the code shown. It turns confirmed on both.
+4. `help` lists the rest: "go here" messages, plans, and tickets for the split spot.
+
+If they don't find each other, the Wi-Fi may block it (guest networks often do)
+or a firewall may. Start one with `--port 4001`, and the other with
+`--connect /ip4/ITS-ADDRESS/tcp/4001`.
+
+Nothing is saved to disk. Closing the app wipes your identity and contacts.
+
+## How the network works
+
+Each copy finds others with mDNS and connects over encrypted TCP using libp2p.
+Messages hop from peer to peer, strangers included. Peers compare what they hold
+on connecting and every 20 seconds, so latecomers catch up. Peers that flood are cut off.
+The code is in `app/`; the rules in `src/` know nothing about networking.
 
 ## What it does
 
@@ -27,8 +59,6 @@ security review.
 - **Echoes:** when your phone confirms something, it tells people who trust you,
   so confirmation can travel from group to group.
 - **Expiry:** alerts go after 20 minutes, plans 6 hours after the start.
-
-There is no networking. `Node::receive` is where libp2p or Bluetooth plugs in.
 
 ## Simulation results
 
@@ -75,6 +105,10 @@ Use the table to compare rules, not to predict a real protest.
 
 ## Known gaps
 
+- **It doesn't hide who uses it.** Anyone on the same network can see that you run
+  murmur and your network address. Direct neighbours can often tell which messages started with you.
+- Same Wi-Fi or wired network only. No Bluetooth, no Tor, no phones.
+- Someone can join under many network addresses to get around the flood limit.
 - Grey warnings can still steer people: fake "police" squares on three sides
   push a crowd towards the fourth. The app must make clear they may be false.
 - "Nearby" is not enforced. Trusted people are counted wherever they are.
@@ -87,5 +121,6 @@ Use the table to compare rules, not to predict a real protest.
   help, but trust would have to be carried over privately.
 - A seized phone still holds its own key and list of trusted contacts. Expiry
   clears app memory only; there is no encrypted storage.
-- Messages are signed, not encrypted. Radio range alone lets police read them.
+- Links are encrypted, but anyone may join, so police who do can read everything
+  except locked spots.
 - Jamming and spam are barely handled: there is only a cap on strangers' items.

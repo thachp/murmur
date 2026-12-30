@@ -1,3 +1,6 @@
+[workspace]
+members = ["app"]
+
 [package]
 name = "murmur"
 version = "0.1.0"

@@ -196,3 +196,7 @@ fn stranger() -> Node { Node::new(sk(), Policy::default()) }
     assert_eq!(me.alerts(T).len(), 1);
     assert!(me.alerts(T + ALERT_LIFE).is_empty());
 }
+#[test] fn oversized_text_is_refused() {
+    let (mut me, f) = world(1);
+    assert_eq!(me.receive(&warn(&f[0], 1, &"x".repeat(MAX_TEXT + 1)), T).unwrap_err(), Reject::TooLong);
+}
