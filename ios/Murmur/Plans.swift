@@ -17,6 +17,9 @@ struct Plans: View {
             Button("Propose a plan") { making = true }.buttonStyle(Big()).disabled(model.now.contacts.isEmpty).padding(.horizontal, 16).padding(.bottom, 10)
         }
         .background(Color.ink)
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { making = true } }
+        #endif
         .sheet(isPresented: $making) { NewPlanSheet() }
     }
 

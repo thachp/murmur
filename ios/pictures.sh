@@ -21,7 +21,7 @@ shot() {
   echo "PICTURE $name $(base64 -i "pictures/$name.jpg" | tr -d '\n')"
 }
 shot welcome
-for s in around chat plans people lock; do shot $s -demo $s; done
+for s in around warn chat plans newplan people lock; do shot $s -demo $s; done
 shot real -autostart yes
 sleep 40
 xcrun simctl spawn "$phone" launchctl list | grep -q "$id" && echo "still running after 45 seconds" || { echo "it crashed"; find ~/Library/Logs/DiagnosticReports -name "murmur*" -exec head -c 6000 {} \; ; exit 1; }

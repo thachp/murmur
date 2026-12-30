@@ -10,8 +10,6 @@ struct MurmurApp: App {
         WindowGroup {
             Root()
                 .environment(model)
-                // Hides everything from the app switcher, which keeps a picture of the screen.
-                .overlay { if phase != .active { Cover() } }
                 .tint(.sky)
                 .foregroundStyle(Color.paper)
                 .preferredColorScheme(.dark)
@@ -21,6 +19,24 @@ struct MurmurApp: App {
 }
 
 final class Delegate: NSObject, UIApplicationDelegate {
+    private var cover: UIWindow?
+    /// Hides everything from the app switcher, which keeps a picture of the screen.
+    /// A window of its own, so it's also above any open sheet.
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(hide), name: UIScene.willDeactivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(show), name: UIScene.didActivateNotification, object: nil)
+        return true
+    }
+    @objc private func hide(_ n: Notification) {
+        guard cover == nil, let scene = n.object as? UIWindowScene else { return }
+        let w = UIWindow(windowScene: scene)
+        w.windowLevel = .alert + 1
+        w.rootViewController = UIHostingController(rootView: Cover())
+        w.isHidden = false
+        cover = w
+    }
+    @objc private func show() { cover?.isHidden = true; cover = nil }
     /// Other companies' keyboards can record what is typed.
     func application(_ application: UIApplication, shouldAllowExtensionPointIdentifier id: UIApplication.ExtensionPointIdentifier) -> Bool { id != .keyboard }
 }

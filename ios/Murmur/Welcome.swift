@@ -54,7 +54,7 @@ struct LockScreen: View {
                 Text("Your messages, contacts and keys are encrypted. This phone still passes messages on for others.").multilineTextAlignment(.center).foregroundStyle(Color.quiet)
                 SecureField("Passphrase", text: $pass).padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
                     .onSubmit(open).padding(.top, 20)
-                Text("\(model.now.triesLeft) wrong tries wipe everything").font(.footnote).foregroundStyle(Color.quiet)
+                Text(model.now.triesLeft == 1 ? "One more wrong try wipes everything" : "\(model.now.triesLeft) wrong tries wipe everything").font(.footnote).foregroundStyle(Color.quiet)
                 Button("Unlock", action: open).buttonStyle(Big()).disabled(pass.isEmpty || trying)
                 HoldToWipe().padding(.top, 30)
             }

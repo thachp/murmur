@@ -43,7 +43,7 @@ struct Around: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Header(title: "Around you", under: model.now.near == 0 ? "Looking for phones nearby" : "\(model.now.near) connected, no internet")
+            Header(title: "Around you", under: model.now.near == 0 ? "Looking for phones nearby" : "\(model.now.near) connected nearby")
             ScrollView {
                 VStack(spacing: 10) {
                     if position.here != nil {
@@ -58,6 +58,9 @@ struct Around: View {
             Button("Send a warning") { warning = Spot() }.buttonStyle(Big()).disabled(position.here == nil).padding(.horizontal, 16).padding(.bottom, 10)
         }
         .background(Color.ink)
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
+        #endif
         .sheet(item: $warning) { Warn(spot: $0, position: position) }
     }
     private var place: some View {
@@ -115,7 +118,7 @@ struct Grid7: View {
         let a = marks[s], me = s == Spot()
         return Button { tap(s) } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(a?.sure == true ? Color.amber : Color.panel)
+                RoundedRectangle(cornerRadius: 6).fill(a?.sure == true ? Color.amber : Color.raised)
                 if let a, !a.sure { RoundedRectangle(cornerRadius: 6).stroke(Color.quiet, style: .init(lineWidth: 1.5, dash: [4, 3])) }
                 if picked == s { RoundedRectangle(cornerRadius: 6).stroke(Color.sky, lineWidth: 3) }
                 if let d = a?.danger { Image(systemName: d.icon).foregroundStyle(a?.sure == true ? Color.onAmber : Color.quiet) }

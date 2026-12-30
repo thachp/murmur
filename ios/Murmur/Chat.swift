@@ -41,7 +41,12 @@ struct Chat: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
         }
         .background(Color.ink)
-        .onChange(of: model.now.contacts) { _, all in if let t = to { to = all.first { $0.code == t.code } } }
+        .onChange(of: model.now.contacts) { _, all in 
+            guard let t = to else { return }
+            to = all.first { $0.code == t.code }
+            // They're gone. What was meant for them alone must not go to everyone.
+            if to == nil { text = "" }
+        }
     }
     private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.now.contacts.isEmpty }
     private var empty: String {
