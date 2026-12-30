@@ -15,3 +15,7 @@ murmur = { path = ".." }
 rand = "0.8"
 serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "time"] }
+
+# Older Windows consoles need colours switched on.
+[target.'cfg(windows)'.dependencies]
+enable-ansi-support = "0.2"

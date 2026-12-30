@@ -196,6 +196,8 @@ impl App {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    #[cfg(windows)]
+    let _ = enable_ansi_support::enable_ansi_support();
     let (mut need, mut dial, mut port) = (3usize, vec![], 0u16);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {

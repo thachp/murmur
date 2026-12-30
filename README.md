@@ -10,8 +10,22 @@ security review.
 
 ## Try it
 
-You need [Rust](https://rustup.rs) and two or more computers on the same Wi-Fi.
-On each one:
+You need two or more computers on the same Wi-Fi. Download the file for each one
+from the [releases page](https://github.com/thachp/murmur/releases), open a
+terminal in the download folder, and run:
+
+| Computer | Command |
+|---|---|
+| Windows (PowerShell) | `.\murmur-windows.exe --need 2` |
+| Mac, Apple chip | `chmod +x murmur-mac-apple-silicon && ./murmur-mac-apple-silicon --need 2` |
+| Mac, Intel chip | `chmod +x murmur-mac-intel && ./murmur-mac-intel --need 2` |
+| Linux | `chmod +x murmur-linux && ./murmur-linux --need 2` |
+
+The files aren't signed, so Windows and Mac will warn you. On Windows choose
+"More info", then "Run anyway". On a Mac, allow it under System Settings,
+Privacy & Security. `SHA256SUMS.txt` lets you check a download arrived intact.
+
+Or build it yourself with [Rust](https://rustup.rs):
 
     git clone https://github.com/thachp/murmur && cd murmur
     cargo run --release -p murmur-app -- --need 2
