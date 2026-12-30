@@ -16,25 +16,44 @@ struct QR: View {
     }
 }
 
-/// `found` returns true once it got what it wanted.
+/// The camera, looking for QR codes, or why there isn't one.
+struct Lens: View {
+    let seen: (String) -> Void
+    @State private var allowed = AVCaptureDevice.authorizationStatus(for: .video)
+    var body: some View {
+        Group {
+            if AVCaptureDevice.default(for: .video) == nil { Text("No camera here").foregroundStyle(Color.quiet) }
+            else if allowed == .authorized { Camera(seen: seen) }
+            else if allowed == .notDetermined { ProgressView().task { _ = await AVCaptureDevice.requestAccess(for: .video); allowed = AVCaptureDevice.authorizationStatus(for: .video) } }
+            else { Text("Turn on the camera for murmur in Settings.").padding(30) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.panel)
+        .overlay { Corners().stroke(Color.sky, style: .init(lineWidth: 5, lineCap: .round, lineJoin: .round)).frame(width: 230, height: 230).accessibilityHidden(true) }
+    }
+}
+private struct Corners: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let l = r.width * 0.2
+        for (x, y, dx, dy) in [(r.minX, r.minY, l, l), (r.maxX, r.minY, -l, l), (r.maxX, r.maxY, -l, -l), (r.minX, r.maxY, l, -l)] {
+            p.move(to: .init(x: x, y: y + dy)); p.addLine(to: .init(x: x, y: y)); p.addLine(to: .init(x: x + dx, y: y))
+        }
+        return p
+    }
+}
+
+/// Scan an invitation to a crowd.
 struct Scanner: View {
     let title: String
     let found: (Scanned) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var wrong = false
-    @State private var allowed = AVCaptureDevice.authorizationStatus(for: .video)
     var body: some View {
         NavigationStack {
-            Group {
-                if AVCaptureDevice.default(for: .video) == nil { Text("This device has no camera.") }
-                else if allowed == .authorized { Camera { t in let s = readQr(text: t); if !found(s) { wrong = true } }.ignoresSafeArea(edges: .bottom) }
-                else if allowed == .notDetermined { ProgressView().task { _ = await AVCaptureDevice.requestAccess(for: .video); allowed = AVCaptureDevice.authorizationStatus(for: .video) } }
-                else { Text("Turn on the camera for murmur in Settings to scan codes.").padding(30) }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
-            .overlay(alignment: .bottom) { if wrong { Text("That's a different kind of code.").padding(14).background(Color.raised, in: .capsule).padding(30) } }
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            Lens { if !found(readQr(text: $0)) { wrong = true } }
+                .overlay(alignment: .bottom) { if wrong { Text("That's a different kind of code.").padding(14).background(Color.raised, in: .capsule).padding(30) } }
+                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .foregroundStyle(Color.paper)
     }

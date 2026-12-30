@@ -38,9 +38,11 @@ struct Chat: View {
                 Button(action: send) { Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 48, height: 48).foregroundStyle(Color.onSky).background(Color.sky, in: .circle) }
                     .accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
+        .onChange(of: typing) { _, on in model.typing = on }
+        .onDisappear { model.typing = false }
         .onChange(of: model.now.contacts) { _, all in 
             guard let t = to else { return }
             to = all.first { $0.code == t.code }
@@ -50,8 +52,8 @@ struct Chat: View {
     }
     private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.now.contacts.isEmpty }
     private var empty: String {
-        if model.now.contacts.isEmpty { return "You haven't met anyone yet. Go to People and scan someone's code." }
-        return to == nil ? "Only people you've met can read what you write here." : "Only the two of you can read this."
+        if model.now.contacts.isEmpty { return "Meet someone first. The round button scans their code." }
+        return to == nil ? "Only people you've met can read this." : "Only the two of you can read this."
     }
     private func chip(_ name: String, _ c: Contact?) -> some View {
         let on = to?.code == c?.code

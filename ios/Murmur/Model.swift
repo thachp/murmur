@@ -9,6 +9,8 @@ final class Model {
     var starting = false
     var tab = Tab.around
     var note: String?
+    /// The bottom bar makes room for the keyboard.
+    var typing = false
     /// Lock on leaving the app, once there's a passphrase.
     var lockOnLeaving = true
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
@@ -111,7 +113,7 @@ extension Model {
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false)])
-        tab = show == "newplan" ? .plans : Tab(rawValue: show) ?? .around
+        tab = show == "newplan" ? .plans : ["scan", "mycode"].contains(show) ? .people : Tab(rawValue: show) ?? .around
         running = true
     }
 }

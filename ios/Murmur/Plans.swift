@@ -5,16 +5,16 @@ struct Plans: View {
     @State private var making = false
     var body: some View {
         VStack(spacing: 0) {
-            Header(title: "Plans", under: model.now.plans.isEmpty ? "None right now" : "\(model.now.plans.count) live")
+            Header(title: "Plans", under: model.now.plans.isEmpty ? "None yet" : "\(model.now.plans.count) live")
             ScrollView {
                 VStack(spacing: 14) {
-                    if model.now.plans.isEmpty { Text("A plan's exact meeting place stays hidden until shortly before it starts.").foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(30) }
-                    ForEach(model.now.plans) { Card(p: $0) }
+                    if model.now.plans.isEmpty { Text("Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
+                    ForEach(model.now.plans) { p in Card(p: p); if p.id != model.now.plans.last?.id { Divider() } }
                 }
                 .padding(16)
             }
-            if model.now.contacts.isEmpty { Text("Meet someone first. A plan needs people.").font(.footnote).foregroundStyle(Color.quiet).padding(.bottom, 8) }
-            Button("Propose a plan") { making = true }.buttonStyle(Big()).disabled(model.now.contacts.isEmpty).padding(.horizontal, 16).padding(.bottom, 10)
+            if model.now.contacts.isEmpty { Text("Meet someone first").font(.footnote).foregroundStyle(Color.quiet).padding(.bottom, 8) }
+            Button("Propose a plan") { making = true }.buttonStyle(Big()).disabled(model.now.contacts.isEmpty).padding(.horizontal, 16).padding(.bottom, 24)
         }
         .background(Color.ink)
         #if DEBUG
@@ -37,15 +37,14 @@ struct Plans: View {
                 Text("\(p.area), \(clock(p.starts)). From \(p.from.isEmpty ? "you" : p.from)").foregroundStyle(Color.quiet)
                 VStack(alignment: .leading, spacing: 4) {
                     if let spot = p.spot { Text("Meet here").font(.subheadline).foregroundStyle(Color.quiet); Text(spot).font(.title3.bold()).foregroundStyle(Color.amber) }
-                    else if !p.sure { Text("The meeting place won't appear unless enough people you've met back this plan.") }
-                    else if time(p.opens) > .now { Text("The meeting place appears here").font(.subheadline).foregroundStyle(Color.quiet); Text(clock(p.opens)).font(.title3.bold()) }
-                    else { Text("Waiting for the meeting place. It needs a few more people's pieces.") }
+                    else if !p.sure { Text("The place stays hidden until enough people you've met back this.") }
+                    else if time(p.opens) > .now { Text("Place appears \(clock(p.opens))").bold() }
+                    else { Text("Waiting for a few more pieces of the place.") }
                 }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.ink, in: .rect(cornerRadius: 12))
                 if !p.backed { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
                 DisclosureGroup("How this works") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("The place is locked with a key split between several people. When it's time, their phones send out the pieces by themselves, and any phone with enough pieces can show the place. Arresting the organizer doesn't stop it or reveal it.")
+                        Text("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.")
                         if p.holding {
                             Text("Your phone holds a piece.").bold()
                             Button("Wipe my piece") { Task { await model.act { try $0.refuse(id: p.id) } } }.buttonStyle(Small(fill: .raised, text: .coral))
@@ -55,7 +54,7 @@ struct Plans: View {
                 }
                 .font(.subheadline.weight(.semibold))
             }
-            .padding(16).background(Color.panel, in: .rect(cornerRadius: 16))
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
         }
     }
 }

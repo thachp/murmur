@@ -10,9 +10,8 @@ struct Welcome: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                Flock().frame(width: 150, height: 150).padding(.top, 40)
-                Text("murmur").font(.system(size: 44, weight: .bold)).tracking(-1.5).accessibilityAddTraits(.isHeader)
-                Text("Warnings and messages, phone to phone. No internet needed.").multilineTextAlignment(.center).foregroundStyle(Color.quiet).padding(.bottom, 20)
+                HStack(spacing: 14) { Flock().frame(width: 64, height: 64); Text("murmur").font(.system(size: 44, weight: .bold)).tracking(-1.5).accessibilityAddTraits(.isHeader) }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 60)
+                Text("Warnings and messages, phone to phone, without internet.").font(.title3).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 36)
                 if joining {
                     TextField("Crowd code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled().font(.title3.monospaced())
                         .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
@@ -22,14 +21,13 @@ struct Welcome: View {
                 } else {
                     Button("Join with a crowd code") { joining = true }.buttonStyle(Big())
                     Button("Start a new crowd") { go(newCrowdCode()) }.buttonStyle(Big(fill: .raised, text: .paper))
-                    Button("Use the open crowd") { go(nil) }.frame(minHeight: 44)
-                    Text("In the open crowd, anyone with murmur can see that you're here.").font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+                    Button("Open crowd, visible to anyone with murmur") { go(nil) }.font(.subheadline).frame(minHeight: 44)
                     Stepper(value: $need, in: 2...6) {
-                        VStack(alignment: .leading) { Text("\(need) people to confirm"); Text("How many people you've met must back a warning or plan").font(.footnote).foregroundStyle(Color.quiet) }
+                        VStack(alignment: .leading) { Text("\(need) people to confirm a warning") }
                     }
-                    .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).padding(.top, 12)
+                    .padding(.top, 20)
                 }
-                Text("No account, no phone number, no name. This is an early prototype. Don't rely on it for real danger yet.").font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 8)
+                Text("Early prototype. Don't rely on it in real danger yet.").font(.footnote).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }
             .padding(24)
         }
@@ -51,7 +49,7 @@ struct LockScreen: View {
             VStack(spacing: 14) {
                 Flock().frame(width: 100, height: 100).padding(.top, 40)
                 Text("Locked").font(.largeTitle.bold())
-                Text("Your messages, contacts and keys are encrypted. This phone still passes messages on for others.").multilineTextAlignment(.center).foregroundStyle(Color.quiet)
+                Text("Still passing messages on for others").multilineTextAlignment(.center).foregroundStyle(Color.quiet)
                 SecureField("Passphrase", text: $pass).padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
                     .onSubmit(open).padding(.top, 20)
                 Text(model.now.triesLeft == 1 ? "One more wrong try wipes everything" : "\(model.now.triesLeft) wrong tries wipe everything").font(.footnote).foregroundStyle(Color.quiet)

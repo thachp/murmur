@@ -47,7 +47,7 @@ struct Around: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Header(title: "Around you", under: model.now.near == 0 ? "Looking for phones nearby" : "\(model.now.near) connected nearby")
+            Header(title: "Map", under: model.now.near == 0 ? "Nobody connected yet" : "\(model.now.near) connected nearby")
             ScrollView {
                 VStack(spacing: 10) {
                     if let here = position.here {
@@ -58,18 +58,18 @@ struct Around: View {
                                 .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
                         } else { Grid7(marks: marks, picked: nil) { warning = $0 } }
                         HStack(alignment: .top) {
-                            Text("Each square is about 100 meters. Tap one to warn about it.").font(.footnote).foregroundStyle(Color.quiet)
+                            Text("Tap a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
                             Spacer()
                             if streets.covers != nil { options(here) }
                         }
                         if !streets.has(here) || streets.progress != nil { offer(here) }
                     } else { place }
-                    if model.now.alerts.isEmpty { Text("No warnings right now").foregroundStyle(Color.quiet).padding(.vertical, 20) }
+                    if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.alerts) { a in Row(a: a, away: a.square.flatMap(position.away)) }
                 }
                 .padding(16)
             }
-            Button("Send a warning") { warning = Spot() }.buttonStyle(Big()).disabled(position.here == nil).padding(.horizontal, 16).padding(.bottom, 10)
+            Button("Send a warning") { warning = Spot() }.buttonStyle(Big()).disabled(position.here == nil).padding(.horizontal, 16).padding(.bottom, 24)
         }
         .background(Color.ink)
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
@@ -88,16 +88,15 @@ struct Around: View {
                 ProgressView(value: p).tint(.sky)
                 Button("Stop") { streets.stop() }.buttonStyle(Small())
             } else {
-                Text("Get the streets for this area").font(.headline)
-                Text("Needs internet once, so do it before you need it. The map server sees your internet address and roughly where you are, within about 20 km.").font(.subheadline).foregroundStyle(Color.quiet)
+                Text("Save the streets here").font(.headline)
+                Text("Needs internet once. The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
                 HStack {
-                    Button("Save the map") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
-                    Button("Open a file") { opening = true }.buttonStyle(Small())
+                    Button("Save") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
+                    Button("I have the file") { opening = true }.buttonStyle(Small())
                 }
-                Text("Someone who has it can also send you the file.").font(.footnote).foregroundStyle(Color.quiet)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.panel, in: .rect(cornerRadius: 14))
+        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }
     private func options(_ here: CLLocationCoordinate2D) -> some View {
         Menu {
@@ -110,11 +109,11 @@ struct Around: View {
     private var place: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(position.refused ? "Location is off for murmur" : position.asked ? "Finding where you are..." : "Where are you?").font(.headline)
-            Text(position.refused ? "Turn it on in Settings to see how far away a danger is, and to send warnings." : "murmur needs your location to show how far away a danger is. It works without internet, and is only sent if you send a warning, as a square of about 100 meters.").foregroundStyle(Color.quiet)
+            Text(position.refused ? "Turn it on in Settings to see and send warnings." : "Shows how far away a danger is. Works without internet. Your place is only sent with a warning, as a 100 meter square.").foregroundStyle(Color.quiet)
             if position.refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Small()) }
             else if !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.panel, in: .rect(cornerRadius: 14))
+        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }
     private var marks: [Spot: Alert] {
         var m: [Spot: Alert] = [:]

@@ -5,77 +5,37 @@ struct People: View {
     @Environment(Model.self) private var model
     @State private var sheet: Open?
     @State private var burning = false
-    enum Open: Identifiable { case scan, invite, passphrase, name(String); var id: String { if case .name(let c) = self { c } else { "\(self)" } } }
+    enum Open: String, Identifiable { case invite, passphrase; var id: Self { self } }
 
     var body: some View {
         @Bindable var model = model
         let now = model.now
         VStack(spacing: 0) {
             Header(title: "People", under: now.contacts.count == 1 ? "1 person you've met" : "\(now.contacts.count) people you've met")
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if CBManager.authorization == .denied { box { Text("Bluetooth is off for murmur").font(.headline); Text("Nothing can reach you without it. Turn it on in Settings.").foregroundStyle(Color.quiet) } }
-                    VStack(spacing: 10) {
-                        QR(text: personQr(code: now.myCode)).frame(maxWidth: 240)
-                        Text("Let them scan this").font(.headline)
-                        Text("Only face to face. Then scan theirs, so you can read each other's messages.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    Button("Scan their code") { sheet = .scan }.buttonStyle(Big())
-                    DisclosureGroup("Meeting someone on a laptop?") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Ask them to type /share, then scan their screen. For their side, show your code on nearby screens. They must check that every letter matches:")
-                            Text(spaced(now.myCode)).font(.callout.monospaced()).foregroundStyle(Color.paper)
-                            Button("Show my code on nearby screens") {
-                                Task {
-                                    guard let n = await model.act({ try $0.showCode() }) else { return }
-                                    model.say(n == 0 ? "Nobody is connected yet. Your code goes to anyone who connects in the next 2 minutes." : "Sent to \(n == 1 ? "1 device" : "\(n) devices") nearby. Check that the letters match.")
-                                }
-                            }.buttonStyle(Small())
-                        }
-                        .font(.subheadline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    ForEach(now.nearby, id: \.self) { code in
-                        box {
-                            Text("Someone nearby is showing this code").font(.headline)
-                            Text(spaced(code)).font(.callout.monospaced())
-                            Text("Only add them if every letter matches their screen.").font(.subheadline).foregroundStyle(Color.quiet)
-                            Button("It matches") { sheet = .name(code) }.buttonStyle(Small())
-                        }
-                    }
-                    if !now.contacts.isEmpty {
-                        box {
-                            ForEach(now.contacts) { c in
-                                HStack { Text(c.name).font(.headline); Spacer(); Text(c.reachable ? "In touch" : "Waiting for them").font(.subheadline).foregroundStyle(Color.quiet) }.frame(minHeight: 36)
-                            }
-                        }
-                    }
-                    box {
-                        HStack {
-                            VStack(alignment: .leading) { Text(now.crowd == nil ? "Open crowd" : "Crowd code").font(.headline); Text(now.crowd == nil ? "Anyone with murmur can see you're here" : "Others need it to find you").font(.subheadline).foregroundStyle(Color.quiet) }
-                            Spacer()
-                            if now.crowd != nil { Button("Invite") { sheet = .invite }.buttonStyle(Small()) }
-                        }
-                    }
-                    box {
-                        HStack {
-                            VStack(alignment: .leading) { Text("Lock").font(.headline); Text(now.canLock ? "Encrypts everything at once" : "Choose a passphrase first").font(.subheadline).foregroundStyle(Color.quiet) }
-                            Spacer()
-                            if now.canLock { Button("Lock now") { Task { await model.act { try $0.lock() } } }.buttonStyle(Small()) }
-                            else { Button("Choose") { sheet = .passphrase }.buttonStyle(Small()) }
-                        }
-                        if now.canLock { Toggle("Lock when I leave the app", isOn: $model.lockOnLeaving) }
-                        Toggle("Keep the screen on", isOn: $model.stayAwake)
-                        Text("Phones only find each other while murmur is open on screen.").font(.footnote).foregroundStyle(Color.quiet)
-                    }
-                    HStack {
-                        Button("Become someone new") { burning = true }.buttonStyle(Small(fill: .raised, text: .coral))
-                        Button("Bluetooth status") { Task { await model.act { $0.status() } } }.buttonStyle(Small())
-                    }
+            List {
+                if CBManager.authorization == .denied {
+                    Section { Text("Bluetooth is off for murmur. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
                 }
-                .padding(16)
+                Section {
+                    if now.contacts.isEmpty { Text("Nobody yet. The round button scans someone's code.").foregroundStyle(Color.quiet) }
+                    ForEach(now.contacts) { c in LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } } }
+                }
+                Section {
+                    if now.crowd == nil { LabeledContent("Crowd", value: "Open") } else { Button("Invite to this crowd") { sheet = .invite } }
+                }
+                Section {
+                    if now.canLock {
+                        Button("Lock now") { Task { await model.act { try $0.lock() } } }
+                        Toggle("Lock when I leave the app", isOn: $model.lockOnLeaving)
+                    } else { Button("Set a passphrase to lock murmur") { sheet = .passphrase } }
+                    Toggle("Keep the screen on", isOn: $model.stayAwake)
+                } footer: { Text("Phones only find each other while murmur is open.") }
+                Section {
+                    Button("Bluetooth status") { Task { await model.act { $0.status() } } }
+                    Button("Become someone new", role: .destructive) { burning = true }
+                }
             }
+            .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }
         .background(Color.ink)
         .confirmationDialog("Forget everyone you've met and every message? People you've met are told to stop trusting the old you.", isPresented: $burning, titleVisibility: .visible) {
@@ -83,52 +43,122 @@ struct People: View {
         }
         .sheet(item: $sheet) { s in
             switch s {
-            case .scan: Scanner(title: "Scan their code") { if case .person(let c) = $0 { sheet = .name(c); return true }; return false }
             case .invite: Invite(crowd: now.crowd ?? "")
             case .passphrase: Passphrase()
-            case .name(let c): Name(code: c)
             }
         }
     }
-    private func box<V: View>(@ViewBuilder _ inside: () -> V) -> some View {
-        VStack(alignment: .leading, spacing: 10, content: inside).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.panel, in: .rect(cornerRadius: 14))
+}
+
+/// Both halves of meeting someone: scan theirs, show yours.
+struct Meet: View {
+    @Environment(Model.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var mine = false
+    @State private var found: String?
+    @State private var laptop = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Picker("", selection: $mine) { Text("Scan").tag(false); Text("My code").tag(true) }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).background(Color.raised, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close")
+            }
+            .padding(16)
+            if let found { Name(code: found) { self.found = nil; mine = true } cancel: { self.found = nil } }
+            else if mine { code } else { scan }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(Color.paper).background(Color.ink)
+        // Notes from the core show up behind this screen otherwise.
+        .overlay(alignment: .bottom) { if let n = model.note { Text(n).font(.subheadline).padding(14).background(Color.raised, in: .rect(cornerRadius: 14)).padding(16).onTapGesture { model.note = nil } } }
+        .onChange(of: model.now.locked) { _, l in if l { dismiss() } }
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "mycode" { mine = true } }
+        #endif
+    }
+
+    private var scan: some View {
+        VStack(spacing: 16) {
+            Lens { t in
+                switch readQr(text: t) {
+                case .person(let c): if c == model.now.myCode { model.say("That's your own code.") } else { found = c }
+                case .crowd: model.say("That's a crowd invitation. You're already in a crowd.")
+                case .other: model.say("That isn't a murmur code.")
+                }
+            }
+            .clipShape(.rect(cornerRadius: 20))
+            Text("Scan the code on their phone or laptop").foregroundStyle(Color.quiet)
+            ForEach(model.now.nearby.prefix(2), id: \.self) { c in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Shown nearby. Does every letter match their screen?").font(.subheadline.weight(.semibold))
+                    Text(spaced(c)).font(.callout.monospaced())
+                    Button("It matches") { found = c }.buttonStyle(Small())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 16).padding(.bottom, 24)
+    }
+
+    private var code: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                QR(text: personQr(code: model.now.myCode)).frame(maxWidth: 300).padding(.top, 40)
+                Text("Let them scan this, face to face").foregroundStyle(Color.quiet)
+                if laptop {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Sent to laptops nearby. Every letter must match on their screen:").font(.subheadline)
+                        Text(spaced(model.now.myCode)).font(.callout.monospaced())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Button(laptop ? "Send it again" : "They're on a laptop") {
+                    laptop = true
+                    Task {
+                        guard let n = await model.act({ try $0.showCode() }) else { return }
+                        model.say(n == 0 ? "Nobody is connected yet. It goes to anyone who connects in the next 2 minutes." : "Sent to \(n == 1 ? "1 device" : "\(n) devices").")
+                    }
+                }
+                .buttonStyle(Small())
+            }
+            .padding(.horizontal, 24)
+        }
     }
 }
 
 private struct Name: View {
     @Environment(Model.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let code: String
+    let done: () -> Void, cancel: () -> Void
     @State private var name = ""
     @FocusState private var typing: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("What will you call them?").font(.title2.bold())
-            Text("Only you see this. A nickname is safer than a real name.").foregroundStyle(Color.quiet)
-            TextField("Nickname", text: $name).autocorrectionDisabled().focused($typing).onSubmit(save)
+            TextField("Nickname, only you see it", text: $name).autocorrectionDisabled().focused($typing).onSubmit(save)
                 .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
             Button("Add them", action: save).buttonStyle(Big()).disabled(name.isEmpty)
+            Button("Cancel", action: cancel).frame(maxWidth: .infinity, minHeight: 44)
             Spacer()
         }
-        .padding(20).padding(.top, 12).foregroundStyle(Color.paper).background(Color.ink).presentationDetents([.medium])
-        .onAppear { typing = true }
+        .padding(20).onAppear { typing = true }
     }
     private func save() {
         let (c, n) = (code, name)
-        Task { if await model.act({ try $0.meet(code: c, name: n) }) != nil { dismiss(); model.say("You now trust \(n). They must add you too before you can read each other's messages.") } }
+        Task { if await model.act({ try $0.meet(code: c, name: n) }) != nil { model.say("\(n) is added. Now let them scan yours."); done() } }
     }
 }
 
 private struct Invite: View {
     let crowd: String
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Invite to this crowd").font(.title2.bold())
-            QR(text: crowdQr(code: crowd)).frame(maxWidth: 240)
+        VStack(spacing: 20) {
+            QR(text: crowdQr(code: crowd)).frame(maxWidth: 280)
             Text(crowd).font(.title3.monospaced().bold()).multilineTextAlignment(.center)
-            Text("Anyone with this code can find your crowd and see who is nearby. Only show it to people you'd bring along.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
         }
-        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink).presentationDetents([.large])
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink)
     }
 }
 
@@ -139,19 +169,25 @@ private struct Passphrase: View {
     @State private var two = ""
     @State private var saving = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Choose a passphrase").font(.title2.bold())
-            Text("At least 10 letters. A few random words is best. It can't be recovered, and 5 wrong tries wipe everything.").foregroundStyle(Color.quiet)
-            ForEach([("Passphrase", $one), ("The same again", $two)], id: \.0) { SecureField($0.0, text: $0.1).padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) } }
-            if !two.isEmpty && one != two { Text("They don't match yet.").font(.footnote).foregroundStyle(Color.quiet) }
-            Button("Set passphrase") {
-                let p = one
-                saving = true
-                Task { let ok = await model.act { try $0.setPassphrase(pass: p) } != nil; saving = false; if ok { one = ""; two = ""; dismiss() } }
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("Passphrase", text: $one)
+                    SecureField("The same again", text: $two)
+                } footer: { Text(!two.isEmpty && one != two ? "They don't match yet." : "At least 10 letters; a few random words is best. It can't be recovered, and 5 wrong tries wipe everything.") }
             }
-            .buttonStyle(Big()).disabled(one.count < 10 || one != two || saving)
-            Spacer()
+            .scrollContentBackground(.hidden).background(Color.ink)
+            .navigationTitle("Passphrase").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Set", action: save).disabled(one.count < 10 || one != two || saving) }
+            }
         }
-        .padding(20).padding(.top, 12).foregroundStyle(Color.paper).background(Color.ink)
+        .foregroundStyle(Color.paper)
+    }
+    private func save() {
+        let p = one
+        saving = true
+        Task { let ok = await model.act { try $0.setPassphrase(pass: p) } != nil; saving = false; if ok { one = ""; two = ""; dismiss() } }
     }
 }
