@@ -2,14 +2,16 @@
 //! encrypted TCP, and passes messages hop by hop.
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
-use crate::engine::{Engine, Event};
+use crate::engine::{Engine, Envelope, Event, Out};
 use libp2p::{futures::StreamExt, mdns, request_response as rr, swarm::{behaviour::toggle::Toggle, NetworkBehaviour, SwarmEvent},
     connection_limits, noise, tcp, yamux, Multiaddr, PeerId, StreamProtocol, Swarm};
-use murmur::{Body, Id, Key, Msg};
+use murmur::{Body, Id, Key};
 use serde::{Deserialize, Serialize};
+use serde_bytes::ByteBuf;
 use std::{collections::{HashMap, HashSet}, error::Error, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
-const BATCH: usize = 100;
+/// Bytes of envelopes per request; libp2p refuses requests over 1 MiB.
+const BATCH: usize = 500_000;
 /// Most messages sent in answer to one `Have`; the next round continues.
 const SYNC_MAX: usize = 1000;
 const TICK: Duration = Duration::from_secs(2);
@@ -21,7 +23,7 @@ const REFILL: f64 = 100.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Wire {
-    Items(Vec<Msg>),
+    Items(Vec<ByteBuf>),
     /// "This is what I hold; send me the rest."
     Have(Vec<Id>),
     /// Someone next to you is showing their contact code. Never passed on.
@@ -52,6 +54,17 @@ pub struct Session {
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
 
+fn batches(envs: Vec<Envelope>) -> Vec<Wire> {
+    let (mut out, mut cur, mut size) = (vec![], vec![], 0);
+    for e in envs {
+        if size + e.len() > BATCH && !cur.is_empty() { out.push(Wire::Items(std::mem::take(&mut cur))); size = 0; }
+        size += e.len();
+        cur.push(ByteBuf::from(e));
+    }
+    if !cur.is_empty() { out.push(Wire::Items(cur)); }
+    out
+}
+
 impl Session {
     /// `fixed`: addresses to dial by hand, for networks that block discovery.
     pub fn start(engine: Engine, listen: Multiaddr, discover: bool, fixed: Vec<Multiaddr>) -> Result<Self, Box<dyn Error>> {
@@ -65,7 +78,7 @@ impl Session {
                     limits: connection_limits::Behaviour::new(connection_limits::ConnectionLimits::default()
                         .with_max_established(Some(MAX_PEERS)).with_max_established_per_peer(Some(2))),
                     mdns: mdns.into(),
-                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/0"), rr::ProtocolSupport::Full)], rr::Config::default()),
+                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/1"), rr::ProtocolSupport::Full)], rr::Config::default()),
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(24 * 3600)))
@@ -82,10 +95,13 @@ impl Session {
     pub fn listeners(&self) -> Vec<Multiaddr> { self.swarm.listeners().cloned().collect() }
 
     pub fn say(&mut self, body: Body) -> (Id, Vec<Event>) {
-        let (id, send, events) = self.engine.say(body, now());
-        self.spread(send, None);
-        (id, events)
+        let (id, out) = self.engine.say(body, now());
+        (id, self.done(out))
     }
+    pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
+    /// None if the key is unusable.
+    pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }
+    fn done(&mut self, out: Out) -> Vec<Event> { self.spread(out.send, None); out.events }
     /// Show our contact code to directly connected peers.
     pub fn hello(&mut self) { let k = self.engine.node.key(); self.to_all(Wire::Hello(k), None); }
 
@@ -94,8 +110,8 @@ impl Session {
             self.swarm.behaviour_mut().rr.send_request(p, w.clone());
         }
     }
-    fn spread(&mut self, msgs: Vec<Msg>, except: Option<PeerId>) {
-        for b in msgs.chunks(BATCH) { self.to_all(Wire::Items(b.to_vec()), except); }
+    fn spread(&mut self, envs: Vec<Envelope>, except: Option<PeerId>) {
+        for w in batches(envs) { self.to_all(w, except); }
     }
     fn sync(&mut self, p: &PeerId) {
         let have = Wire::Have(self.engine.have());
@@ -121,32 +137,27 @@ impl Session {
             Wire::Have(ids) => {
                 let mut want = self.engine.missing_from(&ids.into_iter().collect(), now());
                 want.truncate(SYNC_MAX);
-                for b in want.chunks(BATCH) {
-                    self.swarm.behaviour_mut().rr.send_request(&from, Wire::Items(b.to_vec()));
-                }
+                for w in batches(want) { self.swarm.behaviour_mut().rr.send_request(&from, w); }
                 vec![]
             }
-            Wire::Items(msgs) => {
-                let (mut send, mut out) = (vec![], vec![]);
-                for m in msgs {
-                    let (s, e) = self.engine.take(m, now());
-                    send.extend(s);
-                    out.extend(e.into_iter().map(Update::Engine));
+            Wire::Items(envs) => {
+                let mut all = vec![];
+                for env in envs {
+                    let theirs = env.to_vec();
+                    let mut out = self.engine.take(theirs.clone(), now());
+                    // The sender has this one already, but not anything we made in reply.
+                    if out.send.first() == Some(&theirs) { let e = out.send.remove(0); self.spread(vec![e], Some(from)); }
+                    all.extend(self.done(out));
                 }
-                // An echo we just made must also reach the sender; they skip what they know.
-                let me = self.engine.node.key();
-                let (mine, theirs): (Vec<_>, Vec<_>) = send.into_iter().partition(|m| m.author == me);
-                self.spread(theirs, Some(from));
-                self.spread(mine, None);
-                out
+                all.into_iter().map(Update::Engine).collect()
             }
         }
     }
 
     fn on_tick(&mut self) -> Vec<Update> {
         self.ticks += 1;
-        let (send, events) = self.engine.tick(now());
-        self.spread(send, None);
+        let out = self.engine.tick(now());
+        let events = self.done(out);
         if self.ticks % SYNC_EVERY == 0 {
             // Repairs anything lost on the way, and reconnects.
             for p in self.peers.keys().copied().collect::<Vec<_>>() { self.sync(&p); }

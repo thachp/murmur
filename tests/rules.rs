@@ -200,3 +200,69 @@ fn stranger() -> Node { Node::new(sk(), Policy::default()) }
     let (mut me, f) = world(1);
     assert_eq!(me.receive(&warn(&f[0], 1, &"x".repeat(MAX_TEXT + 1)), T).unwrap_err(), Reject::TooLong);
 }
+/// Two people who know each other.
+fn pair() -> (Node, Node) {
+    let (mut a, mut b) = (stranger(), stranger());
+    assert!(a.befriend(b.key()) && b.befriend(a.key()));
+    (a, b)
+}
+#[test] fn sealed_messages_open_only_for_contacts() {
+    let (a, b) = pair();
+    let m = warn(&a, 1, "by the bank");
+    let env = a.seal_for_contacts(&[m.clone()], T).unwrap();
+    assert_eq!(b.open(&env), Some(vec![m]));
+    let mut eve = stranger(); eve.befriend(a.key()); eve.befriend(b.key());
+    assert_eq!(eve.open(&env), None, "knowing their codes isn't enough");
+    let find = |n: &[u8]| env.windows(n.len()).any(|w| w == n);
+    assert!(!find(b"bank") && !find(&a.key()) && !find(&b.key()));
+}
+#[test] fn envelopes_look_alike_and_resist_tampering() {
+    let (a, b) = pair();
+    let (p, _) = plan(&a, "fountain");
+    let one = a.seal_for_contacts(&[warn(&a, 1, "")], T).unwrap();
+    for other in [a.seal_for_contacts(&[p.clone()], T), a.seal_for_plan(&p.id(), &[piece(&p, &[1; 33])], T),
+        a.shout(Body::Warning { hazard: Hazard::Gas, square: (1, 1), note: String::new(), at: T }, T)] {
+        assert_eq!(other.unwrap().len(), one.len());
+    }
+    for i in [0, 3, 20, 41, one.len() / 2, one.len() - 1] {
+        let mut bad = one.clone(); bad[i] ^= 1;
+        assert_eq!(b.open(&bad), None, "byte {i}");
+    }
+    for n in 0..60 { assert_eq!(b.open(&one[..n]), None); }
+}
+#[test] fn pieces_open_only_for_people_who_read_the_plan() {
+    let (a, mut b) = pair();
+    let (p, x) = plan(&a, "fountain");
+    let env = a.seal_for_plan(&p.id(), &[piece(&p, &x[0])], REVEAL).unwrap();
+    assert_eq!(b.open(&env), None);
+    b.receive(&p, T).unwrap();
+    assert!(b.open(&env).is_some());
+}
+#[test] fn shouts_are_public_warnings_with_no_link_to_the_sender() {
+    let me = stranger();
+    let env = me.shout(Body::Warning { hazard: Hazard::Gas, square: (1, 1), note: String::new(), at: T }, T).unwrap();
+    let got = stranger().open(&env).unwrap();
+    assert_ne!(got[0].author, me.key());
+    assert!(me.shout(Body::Direction { text: "x".into(), at: T }, T).is_none());
+}
+#[test] fn envelopes_expire_and_weak_keys_are_refused() {
+    let (a, _) = pair();
+    let env = a.seal_for_contacts(&[], T).unwrap();
+    assert!(seal::carry_until(&env, T).is_some());
+    assert!(seal::carry_until(&env, T + seal::CARRY_FOR).is_none());
+    assert!(seal::carry_until(&env, T - HOUR).is_none());
+    assert!(!stranger().befriend([0; 32]));
+    let mut one = [0; 32]; one[0] = 1;
+    assert!(!stranger().befriend(one));
+}
+#[test] fn sixty_contacts_and_the_biggest_plan_fit() {
+    let mut a = stranger();
+    let mut v: Vec<Node> = (0..60).map(|_| stranger()).collect();
+    for b in &mut v { a.befriend(b.key()); b.befriend(a.key()); }
+    let (lock, _) = LockedSpot::lock(&"x".repeat(128), 5, 10).unwrap();
+    let t = "y".repeat(MAX_TEXT);
+    let p = a.sign(Body::Proposal { what: t.clone(), area: t, starts_at: T + HOUR, reveal_at: T, spot: lock });
+    let b = a.sign(Body::Support { target: p.id(), at: T });
+    let env = a.seal_for_contacts(&[p, b], T).unwrap();
+    assert!(v.iter().all(|b| b.open(&env).unwrap().len() == 2));
+}

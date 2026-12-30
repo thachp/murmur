@@ -1,7 +1,7 @@
 //! Real TCP connections on this machine. Discovery is off: peers are dialled by hand.
 use ed25519_dalek::SigningKey;
 use murmur::*;
-use murmur_app::{engine::Engine, net::{now, Session, Update}};
+use murmur_app::{engine::{Engine, Event}, net::{now, Session, Update}};
 use std::time::Duration;
 
 fn node() -> Node { Node::new(SigningKey::from_bytes(&rand::random()), Policy::default()) }
@@ -21,7 +21,7 @@ async fn until(all: &mut [Session], what: &str, done: impl Fn(&[Session]) -> boo
 fn friends(n: usize) -> Vec<Node> {
     let mut v: Vec<Node> = (0..n).map(|_| node()).collect();
     let keys: Vec<Key> = v.iter().map(|n| n.key()).collect();
-    for a in &mut v { for k in &keys { if *k != a.key() { a.met_in_person(*k); } } }
+    for a in &mut v { for k in &keys { if *k != a.key() { assert!(a.befriend(*k)); } } }
     v
 }
 /// 0 - 1 - 2 - 3: each only connected to the next.
@@ -41,12 +41,16 @@ async fn warning_crosses_strangers_and_is_confirmed_far_away() {
     n.insert(2, node());
     let mut all = line(n).await;
     let (id, _) = all[0].say(police());
-    until(&mut all, "spread", |a| a.iter().all(|s| s.engine.node.item(&id).is_some())).await;
+    until(&mut all, "spread", |a| [0, 1, 3, 4].iter().all(|&i| a[i].engine.node.item(&id).is_some())).await;
+    assert!(all[2].engine.node.item(&id).is_none(), "the relay must not be able to read it");
     assert!(!all[4].engine.node.is_confirmed(&id));
     assert_eq!(all[4].engine.node.alerts(now())[0].text, None);
     for i in [1, 3] { all[i].say(Body::Support { target: id, at: now() }); }
     until(&mut all, "confirm", |a| [0, 1, 3, 4].iter().all(|&i| a[i].engine.node.is_confirmed(&id))).await;
-    assert!(!all[2].engine.node.is_confirmed(&id), "the stranger trusts nobody here");
+    assert!(all[2].engine.node.item(&id).is_none() && !all[2].engine.have().is_empty(), "carried, still unread");
+    // A shout reaches the stranger too.
+    all[0].shout(Body::Warning { hazard: Hazard::Gas, square: (9, 9), note: "x".into(), at: now() });
+    until(&mut all, "shout", |a| a.iter().all(|s| s.engine.node.item_ids().any(|i| matches!(s.engine.node.item(i).unwrap().body, Body::Warning { hazard: Hazard::Gas, .. })))).await;
 }
 
 #[tokio::test]
@@ -93,4 +97,72 @@ async fn flooding_peer_is_cut_off() {
         if victim.peer_count() == 0 { dropped = true; break; }
     }
     assert!(dropped);
+}
+
+/// Hand every envelope straight to the others; no sockets.
+fn pass(v: &mut [Engine], envs: Vec<Vec<u8>>, t: u64) -> Vec<Event> {
+    let (mut todo, mut ev) = (envs, vec![]);
+    while let Some(e) = todo.pop() { for x in v.iter_mut() { let o = x.take(e.clone(), t); todo.extend(o.send); ev.extend(o.events); } }
+    ev
+}
+
+#[test]
+fn friends_of_friends_read_it_once_a_shared_friend_backs_it() {
+    // a - b - c: a and c have never met.
+    let mut v: Vec<Engine> = (0..3).map(|_| Engine::new(node())).collect();
+    let k: Vec<Key> = v.iter().map(|e| e.node.key()).collect();
+    for (x, y) in [(0, 1), (1, 0), (1, 2), (2, 1)] { v[x].befriend(k[y], 1000).unwrap(); }
+    let t = 1_800_000_000;
+    let (id, out) = v[0].say(Body::Direction { text: "left at the park".into(), at: t }, t);
+    pass(&mut v, out.send, t);
+    assert!(v[1].node.item(&id).is_some() && v[2].node.item(&id).is_none());
+    let (_, out) = v[1].say(Body::Support { target: id, at: t }, t);
+    pass(&mut v, out.send, t);
+    assert!(v[2].node.item(&id).is_some());
+}
+
+#[test]
+fn adding_a_contact_later_opens_what_was_waiting() {
+    let mut v: Vec<Engine> = (0..2).map(|_| Engine::new(node())).collect();
+    let k: Vec<Key> = v.iter().map(|e| e.node.key()).collect();
+    let t = 1_800_000_000;
+    v[0].befriend(k[1], t).unwrap();
+    let (id, out) = v[0].say(police(), now());
+    let t = now();
+    pass(&mut v, out.send, t);
+    assert!(v[1].node.item(&id).is_none());
+    let ev = v[1].befriend(k[0], t).unwrap().events;
+    assert_eq!(ev, vec![Event::New(id)]);
+}
+
+#[test]
+fn a_plan_days_away_outlives_the_envelopes_that_carry_it() {
+    let mut v: Vec<Engine> = friends(4).into_iter().map(Engine::new).collect();
+    let mut late = v.pop().unwrap();
+    let t = 1_800_000_000;
+    let (lock, pieces) = LockedSpot::lock("fountain", 2, 3).unwrap();
+    let day = 24 * HOUR;
+    let (id, out) = v[0].say(Body::Proposal { what: "march".into(), area: "downtown".into(), starts_at: t + 2 * day, reveal_at: t + 2 * day - HOUR, spot: lock }, t);
+    pass(&mut v, out.send, t);
+    for i in [1, 2] {
+        v[i].node.hold(Ticket { proposal: id, piece: pieces[i].clone() }).unwrap();
+        let (_, out) = v[i].say(Body::Support { target: id, at: t }, t);
+        pass(&mut v, out.send, t);
+    }
+    v.remove(0); // organiser gone
+    let mut now = t;
+    while now < t + 2 * day - 2 * HOUR {
+        now += 5 * MIN;
+        for i in 0..v.len() { let out = v[i].tick(now); pass(&mut v, out.send, now); }
+        assert!(v[0].have().len() < 20, "refreshing must not pile up");
+    }
+    // Someone turns up two days later and catches up from one peer.
+    for e in v[0].missing_from(&Default::default(), now) { late.take(e, now); }
+    assert!(late.node.is_confirmed(&id));
+    v.push(late);
+    now = t + 2 * day - HOUR;
+    let mut ev = vec![];
+    for i in 0..v.len() { let out = v[i].tick(now); ev.extend(out.events); ev.extend(pass(&mut v, out.send, now)); }
+    assert!(v.iter().all(|e| e.node.spot(&id) == Some("fountain")));
+    assert!(ev.contains(&Event::SpotOpen(id)));
 }

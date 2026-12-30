@@ -1,12 +1,15 @@
-//! Glue between the rules (`murmur::Node`) and any transport: decides what to
-//! pass on, and keeps a copy of live messages for people who turn up later.
-use murmur::*;
+//! Glue between the rules (`murmur::Node`) and any transport. Only sealed
+//! envelopes go in and out. Everyone carries envelopes for others, readable or not.
+use murmur::{seal::{self, CARRY_FOR}, *};
 use std::collections::{HashMap, HashSet};
 
-/// Most messages carried for others.
-const CARRY_CAP: usize = 5000;
-/// Room kept for messages from contacts once strangers have filled the rest.
-const CONTACT_ROOM: usize = 1000;
+const CARRY_CAP: usize = 2000;
+/// Room kept for envelopes we can read once unreadable ones have filled the rest.
+const READABLE_ROOM: usize = 500;
+/// Re-seal what we back this often, so it outlives `CARRY_FOR`.
+const REFRESH: u64 = CARRY_FOR * 3 / 4;
+
+pub type Envelope = Vec<u8>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -17,62 +20,160 @@ pub enum Event {
     New(Id),
 }
 
+/// What to pass on, and what to tell the user.
+#[derive(Default)]
+pub struct Out { pub send: Vec<Envelope>, pub events: Vec<Event> }
+
+struct Carried { env: Envelope, until: u64, read: bool }
+
 pub struct Engine {
     pub node: Node,
-    carry: HashMap<Id, (Msg, u64)>,
+    carry: HashMap<Id, Carried>,
     open: HashSet<Id>,
+    /// Our own votes and echoes per item, and when we last sealed them.
+    mine: HashMap<Id, (Vec<Msg>, u64)>,
+    pieces_sent: HashMap<Id, u64>,
+    /// Messages that came too early, e.g. key pieces before our clock says so.
+    early: Vec<Msg>,
 }
 
-impl Engine {
-    pub fn new(node: Node) -> Self { Engine { node, carry: HashMap::new(), open: HashSet::new() } }
+fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
-    /// Take in one message. Returns what to pass on and what to tell the user.
-    pub fn take(&mut self, m: Msg, now: u64) -> (Vec<Msg>, Vec<Event>) {
-        let (mut send, mut events, mut todo) = (vec![], vec![], vec![m]);
-        while let Some(m) = todo.pop() {
-            let id = m.id();
-            let Ok(got) = self.node.receive(&m, now) else { continue };
-            let room = if self.node.trusts(&m.author) { CARRY_CAP } else { CARRY_CAP - CONTACT_ROOM };
-            if self.carry.len() < room {
-                if let Some(e) = self.node.expires(&id) { self.carry.insert(id, (m.clone(), e)); }
-                send.push(m);
-            }
-            if let Some(c) = got.confirmed { events.push(Event::Confirmed(c)); }
-            else if self.node.item(&id).is_some() { events.push(Event::New(id)); }
-            todo.extend(got.echo);
-        }
-        for p in self.node.plans() {
-            if self.node.spot(&p).is_some() && self.open.insert(p) { events.push(Event::SpotOpen(p)); }
-        }
-        (send, events)
+impl Engine {
+    pub fn new(node: Node) -> Self {
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![] }
     }
 
-    pub fn say(&mut self, body: Body, now: u64) -> (Id, Vec<Msg>, Vec<Event>) {
+    /// An envelope arrived from a peer.
+    pub fn take(&mut self, env: Envelope, now: u64) -> Out {
+        let mut out = Out::default();
+        let id = env_id(&env);
+        if self.carry.contains_key(&id) { return out; }
+        let Some(until) = seal::carry_until(&env, now) else { return out };
+        let inside = self.node.open(&env);
+        let read = inside.is_some();
+        if self.carry.len() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
+        self.carry.insert(id, Carried { env: env.clone(), until, read });
+        out.send.push(env);
+        for m in inside.unwrap_or_default() { self.read(m, now, &mut out); }
+        self.catch_up(now, &mut out);
+        out
+    }
+
+    fn read(&mut self, m: Msg, now: u64, out: &mut Out) {
+        let id = m.id();
+        match self.node.receive(&m, now) {
+            Ok(got) => {
+                if let Some(c) = got.confirmed { out.events.push(Event::Confirmed(c)); }
+                else if self.node.item(&id).is_some() { out.events.push(Event::New(id)); }
+                if let Some(e) = got.echo {
+                    let Body::Echo { target, .. } = e.body else { return };
+                    let _ = self.node.receive(&e, now);
+                    self.back(target, Some(e), now, out);
+                }
+            }
+            Err(Reject::TooEarly | Reject::UnknownProposal) if self.early.len() < 200 && !self.early.contains(&m) => self.early.push(m),
+            Err(_) => {}
+        }
+    }
+
+    /// Send our contacts an item together with our votes for it, so it reaches
+    /// people who don't know its author.
+    fn back(&mut self, target: Id, vote: Option<Msg>, now: u64, out: &mut Out) {
+        let Some(item) = self.node.item(&target).cloned() else { return };
+        let entry = self.mine.entry(target).or_default();
+        entry.0.extend(vote);
+        entry.1 = now;
+        let msgs: Vec<Msg> = std::iter::once(item).chain(entry.0.clone()).collect();
+        if let Some(env) = self.node.seal_for_contacts(&msgs, now) { self.launch(env, now, out); }
+    }
+    fn launch(&mut self, env: Envelope, now: u64, out: &mut Out) {
+        if let Some(until) = seal::carry_until(&env, now) {
+            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true });
+            out.send.push(env);
+        }
+    }
+
+    /// New contacts and new plans can make envelopes we already carry readable.
+    fn catch_up(&mut self, now: u64, out: &mut Out) {
+        if !out.events.iter().any(|e| matches!(e, Event::New(_) | Event::Confirmed(_))) { return self.spots(out); }
+        self.reread(now, out);
+        self.spots(out);
+    }
+    fn reread(&mut self, now: u64, out: &mut Out) {
+        loop {
+            let found: Vec<(Id, Vec<Msg>)> = self.carry.iter().filter(|(_, c)| !c.read)
+                .filter_map(|(id, c)| Some((*id, self.node.open(&c.env)?))).collect();
+            if found.is_empty() { return; }
+            for (id, msgs) in found {
+                if let Some(c) = self.carry.get_mut(&id) { c.read = true; }
+                for m in msgs { self.read(m, now, out); }
+            }
+        }
+    }
+    fn spots(&mut self, out: &mut Out) {
+        for p in self.node.plans() {
+            if self.node.spot(&p).is_some() && self.open.insert(p) { out.events.push(Event::SpotOpen(p)); }
+        }
+    }
+
+    /// Say something to the people we've met.
+    pub fn say(&mut self, body: Body, now: u64) -> (Id, Out) {
+        let mut out = Out::default();
         let m = self.node.sign(body);
         let id = m.id();
-        let (send, events) = self.take(m, now);
-        (id, send, events)
+        let vote = match m.body { Body::Support { target, .. } => Some(target), _ => None };
+        self.read(m.clone(), now, &mut out);
+        match vote {
+            Some(target) => self.back(target, Some(m), now, &mut out),
+            None => self.back(id, None, now, &mut out),
+        }
+        self.catch_up(now, &mut out);
+        (id, out)
+    }
+    /// Warn everyone in range, strangers included. Not linked to us.
+    pub fn shout(&mut self, body: Body, now: u64) -> Out {
+        let mut out = Out::default();
+        if let Some(env) = self.node.shout(body, now) { out = self.take(env, now); }
+        out
+    }
+    /// Trust someone met in person, and share what we already back with them.
+    pub fn befriend(&mut self, k: Key, now: u64) -> Option<Out> {
+        if !self.node.befriend(k) { return None; }
+        let mut out = Out::default();
+        self.reread(now, &mut out);
+        for id in self.mine.keys().copied().collect::<Vec<_>>() { self.back(id, None, now, &mut out); }
+        self.spots(&mut out);
+        Some(out)
     }
 
-    /// Call every few seconds: releases due key pieces and forgets expired messages.
-    pub fn tick(&mut self, now: u64) -> (Vec<Msg>, Vec<Event>) {
-        self.carry.retain(|_, (_, e)| *e > now);
-        let (mut send, mut events) = (vec![], vec![]);
+    /// Call every few seconds.
+    pub fn tick(&mut self, now: u64) -> Out {
+        let mut out = Out::default();
+        self.carry.retain(|_, c| c.until > now);
         for m in self.node.due(now) {
-            let (s, e) = self.take(m, now);
-            send.extend(s);
-            events.extend(e);
+            let Body::SpotPiece { proposal, .. } = m.body else { continue };
+            if self.pieces_sent.get(&proposal).map_or(false, |t| now < t + REFRESH) { continue; }
+            self.pieces_sent.insert(proposal, now);
+            if let Some(env) = self.node.seal_for_plan(&proposal, &[m.clone()], now) { self.launch(env, now, &mut out); }
+            self.read(m, now, &mut out);
         }
+        for m in std::mem::take(&mut self.early) { self.read(m, now, &mut out); }
         let node = &self.node;
-        self.open.retain(|p| node.item(p).is_some());
-        (send, events)
+        self.mine.retain(|id, _| node.item(id).is_some());
+        self.open.retain(|id| node.item(id).is_some());
+        self.pieces_sent.retain(|id, _| node.item(id).is_some());
+        // Key pieces are read once; drop ones whose plan never came.
+        self.early.retain(|m| match m.body { Body::SpotPiece { proposal, .. } => node.item(&proposal).is_some(), _ => false });
+        for id in self.mine.iter().filter(|(_, (_, t))| now >= t + REFRESH).map(|(id, _)| *id).collect::<Vec<_>>() {
+            self.back(id, None, now, &mut out);
+        }
+        self.catch_up(now, &mut out);
+        out
     }
 
     pub fn have(&self) -> Vec<Id> { self.carry.keys().copied().collect() }
-    /// Live messages missing from `theirs`, plans first since other messages refer to them.
-    pub fn missing_from(&self, theirs: &HashSet<Id>, now: u64) -> Vec<Msg> {
-        let mut out: Vec<Msg> = self.carry.iter().filter(|(id, (_, e))| *e > now && !theirs.contains(*id)).map(|(_, (m, _))| m.clone()).collect();
-        out.sort_by_key(|m| match m.body { Body::Proposal { .. } => 0, Body::Warning { .. } | Body::Direction { .. } => 1, _ => 2 });
-        out
+    pub fn missing_from(&self, theirs: &HashSet<Id>, now: u64) -> Vec<Envelope> {
+        self.carry.iter().filter(|(id, c)| c.until > now && !theirs.contains(*id)).map(|(_, c)| c.env.clone()).collect()
     }
 }

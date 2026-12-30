@@ -12,6 +12,8 @@ People
   contacts                   who you trust
 Alerts
   warn <police|gas|gunfire|blocked|crush> <x> <y> [note]   x y = map square
+                             only people you've met can read it, then people they know
+  shout <...same as warn>    everyone in range can read it; not signed by you
   go <text>                  a \"go here\" message; hidden until backed
   back <code>                back a warning, message or plan
 Plans
@@ -122,20 +124,23 @@ impl App {
                     _ => decode(c).and_then(|v| v.try_into().ok()).ok_or("That isn't a full contact code.")?,
                 };
                 if k == self.node().key() { return Err("That's your own code.".into()); }
-                self.s.engine.node.met_in_person(k);
+                let ev = self.s.befriend(k).ok_or("That code is not valid.")?;
                 self.names.insert(k, clean(name));
-                println!("You now trust {}.", clean(name));
+                println!("You now trust {}. They must add you too before you can read each other's messages.", clean(name));
+                for e in ev { self.update(Update::Engine(e)); }
             }
             "contacts" => { for (k, n) in &self.names { println!("{n}  {}", code(k)); } println!("{} people. {} needed to confirm something.", self.names.len(), self.need); }
-            "warn" => {
+            "warn" | "shout" => {
                 let mut w = rest.splitn(4, ' ');
                 let hazard = match w.next() { Some("police") => Hazard::Police, Some("gas") => Hazard::Gas, Some("gunfire") => Hazard::Gunfire,
-                    Some("blocked") => Hazard::RoadBlocked, Some("crush") => Hazard::Crush, _ => return Err("Usage: warn <police|gas|gunfire|blocked|crush> <x> <y> [note]".into()) };
+                    Some("blocked") => Hazard::RoadBlocked, Some("crush") => Hazard::Crush, _ => return Err("Usage: warn or shout <police|gas|gunfire|blocked|crush> <x> <y> [note]".into()) };
                 let mut n = || w.next().and_then(|v| v.parse::<i16>().ok()).ok_or("x and y must be whole numbers.");
                 let square = (n()?, n()?);
                 let note = w.next().unwrap_or("").to_string();
                 if note.len() > MAX_TEXT { return Err("Note is too long.".into()); }
-                self.say(Body::Warning { hazard, square, note, at: now() });
+                let b = Body::Warning { hazard, square, note, at: now() };
+                if cmd == "warn" { self.say(b); }
+                else { for e in self.s.shout(b) { self.update(Update::Engine(e)); } }
             }
             "go" => {
                 if rest.is_empty() || rest.len() > MAX_TEXT { return Err("Usage: go <text>, up to 200 letters".into()); }

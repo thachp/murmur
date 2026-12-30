@@ -49,7 +49,17 @@ Nothing is saved to disk. Closing the app wipes your identity and contacts.
 ## How the network works
 
 Each copy finds others with mDNS and connects over encrypted TCP using libp2p.
-Messages hop from peer to peer, strangers included. Peers compare what they hold
+Messages hop from peer to peer, strangers included, but strangers can't read them:
+
+- Every message is sealed for the people you've met. When someone backs it, their
+  contacts can read it too. That is how it spreads from friend to friend.
+- Whoever carries it sees a rounded time, a random-looking block, and at most a
+  rough range for how many readers it has (up to 16, 64, 128 or 256). Not the
+  author, the readers or the type.
+- `shout` sends a warning anyone in range can read, signed with a throwaway key.
+- All computers must run the same version. This one can't talk to v0.1.
+
+ Peers compare what they hold
 on connecting and every 20 seconds, so latecomers catch up. Peers that flood are cut off.
 The code is in `app/`; the rules in `src/` know nothing about networking.
 
@@ -97,6 +107,9 @@ Default rule, same crowds. "On screen" includes grey, unconfirmed warnings:
 | Outsider's fake warning | 0% | 81% | 98% |
 | Outsider's fake "go here" | 0% | 0% | 0% |
 
+These were measured before messages were sealed. "Confirmed" still applies.
+"On screen" now applies to `shout`; a private `warn` shows only to friends, and to their friends once backed.
+
 The spam row uses different random crowds, so small gaps in "confirmed" are noise.
 
 If each person holding a secret has this chance of being seized, phone unlocked,
@@ -135,6 +148,9 @@ Use the table to compare rules, not to predict a real protest.
   help, but trust would have to be carried over privately.
 - A seized phone still holds its own key and list of trusted contacts. Expiry
   clears app memory only; there is no encrypted storage.
-- Links are encrypted, but anyone may join, so police who do can read everything
-  except locked spots.
+- Messages can be read by whoever holds a seized, running phone, and with its key,
+  so can older traffic the police recorded. There is no forward secrecy yet.
+- A plant who was trusted by one person can read, and leak, all that person's contacts back.
+- Relays can't tell spam from real sealed messages, so filling their storage is easier than before.
+- The sealing is built from standard parts, but the design is new and unreviewed.
 - Jamming and spam are barely handled: there is only a cap on strangers' items.

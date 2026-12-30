@@ -1,5 +1,7 @@
 //! Coordination layer prototype. No networking: a transport (libp2p, Bluetooth)
 //! hands messages to `Node::receive` and sends out whatever `Received` says to.
+pub mod seal;
+
 use blahaj::{Share, Sharks};
 use chacha20poly1305::{aead::{Aead, KeyInit}, ChaCha20Poly1305, Nonce};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -219,6 +221,8 @@ pub struct Node {
     sk: SigningKey,
     pub policy: Policy,
     direct: HashSet<Key>,
+    /// Per contact: (for sealing to them, for opening from them).
+    secrets: HashMap<Key, ([u8; 32], [u8; 32])>,
     vouches: HashMap<Key, HashSet<Key>>,
     items: HashMap<Id, Msg>,
     /// Order of arrival, so later spam cannot push out what is already shown.
@@ -236,7 +240,7 @@ pub struct Node {
 
 impl Node {
     pub fn new(sk: SigningKey, policy: Policy) -> Self {
-        Node { sk, policy, direct: HashSet::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
+        Node { sk, policy, direct: HashSet::new(), secrets: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
             backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new() }
     }
     pub fn key(&self) -> Key { self.sk.verifying_key().to_bytes() }
@@ -245,6 +249,13 @@ impl Node {
 
     /// Call after meeting face to face (e.g. scanning a QR code).
     pub fn met_in_person(&mut self, k: Key) { self.direct.insert(k); }
+    /// `met_in_person`, plus the shared secrets needed to exchange sealed messages.
+    pub fn befriend(&mut self, k: Key) -> bool {
+        let (Some(out), Some(inn)) = (self.pair(&k, true), self.pair(&k, false)) else { return false };
+        self.secrets.insert(k, (out, inn));
+        self.met_in_person(k);
+        true
+    }
     pub fn add_vouch(&mut self, v: &Vouch) {
         if verify(&v.by, &Vouch::bytes(&v.by, &v.subject), &v.sig) { self.add_verified_vouch(v.by, v.subject); }
     }
@@ -253,6 +264,41 @@ impl Node {
     pub fn add_verified_vouch(&mut self, by: Key, subject: Key) {
         if self.direct.contains(&by) { self.vouches.entry(subject).or_default().insert(by); }
     }
+    /// Secret shared with one contact, for messages in one direction.
+    fn pair(&self, them: &Key, from_me: bool) -> Option<[u8; 32]> {
+        let k = VerifyingKey::from_bytes(them).ok()?;
+        if k.is_weak() { return None; }
+        let shared = k.to_montgomery().mul_clamped(self.sk.to_scalar_bytes()).to_bytes();
+        let me = self.key();
+        let (from, to) = if from_me { (&me, them) } else { (them, &me) };
+        Some(seal::hash("murmur/pair/v0", &[&shared, from, to]))
+    }
+    /// Seal for everyone I've met. None if there is nobody to send to.
+    pub fn seal_for_contacts(&self, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
+        let readers: Vec<_> = self.secrets.values().map(|s| s.0).take(seal::MAX_READERS).collect();
+        if readers.is_empty() { return None; }
+        seal::seal(&postcard::to_stdvec(msgs).ok()?, &readers, now)
+    }
+    /// Seal for everyone who has read the plan: its id is unguessable to others.
+    pub fn seal_for_plan(&self, plan: &Id, msgs: &[Msg], now: u64) -> Option<Vec<u8>> {
+        seal::seal(&postcard::to_stdvec(msgs).ok()?, &[seal::hash("murmur/plan/v0", &[plan])], now)
+    }
+    /// A warning anyone may read, signed with a throwaway key so it can't be tied to us.
+    pub fn shout(&self, body: Body, now: u64) -> Option<Vec<u8>> {
+        if !matches!(body, Body::Warning { .. }) { return None; }
+        let once = SigningKey::from_bytes(&rand::random());
+        seal::seal(&postcard::to_stdvec(&[Msg::new(&once, body)][..]).ok()?, &[seal::hash("murmur/public/v0", &[])], now)
+    }
+    /// Messages inside, if this envelope is meant for us.
+    pub fn open(&self, env: &[u8]) -> Option<Vec<Msg>> {
+        let plans = self.items.iter().filter(|(_, m)| matches!(m.body, Body::Proposal { .. })).map(|(id, _)| seal::hash("murmur/plan/v0", &[id]));
+        if let Some(b) = seal::open(env, self.secrets.values().map(|s| s.1).chain(plans)) { return postcard::from_bytes(&b).ok(); }
+        // Only warnings may be public.
+        let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
+        let m: Vec<Msg> = postcard::from_bytes(&b).ok()?;
+        m.iter().all(|m| matches!(m.body, Body::Warning { .. })).then_some(m)
+    }
+
     pub fn trusts(&self, k: &Key) -> bool {
         *k == self.key() || self.direct.contains(k)
             || self.policy.vouches_needed.map_or(false, |n| self.vouches.get(k).map_or(0, |s| s.len()) >= n)
