@@ -1,0 +1,55 @@
+Average % of the honest crowd shown the alert (40 random crowds of 200)
+
+Each person knows ~2 people outside their own group
+rule                        REAL REAL<100m  outsider   1 mole  2 moles  3 moles  4 moles
+any 3 keys                   84%       97%       79%      74%      74%      74%      73%
+3 I've met                    8%       35%        0%       0%       0%       3%       3%
+3 met + echoes               15%       46%        0%       0%       0%       3%       3%
+4 met + echoes                7%       28%        0%       0%       0%       0%       3%
+3 trusted, 2 vouches         70%       83%        0%       0%      56%      56%      56%
+3 trusted, 3 vouches         26%       56%        0%       0%       0%       4%       4%
+4 trusted, 4 vouches          7%       29%        0%       0%       0%       0%       3%
+
+Each person knows ~4 people outside their own group
+rule                        REAL REAL<100m  outsider   1 mole  2 moles  3 moles  4 moles
+any 3 keys                   76%       96%       81%      74%      74%      74%      73%
+3 I've met                   10%       43%        0%       0%       0%       3%       3%
+3 met + echoes               46%       74%        0%       0%       0%       4%       3%
+4 met + echoes               15%       43%        0%       0%       0%       0%       3%
+3 trusted, 2 vouches         76%       95%        0%       0%      73%      73%      73%
+3 trusted, 3 vouches         68%       88%        0%       0%       0%      58%      58%
+4 trusted, 4 vouches         17%       43%        0%       0%       0%       0%       3%
+
+Each person knows ~8 people outside their own group
+rule                        REAL REAL<100m  outsider   1 mole  2 moles  3 moles  4 moles
+any 3 keys                   77%       91%       84%      74%      74%      74%      73%
+3 I've met                    9%       39%        0%       0%       0%       3%       3%
+3 met + echoes               63%       81%        0%       0%       0%      32%      32%
+4 met + echoes               41%       59%        0%       0%       0%       0%       3%
+3 trusted, 2 vouches         77%       91%        0%       0%      74%      74%      73%
+3 trusted, 3 vouches         77%       91%        0%       0%       0%      73%      73%
+4 trusted, 4 vouches         63%       76%        0%       0%       0%       0%      53%
+
+Default rule: confirmed vs on screen at all (confirmed or grey "unconfirmed")
+friends message                          confirmed on screen  conf <100mscreen <100m
+2       real warning                           15%       84%         46%         97%
+2       real warning + 30 fake warnings        11%       43%         41%         89%
+2       outsider's fake warning                 0%       79%          0%         97%
+2       outsider's fake "go here"               0%        0%          0%          0%
+4       real warning                           46%       76%         74%         96%
+4       real warning + 30 fake warnings        38%       55%         64%         91%
+4       outsider's fake warning                 0%       81%          0%         98%
+4       outsider's fake "go here"               0%        0%          0%          0%
+8       real warning                           63%       82%         81%         98%
+8       real warning + 30 fake warnings        67%       77%         78%         97%
+8       outsider's fake warning                 0%       84%          0%         98%
+8       outsider's fake "go here"               0%        0%          0%          0%
+
+Meeting spot, if each person with a secret is seized (phone unlocked) before the reveal
+with the given chance. 20000 runs of the real code per row.
+chance          alone: spot lost  alone: police get it     3 of 5: spot lost 3 of 5: police get it
+10%                          10%                   10%                    1%                    1%
+20%                          20%                   20%                    6%                    6%
+30%                          30%                   30%                   16%                   16%
+40%                          40%                   40%                   31%                   31%
+50%                          50%                   50%                   49%                   49%

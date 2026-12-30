@@ -1,0 +1,91 @@
+# murmur
+
+Prototype of the coordination layer: how a crowd decides what to believe when
+some of the people talking are planted. **Not safe for real use.** It has had no
+security review.
+
+    cargo test --release                # the rules
+    cargo run --release --bin sim       # the simulated crowd (about a minute)
+
+## What it does
+
+- **Proposals** publish a time and rough area, with the spot encrypted. The key is
+  split among holders (e.g. any 3 of 5 open it). Holders get their piece face to
+  face, and their phones release it automatically at the reveal time.
+  - The organiser isn't needed for the reveal, and their app keeps no key.
+  - The proposal doesn't say who the holders are, and pieces go out under throwaway keys.
+  - Bogus pieces are dropped, and nobody can be shown a different spot.
+  - Enough holders can meet and open it early, to check for a trap before backing the plan.
+  - A holder can withdraw their piece. With 3 of 5, it takes 3 to stop a reveal.
+  - The spot shows only if the plan itself is confirmed.
+- **Live alerts** are confirmed once 3 people you trust (author included) stand behind them.
+- **Unconfirmed warnings** ("police here") show in grey, labelled, with no buzz.
+  They show only a fixed hazard type and map square. The free-text note stays
+  hidden until confirmed, so it can't be used to smuggle in "run to X". At most 3
+  show at once, contacts' warnings first.
+- **"Go here" messages** are invisible until confirmed.
+- **Echoes:** when your phone confirms something, it tells people who trust you,
+  so confirmation can travel from group to group.
+- **Expiry:** alerts go after 20 minutes, plans 6 hours after the start.
+
+There is no networking. `Node::receive` is where libp2p or Bluetooth plugs in.
+
+## Simulation results
+
+Average share of the honest crowd shown an alert. 40 random crowds of 200 in
+groups of 10, each person knowing about 4 people outside their group. "Moles"
+are plants trusted by one whole group. They and one outsider each control 30 fake keys.
+
+| Rule | Real alert | Real, within 100 m | Outsider's lie | 2 moles' lie | 3 moles' lie |
+|---|---|---|---|---|---|
+| Any 3 keys | 76% | 96% | 81% | 74% | 74% |
+| 3 people I've met, no echoes | 10% | 43% | 0% | 0% | 3% |
+| **3 people I've met, plus echoes (default)** | 46% | 74% | 0% | 0% | 4% |
+| 3 trusted, 2 vouches make a stranger trusted | 76% | 95% | 0% | 73% | 73% |
+| 3 trusted, 3 vouches make a stranger trusted | 68% | 88% | 0% | 0% | 58% |
+
+Default rule, same crowds. "On screen" includes grey, unconfirmed warnings:
+
+| Message | Confirmed | On screen | On screen, within 100 m |
+|---|---|---|---|
+| Real warning | 46% | 76% | 96% |
+| Real warning while an outsider sends 30 fakes | 38% | 55% | 91% |
+| Outsider's fake warning | 0% | 81% | 98% |
+| Outsider's fake "go here" | 0% | 0% | 0% |
+
+The spam row uses different random crowds, so small gaps in "confirmed" are noise.
+
+If each person holding a secret has this chance of being seized, phone unlocked,
+before the reveal (20,000 runs):
+
+| Chance | Organiser alone: lost / police get it | 3 of 5: lost / police get it |
+|---|---|---|
+| 10% | 10% / 10% | 1% / 1% |
+| 20% | 20% / 20% | 6% / 6% |
+| 30% | 30% / 30% | 16% / 16% |
+| 50% | 50% / 50% | 49% / 49% |
+
+This assumes seizures are independent. Five holders who march together can be
+seized together. It also leaves out the organiser, who may be made to talk.
+
+Full output, including sparser and denser friendships, is in `results.txt`.
+With about 8 outside contacts, the default reaches 63%, but 3 moles reach 32%.
+The crowd layout, friendships and 40% confirm rate are made-up assumptions.
+Use the table to compare rules, not to predict a real protest.
+
+## Known gaps
+
+- Grey warnings can still steer people: fake "police" squares on three sides
+  push a crowd towards the fourth. The app must make clear they may be false.
+- "Nearby" is not enforced. Trusted people are counted wherever they are.
+- Any 3 of 5 holders can also leak the spot early, and the organiser still knows it.
+- An organiser can deal useless pieces. The spot then never opens. Holders only
+  find out by opening it early together.
+- Clocks: a phone set to the wrong time could release its piece too soon.
+- Secrets are dropped from memory but not actively wiped.
+- Keys are linkable: votes show who acts together. Fresh keys per action would
+  help, but trust would have to be carried over privately.
+- A seized phone still holds its own key and list of trusted contacts. Expiry
+  clears app memory only; there is no encrypted storage.
+- Messages are signed, not encrypted. Radio range alone lets police read them.
+- Jamming and spam are barely handled: there is only a cap on strangers' items.

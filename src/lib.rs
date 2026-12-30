@@ -1,0 +1,432 @@
+//! Coordination layer prototype. No networking: a transport (libp2p, Bluetooth)
+//! hands messages to `Node::receive` and sends out whatever `Received` says to.
+use blahaj::{Share, Sharks};
+use chacha20poly1305::{aead::{Aead, KeyInit}, ChaCha20Poly1305, Nonce};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+
+pub type Key = [u8; 32];
+pub type Id = [u8; 32];
+
+pub const MIN: u64 = 60;
+pub const HOUR: u64 = 3600;
+pub const ALERT_LIFE: u64 = 20 * MIN;
+pub const PROPOSAL_AFTERLIFE: u64 = 6 * HOUR;
+pub const MAX_LEAD: u64 = 14 * 24 * HOUR;
+pub const CLOCK_SKEW: u64 = 2 * MIN;
+/// Items from strangers we are willing to hold, so spam can't fill a phone.
+pub const STRANGER_CAP: usize = 300;
+/// Most unconfirmed warnings on screen at once.
+pub const MAX_UNCONFIRMED: usize = 3;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Normal display. The phone may buzz (see `Received::confirmed`).
+    Confirmed,
+    /// Grey, labelled "unconfirmed", no sound or vibration.
+    Unconfirmed { from_contact: bool },
+}
+
+/// One line on the alerts screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub id: Id,
+    pub status: Status,
+    pub hazard: Option<(Hazard, (i16, i16))>,
+    /// Free text. Always None while unconfirmed.
+    pub text: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum Body {
+    /// The meeting spot is present only in locked form.
+    Proposal { what: String, area: String, starts_at: u64, reveal_at: u64, spot: LockedSpot },
+    /// "Watch out." May be shown before it is confirmed, but only as hazard + map
+    /// square. `note` stays hidden until confirmed, as it could say "run to X".
+    Warning { hazard: Hazard, square: (i16, i16), note: String, at: u64 },
+    /// "Go here." Never shown until confirmed.
+    Direction { text: String, at: u64 },
+    /// "I back this plan" or "I can see this with my own eyes".
+    Support { target: Id, at: u64 },
+    /// "Enough people I trust confirmed this." Sent automatically.
+    Echo { target: Id, at: u64 },
+    /// One piece of the key that unlocks the spot. Anyone may carry it: it is
+    /// checked against the proposal, not by who sent it.
+    SpotPiece { proposal: Id, piece: Vec<u8> },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Msg { pub author: Key, pub body: Body, pub sig: Vec<u8> }
+
+fn signing_bytes(author: &Key, body: &Body) -> Vec<u8> {
+    postcard::to_stdvec(&("murmur/msg/v2", author, body)).expect("serialisable")
+}
+
+impl Msg {
+    pub fn new(sk: &SigningKey, body: Body) -> Self {
+        let author = sk.verifying_key().to_bytes();
+        let sig = sk.sign(&signing_bytes(&author, &body)).to_bytes().to_vec();
+        Msg { author, body, sig }
+    }
+    pub fn id(&self) -> Id { Sha256::digest(signing_bytes(&self.author, &self.body)).into() }
+    pub fn valid(&self) -> bool {
+        verify(&self.author, &signing_bytes(&self.author, &self.body), &self.sig)
+    }
+}
+
+fn verify(key: &Key, bytes: &[u8], sig: &[u8]) -> bool {
+    match (VerifyingKey::from_bytes(key), Signature::from_slice(sig)) {
+        (Ok(k), Ok(s)) => k.verify(bytes, &s).is_ok(),
+        _ => false,
+    }
+}
+
+/// "I have met the holder of `subject` in person."
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Vouch { pub by: Key, pub subject: Key, pub sig: Vec<u8> }
+impl Vouch {
+    fn bytes(by: &Key, subject: &Key) -> Vec<u8> {
+        postcard::to_stdvec(&("murmur/vouch/v0", by, subject)).expect("serialisable")
+    }
+    pub fn new(sk: &SigningKey, subject: Key) -> Self {
+        let by = sk.verifying_key().to_bytes();
+        let sig = sk.sign(&Self::bytes(&by, &subject)).to_bytes().to_vec();
+        Vouch { by, subject, sig }
+    }
+}
+
+const SPOT_LEN: usize = 128;
+const MAX_HOLDERS: usize = 10;
+
+/// The spot, encrypted under a one-time key that was split among holders.
+/// Does not say who the holders are.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct LockedSpot {
+    /// Pieces needed to unlock.
+    pub needed: u8,
+    pub ciphertext: Vec<u8>,
+    /// Pins the one true key, so an organiser can't deal pieces that show
+    /// different spots to different people.
+    key_hash: [u8; 32],
+    /// One per piece, so a bogus piece is recognised and dropped.
+    piece_hashes: Vec<[u8; 32]>,
+}
+
+/// Given to one holder face to face (e.g. as a QR code), never by radio.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ticket { pub proposal: Id, pub piece: Vec<u8> }
+
+fn tagged(tag: &str, bytes: &[u8]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(tag.as_bytes());
+    h.update(bytes);
+    h.finalize().into()
+}
+fn piece_hash(p: &[u8]) -> [u8; 32] { tagged("murmur/piece/v0", p) }
+
+impl LockedSpot {
+    /// Returns the locked spot and one piece per holder. The key itself is dropped.
+    /// None if the numbers or the length of `spot` are out of range.
+    pub fn lock(spot: &str, needed: u8, holders: usize) -> Option<(Self, Vec<Vec<u8>>)> {
+        if spot.is_empty() || spot.len() > SPOT_LEN || spot.contains('\0') { return None; }
+        if needed < 2 || needed as usize > holders || holders > MAX_HOLDERS { return None; }
+        let key: [u8; 32] = rand::random();
+        // Pad, so the ciphertext length says nothing about the place.
+        let mut plain = spot.as_bytes().to_vec();
+        plain.resize(SPOT_LEN, 0);
+        // A fixed nonce is fine: each key encrypts exactly one message.
+        let ciphertext = ChaCha20Poly1305::new(&key.into()).encrypt(&Nonce::default(), plain.as_slice()).ok()?;
+        let pieces: Vec<Vec<u8>> = Sharks(needed).dealer(&key).take(holders).map(|s| Vec::from(&s)).collect();
+        let lock = LockedSpot { needed, ciphertext, key_hash: tagged("murmur/key/v0", &key),
+            piece_hashes: pieces.iter().map(|p| piece_hash(p)).collect() };
+        Some((lock, pieces))
+    }
+    fn well_formed(&self) -> bool {
+        self.needed >= 2 && self.needed as usize <= self.piece_hashes.len()
+            && self.piece_hashes.len() <= MAX_HOLDERS && self.ciphertext.len() == SPOT_LEN + 16
+    }
+    pub fn accepts(&self, piece: &[u8]) -> bool { self.piece_hashes.contains(&piece_hash(piece)) }
+
+    /// Try to unlock. Enough holders can also do this together early, in
+    /// private, to check the spot isn't a trap before backing the plan.
+    pub fn open(&self, pieces: &[Vec<u8>]) -> Option<String> {
+        let mut good: Vec<&Vec<u8>> = pieces.iter().filter(|p| self.accepts(p)).collect();
+        good.sort();
+        good.dedup();
+        good.truncate(MAX_HOLDERS);
+        // Try each combination, so a badly dealt piece can't block the good ones.
+        (0u32..1 << good.len()).filter(|m| m.count_ones() == self.needed as u32).find_map(|m| {
+            let set: Vec<Share> = good.iter().enumerate().filter(|(i, _)| m >> i & 1 == 1)
+                .filter_map(|(_, p)| Share::try_from(p.as_slice()).ok()).collect();
+            let key: [u8; 32] = Sharks(self.needed).recover(&set).ok()?.try_into().ok()?;
+            if tagged("murmur/key/v0", &key) != self.key_hash { return None; }
+            let plain = ChaCha20Poly1305::new(&key.into()).decrypt(&Nonce::default(), self.ciphertext.as_slice()).ok()?;
+            Some(String::from_utf8(plain).ok()?.trim_end_matches('\0').to_string())
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Policy {
+    /// Distinct keys (author included) needed before something is shown.
+    pub threshold: usize,
+    /// false = count any key at all. Only here to show why that fails.
+    pub require_trust: bool,
+    /// Trust someone you haven't met if this many direct contacts vouch. None = off.
+    pub vouches_needed: Option<usize>,
+    /// Count contacts' automatic echoes, so confirmation can cross group borders.
+    pub echoes: bool,
+}
+impl Default for Policy {
+    fn default() -> Self {
+        Policy { threshold: 3, require_trust: true, vouches_needed: None, echoes: true }
+    }
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Reject { BadSignature, Duplicate, Expired, BadTime, UnknownProposal, BadLock, BadPiece, TooEarly, Full }
+
+#[derive(Debug, Default)]
+pub struct Received {
+    /// Item that just crossed the threshold for this person. This is the only
+    /// thing the app may buzz for; unconfirmed warnings never set it.
+    pub confirmed: Option<Id>,
+    /// Message this node generated in response and should now send.
+    pub echo: Option<Msg>,
+}
+
+struct Backing { witnesses: HashSet<Key>, echoes: HashSet<Key>, expires: u64 }
+
+pub struct Node {
+    sk: SigningKey,
+    pub policy: Policy,
+    direct: HashSet<Key>,
+    vouches: HashMap<Key, HashSet<Key>>,
+    items: HashMap<Id, Msg>,
+    /// Order of arrival, so later spam cannot push out what is already shown.
+    arrival: HashMap<Id, u64>,
+    next_arrival: u64,
+    backing: HashMap<Id, Backing>,
+    confirmed: HashSet<Id>,
+    spots: HashMap<Id, String>,
+    /// Pieces published so far, per proposal.
+    pieces: HashMap<Id, Vec<Vec<u8>>>,
+    /// Pieces this phone is responsible for, ready to send when due.
+    holding: HashMap<Id, Msg>,
+    seen: HashMap<Id, u64>,
+}
+
+impl Node {
+    pub fn new(sk: SigningKey, policy: Policy) -> Self {
+        Node { sk, policy, direct: HashSet::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
+            backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new() }
+    }
+    pub fn key(&self) -> Key { self.sk.verifying_key().to_bytes() }
+    pub fn sign(&self, body: Body) -> Msg { Msg::new(&self.sk, body) }
+    pub fn vouch_for(&self, k: Key) -> Vouch { Vouch::new(&self.sk, k) }
+
+    /// Call after meeting face to face (e.g. scanning a QR code).
+    pub fn met_in_person(&mut self, k: Key) { self.direct.insert(k); }
+    pub fn add_vouch(&mut self, v: &Vouch) {
+        if verify(&v.by, &Vouch::bytes(&v.by, &v.subject), &v.sig) { self.add_verified_vouch(v.by, v.subject); }
+    }
+    /// `add_vouch` minus the signature check. Only for the simulator.
+    #[doc(hidden)]
+    pub fn add_verified_vouch(&mut self, by: Key, subject: Key) {
+        if self.direct.contains(&by) { self.vouches.entry(subject).or_default().insert(by); }
+    }
+    pub fn trusts(&self, k: &Key) -> bool {
+        *k == self.key() || self.direct.contains(k)
+            || self.policy.vouches_needed.map_or(false, |n| self.vouches.get(k).map_or(0, |s| s.len()) >= n)
+    }
+
+    pub fn is_confirmed(&self, id: &Id) -> bool { self.confirmed.contains(id) }
+    /// The meeting spot, once it is unlocked and the plan itself is confirmed.
+    /// A spot is a "go here", so an unbacked plan never shows one.
+    pub fn spot(&self, proposal: &Id) -> Option<&str> {
+        self.spots.get(proposal).filter(|_| self.is_confirmed(proposal)).map(|s| s.as_str())
+    }
+
+    fn locked(&self, proposal: &Id) -> Option<(&LockedSpot, u64)> {
+        match &self.items.get(proposal)?.body {
+            Body::Proposal { spot, reveal_at, .. } => Some((spot, *reveal_at)),
+            _ => None,
+        }
+    }
+    /// Become a holder. Refuses a piece that doesn't belong to the plan.
+    pub fn hold(&mut self, t: Ticket) -> Result<(), Reject> {
+        let (lock, _) = self.locked(&t.proposal).ok_or(Reject::UnknownProposal)?;
+        if !lock.accepts(&t.piece) { return Err(Reject::BadPiece); }
+        // Signed with a throwaway key: publishing doesn't show who the holder was.
+        let once = SigningKey::from_bytes(&rand::random());
+        self.holding.insert(t.proposal, Msg::new(&once, Body::SpotPiece { proposal: t.proposal, piece: t.piece }));
+        Ok(())
+    }
+    /// Change of heart: wipe our piece. If too few pieces are left, the spot stays hidden.
+    pub fn withhold(&mut self, proposal: &Id) { self.holding.remove(proposal); }
+    /// Pieces to broadcast now. Call regularly; repeats are harmless and help latecomers.
+    pub fn due(&mut self, now: u64) -> Vec<Msg> {
+        self.purge(now);
+        self.holding.iter().filter(|(p, _)| self.locked(p).map_or(false, |(_, at)| now >= at)).map(|(_, m)| m.clone()).collect()
+    }
+    /// What the alerts screen shows: confirmed first, then up to
+    /// `MAX_UNCONFIRMED` greyed warnings, those from contacts ahead of strangers'.
+    pub fn alerts(&mut self, now: u64) -> Vec<Shown> {
+        self.purge(now);
+        let mut ids: Vec<Id> = self.items.keys().copied().collect();
+        ids.sort_by_key(|id| (!self.confirmed.contains(id), !self.trusts(&self.items[id].author), self.arrival[id]));
+        let (mut out, mut places, mut grey) = (vec![], HashSet::new(), 0);
+        for id in ids {
+            let m = &self.items[&id];
+            let confirmed = self.confirmed.contains(&id);
+            let status = if confirmed { Status::Confirmed } else { Status::Unconfirmed { from_contact: self.trusts(&m.author) } };
+            match &m.body {
+                Body::Warning { hazard, square, note, .. } => {
+                    let first = places.insert((*hazard, *square));
+                    if !confirmed {
+                        if !first || grey == MAX_UNCONFIRMED { continue; }
+                        grey += 1;
+                    }
+                    out.push(Shown { id, status, hazard: Some((*hazard, *square)), text: confirmed.then(|| note.clone()) });
+                }
+                Body::Direction { text, .. } if confirmed =>
+                    out.push(Shown { id, status, hazard: None, text: Some(text.clone()) }),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Everything about the action still held on this phone.
+    pub fn held(&self) -> usize {
+        self.items.len() + self.arrival.len() + self.backing.len() + self.confirmed.len() + self.spots.len() + self.pieces.len() + self.holding.len() + self.seen.len()
+    }
+
+    pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> {
+        let id = m.id();
+        if self.seen.get(&id).map_or(false, |e| *e > now) { return Err(Reject::Duplicate); }
+        if !m.valid() { return Err(Reject::BadSignature); }
+        self.accept_verified(id, m, now)
+    }
+
+    /// `receive` minus the signature check. Only for the simulator, which
+    /// checks each message once instead of once per simulated phone.
+    #[doc(hidden)]
+    pub fn accept_verified(&mut self, id: Id, m: &Msg, now: u64) -> Result<Received, Reject> {
+        self.purge(now);
+        if self.seen.contains_key(&id) { return Err(Reject::Duplicate); }
+        let stranger = !self.trusts(&m.author);
+        let (target, expires) = match &m.body {
+            Body::Proposal { starts_at, reveal_at, spot, .. } => {
+                if !spot.well_formed() { return Err(Reject::BadLock); }
+                if reveal_at > starts_at || *starts_at > now.saturating_add(MAX_LEAD) { return Err(Reject::BadTime); }
+                let e = starts_at + PROPOSAL_AFTERLIFE;
+                self.admit(id, m, now, e, stranger)?;
+                (id, e)
+            }
+            Body::Warning { at, .. } | Body::Direction { at, .. } => {
+                let e = Self::fresh(*at, now)?;
+                self.admit(id, m, now, e, stranger)?;
+                (id, e)
+            }
+            Body::Support { target, at } | Body::Echo { target, at } => {
+                let mut e = Self::fresh(*at, now)?;
+                // Backing for a plan we know lasts as long as the plan does.
+                if self.locked(target).is_some() { e = self.backing[target].expires; }
+                if e <= now { return Err(Reject::Expired); }
+                // Votes from strangers never count, so don't store them.
+                if !stranger || !self.policy.require_trust {
+                    let b = self.backing.entry(*target).or_insert(Backing {
+                        witnesses: HashSet::new(), echoes: HashSet::new(), expires: e });
+                    b.expires = b.expires.max(e);
+                    if matches!(m.body, Body::Echo { .. }) { b.echoes.insert(m.author); }
+                    else { b.witnesses.insert(m.author); }
+                }
+                (*target, e)
+            }
+            Body::SpotPiece { proposal, piece } => {
+                let (lock, reveal_at) = self.locked(proposal).ok_or(Reject::UnknownProposal)?;
+                if now + CLOCK_SKEW < reveal_at { return Err(Reject::TooEarly); }
+                if !lock.accepts(piece) { return Err(Reject::BadPiece); }
+                let mut got = self.pieces.get(proposal).cloned().unwrap_or_default();
+                if got.contains(piece) { return Err(Reject::Duplicate); }
+                got.push(piece.clone());
+                if !self.spots.contains_key(proposal) {
+                    if let Some(s) = lock.open(&got) { self.spots.insert(*proposal, s); }
+                }
+                self.pieces.insert(*proposal, got);
+                (*proposal, self.backing[proposal].expires)
+            }
+        };
+        self.seen.insert(id, expires);
+        Ok(self.evaluate(target, now))
+    }
+
+    fn fresh(at: u64, now: u64) -> Result<u64, Reject> {
+        if at > now + CLOCK_SKEW { return Err(Reject::BadTime); }
+        Ok(at + ALERT_LIFE)
+    }
+
+    fn admit(&mut self, id: Id, m: &Msg, now: u64, expires: u64, stranger: bool) -> Result<(), Reject> {
+        if expires <= now { return Err(Reject::Expired); }
+        if stranger && self.items.values().filter(|i| !self.trusts(&i.author)).count() >= STRANGER_CAP {
+            return Err(Reject::Full);
+        }
+        self.items.insert(id, m.clone());
+        self.arrival.insert(id, self.next_arrival);
+        self.next_arrival += 1;
+        let b = self.backing.entry(id).or_insert(Backing {
+            witnesses: HashSet::new(), echoes: HashSet::new(), expires });
+        b.expires = expires;
+        b.witnesses.insert(m.author);
+        Ok(())
+    }
+
+    fn evaluate(&mut self, id: Id, now: u64) -> Received {
+        let mut out = Received::default();
+        if self.confirmed.contains(&id) || !self.items.contains_key(&id) { return out; }
+        let Some(b) = self.backing.get(&id) else { return out };
+        let mut voters: HashSet<&Key> = b.witnesses.iter().collect();
+        if self.policy.echoes { voters.extend(b.echoes.iter()); }
+        let n = voters.iter().filter(|k| !self.policy.require_trust || self.trusts(k)).count();
+        if n >= self.policy.threshold {
+            self.confirmed.insert(id);
+            out.confirmed = Some(id);
+            if self.policy.echoes { out.echo = Some(self.sign(Body::Echo { target: id, at: now })); }
+        }
+        out
+    }
+
+    /// Self-destruct: drop everything past its lifetime.
+    pub fn purge(&mut self, now: u64) {
+        self.backing.retain(|_, b| b.expires > now);
+        self.seen.retain(|_, e| *e > now);
+        let live = &self.backing;
+        self.items.retain(|id, _| live.contains_key(id));
+        self.arrival.retain(|id, _| live.contains_key(id));
+        self.confirmed.retain(|id| live.contains_key(id));
+        self.spots.retain(|id, _| live.contains_key(id));
+        self.pieces.retain(|id, _| live.contains_key(id));
+        self.holding.retain(|id, _| live.contains_key(id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Organiser deals holders 0-2 one key and holders 3-5 another.
+    #[test]
+    fn organiser_cannot_show_different_spots_to_different_people() {
+        let (mut a, pa) = LockedSpot::lock("fountain", 3, 3).unwrap();
+        let (b, pb) = LockedSpot::lock("trap", 3, 3).unwrap();
+        a.piece_hashes.extend(&b.piece_hashes);
+        assert_eq!(a.open(&pb), None);
+        let all: Vec<_> = pb.into_iter().chain(pa).collect();
+        assert_eq!(a.open(&all).as_deref(), Some("fountain"));
+    }
+}
