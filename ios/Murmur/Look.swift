@@ -107,6 +107,8 @@ extension Danger: CaseIterable, Identifiable {
     var name: String { switch self { case .police: "Police"; case .gas: "Tear gas"; case .gunfire: "Shooting"; case .blocked: "Road blocked"; case .crush: "Crowd crush"; case .arrests: "Arrests"; case .water: "Water cannon"; case .fire: "Fire"; case .hurt: "Someone hurt"; case .kettle: "Boxed in"; case .safe: "Safe here" } }
     var icon: String { switch self { case .police: "shield.fill"; case .gas: "smoke.fill"; case .gunfire: "burst.fill"; case .blocked: "xmark.octagon.fill"; case .crush: "person.3.fill"; case .arrests: "person.fill.xmark"; case .water: "drop.fill"; case .fire: "flame.fill"; case .hurt: "cross.fill"; case .kettle: "square.dashed.inset.filled"; case .safe: "checkmark.circle.fill" }
     }
+    /// Fits inside a square on the map.
+    var short: String { switch self { case .police: "Police"; case .gas: "Gas"; case .gunfire: "Shots"; case .blocked: "Road"; case .crush: "Crush"; case .arrests: "Arrest"; case .water: "Water"; case .fire: "Fire"; case .hurt: "Hurt"; case .kettle: "Boxed"; case .safe: "Safe" } }
     /// Everything is amber except the one good thing.
     var fill: Color { self == .safe ? .mint : .amber  }
 }

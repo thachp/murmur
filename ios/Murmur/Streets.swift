@@ -240,7 +240,7 @@ struct StreetMap: UIViewRepresentable {
             squares.shape = MLNShapeCollectionFeature(shapes: map.marks.map { spot, a in
                 let c = outline(spot)
                 let f = MLNPolygonFeature(coordinates: c, count: UInt(c.count))
-                f.attributes = ["sure": a.sure ? 1 : 0, "safe": a.danger == .safe ? 1 : 0, "name": (a.danger?.name ?? "Go") + (a.sure ? "" : "?")]
+                f.attributes = ["sure": a.sure ? 1 : 0, "safe": a.danger == .safe ? 1 : 0, "name": (a.danger?.short ?? "Go") + (a.sure ? "" : "?")]
                 return f
             })
             let p = MLNPointFeature()
