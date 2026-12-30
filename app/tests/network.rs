@@ -33,6 +33,7 @@ async fn line(nodes: Vec<Node>) -> Vec<Session> {
     until(&mut all, "connect", |a| a.iter().enumerate().all(|(i, s)| s.peer_count() == if i == 0 || i == last { 1 } else { 2 })).await;
     all
 }
+fn police_at(at: u64) -> Body { Body::Warning { hazard: Hazard::Police, square: (3, 4), note: "by the bank".into(), at } }
 fn police() -> Body { Body::Warning { hazard: Hazard::Police, square: (3, 4), note: "by the bank".into(), at: now() } }
 
 #[tokio::test]
@@ -190,4 +191,32 @@ async fn outsiders_cannot_connect_and_a_scanner_learns_nothing() {
     }
     assert!(!String::from_utf8_lossy(&seen).contains("stream"));
     assert_eq!((all[0].peer_count(), all[2].peer_count()), (1, 0));
+}
+
+#[test]
+fn locked_devices_relay_and_release_pieces_but_read_nothing() {
+    let mut v: Vec<Engine> = friends(3).into_iter().map(Engine::new).collect();
+    let t = 1_800_000_000;
+    let (lock, pieces) = LockedSpot::lock("fountain", 2, 2).unwrap();
+    let (id, out) = v[0].say(Body::Proposal { what: "march".into(), area: "downtown".into(), starts_at: t + HOUR, reveal_at: t + 10 * MIN, spot: lock }, t);
+    pass(&mut v, out.send, t);
+    for i in [1, 2] {
+        v[i].node.hold(Ticket { proposal: id, piece: pieces[i - 1].clone() }).unwrap();
+        let (_, out) = v[i].say(Body::Support { target: id, at: t }, t);
+        pass(&mut v, out.send, t);
+    }
+    let me = v[2].node.key();
+    let private = v[2].lock();
+    assert!(v[2].node.plans().is_empty() && v[2].node.key() != me);
+    // Something new arrives while locked: carried, not read.
+    let (w, out) = v[0].say(police_at(t), t);
+    pass(&mut v, out.send, t);
+    assert!(v[2].node.item(&w).is_none());
+    // Its piece still goes out on time.
+    for i in 0..3 { let out = v[i].tick(t + 10 * MIN); pass(&mut v, out.send, t + 10 * MIN); }
+    assert_eq!(v[0].node.spot(&id), Some("fountain"));
+    let ev = v[2].unlock(private, t + 11 * MIN).events;
+    assert_eq!(v[2].node.key(), me);
+    assert!(v[2].node.item(&w).is_some() && ev.contains(&Event::New(w)));
+    assert_eq!(v[2].node.spot(&id), Some("fountain"));
 }

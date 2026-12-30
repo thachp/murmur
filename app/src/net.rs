@@ -2,7 +2,7 @@
 //! messages hop by hop. Finding peers is in `crowd`.
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
-use crate::engine::{Engine, Envelope, Event, Out};
+use crate::engine::{Engine, Envelope, Event, Out, Private};
 use crate::crowd::{Crowd, Finder};
 use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
     request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
@@ -118,6 +118,13 @@ impl Session {
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }
+    pub fn lock(&mut self) -> Private {
+        // Reconnecting frees, and so erases, buffers that held our contact code.
+        for p in self.peers.keys().copied().collect::<Vec<_>>() { let _ = self.swarm.disconnect_peer_id(p); }
+        self.sync_in = 1;
+        self.engine.lock()
+    }
+    pub fn unlock(&mut self, p: Private) -> Vec<Event> { let out = self.engine.unlock(p, now()); self.done(out) }
     fn done(&mut self, out: Out) -> Vec<Event> { self.spread(out.send, None); out.events }
     /// Show our contact code to directly connected peers.
     pub fn hello(&mut self) { let k = self.engine.node.key(); self.to_all(Wire::Hello(k), None); }

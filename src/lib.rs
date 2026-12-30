@@ -186,7 +186,7 @@ impl LockedSpot {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Policy {
     /// Distinct keys (author included) needed before something is shown.
     pub threshold: usize,
@@ -215,10 +215,14 @@ pub struct Received {
     pub echo: Option<Msg>,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Backing { witnesses: HashSet<Key>, echoes: HashSet<Key>, expires: u64 }
 
+/// Serialisable only so the app can encrypt it while locked. Holds the secret key.
+#[derive(Serialize, Deserialize)]
 pub struct Node {
-    sk: SigningKey,
+    /// Boxed so that moving a Node never leaves a copy of the key behind.
+    sk: Box<SigningKey>,
     pub policy: Policy,
     direct: HashSet<Key>,
     /// Per contact: (for sealing to them, for opening from them).
@@ -239,8 +243,11 @@ pub struct Node {
 }
 
 impl Node {
+    /// A new identity. Kept out of line so its temporaries sit on stack the app scrubs.
+    #[inline(never)]
+    pub fn random(policy: Policy) -> Self { Self::new(SigningKey::from_bytes(&rand::random()), policy) }
     pub fn new(sk: SigningKey, policy: Policy) -> Self {
-        Node { sk, policy, direct: HashSet::new(), secrets: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
+        Node { sk: Box::new(sk), policy, direct: HashSet::new(), secrets: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
             backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new() }
     }
     pub fn key(&self) -> Key { self.sk.verifying_key().to_bytes() }
@@ -309,6 +316,10 @@ impl Node {
     pub fn expires(&self, id: &Id) -> Option<u64> { self.seen.get(id).copied() }
     pub fn item(&self, id: &Id) -> Option<&Msg> { self.items.get(id) }
     pub fn item_ids(&self) -> impl Iterator<Item = &Id> { self.items.keys() }
+    /// Pieces we have promised to release, with their release times.
+    pub fn promised(&self) -> Vec<(Id, u64, Msg)> {
+        self.holding.iter().filter_map(|(p, m)| Some((*p, self.locked(p)?.1, m.clone()))).collect()
+    }
     pub fn holds_piece(&self, proposal: &Id) -> bool { self.holding.contains_key(proposal) }
     /// Known plans: confirmed, then from contacts, then up to `MAX_UNCONFIRMED` from strangers.
     pub fn plans(&self) -> Vec<Id> {

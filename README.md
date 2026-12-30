@@ -48,6 +48,20 @@ or a firewall may. Start one with `--port 4001`, and the other with
 
 Nothing is saved to disk. Closing the app wipes your identity and contacts.
 
+## If you might be searched
+
+- **Ctrl+C** (or `panic`, or closing the window) wipes everything, clears the screen
+  and its scrollback, and exits.
+- `passphrase` sets a passphrase. After that, `lock` encrypts your messages, contacts,
+  names and keys in memory at once. `autolock 10` does it after 10 minutes without typing.
+- While locked you see no alerts, but still pass on other people's messages, and
+  release any piece of a meeting spot you hold on time. Five wrong passphrases, or
+  typing `panic`, wipe everything.
+
+On Linux, the memory of a running copy was searched after locking. No message, name,
+contact, private or public key, passphrase or crowd code was found. This hasn't been
+checked on Mac or Windows.
+
 ## How the network works
 
 People in the same crowd share a code, passed on in person. Everything on the network depends on it:
@@ -160,12 +174,17 @@ Use the table to compare rules, not to predict a real protest.
 - An organiser can deal useless pieces. The spot then never opens. Holders only
   find out by opening it early together.
 - Clocks: a phone set to the wrong time could release its piece too soon.
-- Secrets are dropped from memory but not actively wiped.
 - Keys are linkable: votes show who acts together. Fresh keys per action would
   help, but trust would have to be carried over privately.
-- A seized phone still holds its own key and list of trusted contacts. Expiry
-  clears app memory only; there is no encrypted storage.
-- Messages can be read by whoever holds a seized, running phone, and with its key,
+- An unlocked laptop shows everything. Locking only helps if you do it in time.
+- While locked, memory still holds the key that lets a computer into the crowd's
+  network, any spot piece you hold (useless alone), and who you're connected to.
+- On Windows, the last few lines you typed can linger in memory after locking,
+  passphrase included, until more is typed. Exiting clears them.
+- Putting a computer to sleep or hibernating can write memory to disk. Use full-disk
+  encryption, and exit murmur first. Some terminals also save what they showed.
+- The download itself, and your terminal's command history, show that you have murmur.
+- Messages can be read by whoever holds a seized, unlocked computer, and with its key,
   so can older traffic the police recorded. There is no forward secrecy yet.
 - A plant who was trusted by one person can read, and leak, all that person's contacts back.
 - Relays can't tell spam from real sealed messages, so filling their storage is easier than before.

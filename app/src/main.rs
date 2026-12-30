@@ -1,9 +1,15 @@
 use data_encoding::BASE32_NOPAD;
-use ed25519_dalek::SigningKey;
 use murmur::*;
-use murmur_app::{crowd::Crowd, engine::{Engine, Event}, net::{now, Session, Update}};
-use std::{collections::{HashMap, HashSet}, error::Error};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use murmur_app::{crowd::Crowd, engine::{Engine, Event, Private}, net::{now, Session, Update}, vault::{Lock, Locked, MIN_PASSPHRASE}, wipe};
+use serde::{Deserialize, Serialize};
+use std::{collections::{HashMap, HashSet}, error::Error, time::Duration};
+use tokio::time::Instant;
+
+#[global_allocator]
+static MEMORY: wipe::Erasing = wipe::Erasing;
+
+/// Wrong passphrases allowed before everything is wiped.
+const TRIES: u32 = 5;
 
 const ASK: &str = "\
 Crowd code? Only people with the same code can find you.
@@ -26,9 +32,14 @@ Plans
   plan <minutes to start> <minutes to reveal> <needed>/<holders> <area> | <what> | <meeting spot>
   hold <ticket>              keep a piece of a meeting spot, given to you in person
   refuse <code>              wipe your piece
+If you might be searched
+  Ctrl+C or panic            wipe everything, clear the screen and leave, at once
+  passphrase                 choose one, so you can lock
+  lock                       encrypt everything until you type the passphrase
+  autolock <minutes>         lock by itself when you stop typing; 0 = off
 Other
   list      everything live        help      this
-  quit      wipe everything and leave";
+  quit      same as panic";
 
 fn code(b: &[u8]) -> String {
     BASE32_NOPAD.encode(b).as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("-")
@@ -47,7 +58,15 @@ fn until(t: u64) -> String {
     match t.checked_sub(now()) { Some(s) if s >= 60 => format!("in {} min", s / 60), Some(s) => format!("in {s} sec"), None => "now".into() }
 }
 
-struct App { s: Session, names: HashMap<Key, String>, nearby: Vec<Key>, looked: HashSet<Id>, need: usize }
+struct App {
+    s: Session, names: HashMap<Key, String>, nearby: Vec<Key>, looked: HashSet<Id>, need: usize,
+    lock: Option<Lock>, locked: Option<(Locked, u32)>, asking: Option<Asking>, idle: Option<Duration>,
+}
+/// Waiting for a new passphrase, or for it again (kept only as a lock).
+enum Asking { First, Again(Lock) }
+
+#[derive(Serialize, Deserialize)]
+struct Everything { private: Private, names: HashMap<Key, String>, nearby: Vec<Key>, looked: HashSet<Id> }
 
 impl App {
     fn node(&self) -> &Node { &self.s.engine.node }
@@ -84,6 +103,7 @@ impl App {
     }
 
     fn update(&mut self, u: Update) {
+        if self.locked.is_some() { return; }
         match u {
             Update::Peers(n) => println!("{}", grey(&format!("* connected to {n} nearby"))),
             Update::Listening(a) => println!("{}", grey(&format!("* reachable at {a}"))),
@@ -114,6 +134,55 @@ impl App {
         id
     }
 
+    fn lock_now(&mut self) -> bool {
+        let done = self.lock_inner();
+        wipe::scrub_stack();
+        done
+    }
+    #[inline(never)]
+    fn lock_inner(&mut self) -> bool {
+        let Some(lock) = self.lock.clone() else { return false };
+        let all = Everything { private: self.s.lock(), names: std::mem::take(&mut self.names),
+            nearby: std::mem::take(&mut self.nearby), looked: std::mem::take(&mut self.looked) };
+        let plain = postcard::to_stdvec(&all).expect("serialisable");
+        self.locked = Some((lock.close(&plain), 0));
+        drop((plain, all));
+        wipe::clear_screen();
+        wipe::echo(false);
+        println!("Locked. You won't see alerts until you unlock. Type your passphrase, or panic to wipe:");
+        true
+    }
+    /// Input while locked. Returns false to wipe and leave.
+    fn try_unlock(&mut self, line: &str) -> bool {
+        if line.trim() == "panic" { return false; }
+        let Some((v, tries)) = &mut self.locked else { return true };
+        let Some(plain) = v.open(line) else {
+            *tries += 1;
+            if *tries >= TRIES { return false; }
+            println!("Wrong. After {} more, everything is wiped.", TRIES - *tries);
+            return true;
+        };
+        let all: Everything = postcard::from_bytes(&plain).expect("we wrote it");
+        self.locked = None;
+        wipe::echo(true);
+        wipe::clear_screen();
+        (self.names, self.nearby, self.looked) = (all.names, all.nearby, all.looked);
+        self.s.unlock(all.private);
+        println!("Unlocked. Live now:");
+        let _ = self.command("list");
+        true
+    }
+    fn new_passphrase(&mut self, line: &str, step: Asking) {
+        match step {
+            Asking::First if line.chars().count() < MIN_PASSPHRASE => { println!("Too short, so nothing changed. Use at least {MIN_PASSPHRASE} letters; a few random words is best."); wipe::echo(true); }
+            Asking::First => { self.asking = Some(Asking::Again(Lock::new(line))); println!("Type it again:"); }
+            Asking::Again(l) => {
+                wipe::echo(true);
+                if l.close(b"").open(line).is_some() { self.lock = Some(l); println!("Set. Type lock to lock at once."); } else { println!("They didn't match, so nothing changed."); }
+            }
+        }
+    }
+
     /// Returns false to quit.
     fn command(&mut self, line: &str) -> Result<bool, String> {
         let (cmd, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
@@ -121,7 +190,15 @@ impl App {
         match cmd {
             "" => {}
             "help" => println!("{HELP}"),
-            "quit" => return Ok(false),
+            "quit" | "panic" => return Ok(false),
+            "passphrase" => { self.asking = Some(Asking::First); wipe::echo(false); println!("New passphrase (it won't show as you type):"); }
+            "lock" => if !self.lock_now() { return Err("Choose a passphrase first: type passphrase".into()); },
+            "autolock" => {
+                let m: u64 = rest.parse().ok().filter(|m| *m <= 1440).ok_or("Usage: autolock <minutes>, 0 = off")?;
+                if m > 0 && self.lock.is_none() { return Err("Choose a passphrase first: type passphrase".into()); }
+                self.idle = (m > 0).then(|| Duration::from_secs(m * 60));
+                if m > 0 { println!("Locks after {m} min without typing. You won't see alerts while locked."); } else { println!("Autolock is off."); }
+            }
             "share" => { self.s.hello(); println!("Your code, now also on nearby screens:\n  {}", code(&self.node().key())); }
             "met" => {
                 let (c, name) = rest.rsplit_once(' ').ok_or("Usage: met <code or number> <name>")?;
@@ -205,8 +282,26 @@ impl App {
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+fn main() {
+    wipe::harden();
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2)
+        // Network threads erase their leftovers whenever they go idle.
+        .on_thread_park(wipe::scrub_stack).enable_all().build().expect("could not start");
+    // Finishes on Ctrl+C at any point, dropping (and so erasing) everything `run` holds.
+    let end = rt.block_on(async { tokio::select! { r = run() => r, _ = wipe::alarm() => Ok(true) } });
+    rt.shutdown_timeout(Duration::from_millis(300));
+    wipe::echo(true);
+    match end {
+        Ok(true) => wipe::clear_screen(),
+        Ok(false) => {}
+        Err(e) => eprintln!("{e}"),
+    }
+    // The thread reading the keyboard would otherwise keep us waiting.
+    std::process::exit(0)
+}
+
+/// Returns whether to clear the screen.
+async fn run() -> Result<bool, Box<dyn Error>> {
     #[cfg(windows)]
     let _ = enable_ansi_support::enable_ansi_support();
     let (mut need, mut dial, mut port) = (3usize, vec![], 0u16);
@@ -216,19 +311,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
             ("--need", Some(v)) => need = v.parse()?,
             ("--connect", Some(v)) => dial.push(v.parse()?),
             ("--port", Some(v)) => port = v.parse()?,
-            _ => { println!("murmur [--need N] [--port N] [--connect /ip4/ADDRESS/tcp/PORT]\n\n{HELP}"); return Ok(()); }
+            _ => { println!("murmur [--need N] [--port N] [--connect /ip4/ADDRESS/tcp/PORT]\n\n{HELP}"); return Ok(false); }
         }
     }
     if need < 2 { return Err("--need must be at least 2".into()); }
     println!("murmur PROTOTYPE - not safe for real use.");
     println!("{ASK}");
-    let mut input = BufReader::new(tokio::io::stdin()).lines();
+    let mut input = wipe::lines();
     // Asked here and not as an option, so it stays out of the command history.
     let crowd = loop {
-        let Some(l) = input.next_line().await? else { return Ok(()) };
+        let Some(l) = input.recv().await else { return Ok(true) };
         match l.trim() {
             "" => break Crowd::open(),
-            "quit" => std::process::exit(0),
+            "quit" | "panic" => return Ok(true),
             "new" => {
                 let c = Crowd::new_code();
                 println!("Your crowd code. Pass it on in person, not over the phone or online:\n  {c}");
@@ -237,21 +332,28 @@ async fn main() -> Result<(), Box<dyn Error>> {
             c => match Crowd::join(c) { Some(c) => break c, None => println!("That isn't a crowd code. It has 16 letters and numbers, like {}.", "XXXX-XXXX-XXXX-XXXX") },
         }
     };
-    let node = Node::new(SigningKey::from_bytes(&rand::random()), Policy { threshold: need, ..Policy::default() });
+    let node = Node::random(Policy { threshold: need, ..Policy::default() });
     let s = Session::start(Engine::new(node), format!("/ip4/0.0.0.0/tcp/{port}").parse()?, &crowd, true, dial)?;
-    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need };
+    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need, lock: None, locked: None, asking: None, idle: None };
+    let mut typed = Instant::now();
     if crowd.is_open() { println!("OPEN crowd: anyone running murmur on this network can see you."); }
     else { println!("Private crowd. Anyone who has the code can still see who else is in it."); }
-    println!("Things are confirmed by {need} people you trust. Nothing is saved to disk. Type help.");
+    println!("Things are confirmed by {need} people you trust. Nothing is saved to disk. Ctrl+C wipes everything. Type help.");
     loop {
+        let idle = if app.locked.is_none() { app.idle } else { None };
         tokio::select! {
             ups = app.s.step() => for u in ups { app.update(u); },
-            line = input.next_line() => match line? {
-                Some(l) => match app.command(&l) { Ok(true) => {}, Ok(false) => break, Err(e) => println!("{e}") },
-                None => break,
-            },
+            _ = async { match idle { Some(d) => tokio::time::sleep_until(typed + d).await, None => std::future::pending().await } } => {
+                if app.asking.take().is_some() { wipe::echo(true); }
+                app.lock_now();
+            }
+            line = input.recv() => {
+                typed = Instant::now();
+                let Some(l) = line else { return Ok(true) };
+                if app.locked.is_some() { if !app.try_unlock(&l) { return Ok(true); } }
+                else if let Some(step) = app.asking.take() { app.new_passphrase(&l, step); }
+                else { match app.command(&l) { Ok(true) => {}, Ok(false) => return Ok(true), Err(e) => println!("{e}") } }
+            }
         }
     }
-    // stdin is read on a helper thread that would otherwise keep us waiting.
-    std::process::exit(0)
 }

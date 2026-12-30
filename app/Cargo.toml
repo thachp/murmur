@@ -14,14 +14,19 @@ libp2p = { version = "0.57.1", features = ["tokio", "tcp", "noise", "yamux", "pn
 murmur = { path = ".." }
 rand = "0.8"
 serde = { version = "1.0.230", features = ["derive"] }
-tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "time", "net"] }
+tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "time", "net", "signal", "sync"] }
 critical-section = { version = "1", features = ["std"] }
 serde_bytes = "0.11.19"
 chacha20poly1305 = "0.11.0"
 argon2 = "0.6.0"
 if-addrs = "0.16.0"
 socket2 = { version = "0.6.7", features = ["all"] }
+postcard = { version = "1", features = ["use-std"] }
 
 # Older Windows consoles need colours switched on.
 [target.'cfg(windows)'.dependencies]
 enable-ansi-support = "0.2"
+windows-sys = { version = "0.101.0", features = ["Win32_System_Console", "Win32_Foundation"] }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.192"

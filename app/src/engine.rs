@@ -1,6 +1,7 @@
 //! Glue between the rules (`murmur::Node`) and any transport. Only sealed
 //! envelopes go in and out. Everyone carries envelopes for others, readable or not.
 use murmur::{seal::{self, CARRY_FOR}, *};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 const CARRY_CAP: usize = 2000;
@@ -35,13 +36,39 @@ pub struct Engine {
     pieces_sent: HashMap<Id, u64>,
     /// Messages that came too early, e.g. key pieces before our clock says so.
     early: Vec<Msg>,
+    /// While locked: key pieces still owed to a plan, and nothing else about it.
+    owed: Vec<(Id, u64, Msg)>,
 }
+
+/// Everything worth protecting. Encrypted while locked.
+#[derive(Serialize, Deserialize)]
+pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
 
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![] }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![] }
+    }
+
+    /// Take the private state out, leaving a blank stranger that only relays.
+    pub fn lock(&mut self) -> Private {
+        self.owed = self.node.promised();
+        let blank = Node::random(self.node.policy);
+        for c in self.carry.values_mut() { c.read = false; }
+        self.pieces_sent.clear();
+        Private { node: std::mem::replace(&mut self.node, blank), open: std::mem::take(&mut self.open),
+            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early) }
+    }
+    /// Put it back and read whatever arrived in the meantime.
+    pub fn unlock(&mut self, p: Private, now: u64) -> Out {
+        (self.node, self.open, self.mine, self.early) = (p.node, p.open, p.mine, p.early);
+        self.owed.clear();
+        for c in self.carry.values_mut() { c.read = false; }
+        let mut out = Out::default();
+        self.reread(now, &mut out);
+        self.spots(&mut out);
+        out
     }
 
     /// An envelope arrived from a peer.
@@ -151,6 +178,10 @@ impl Engine {
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
         self.carry.retain(|_, c| c.until > now);
+        for (plan, at, m) in std::mem::take(&mut self.owed) {
+            if now < at { self.owed.push((plan, at, m)); continue; }
+            if let Some(env) = self.node.seal_for_plan(&plan, &[m], now) { self.launch(env, now, &mut out); }
+        }
         for m in self.node.due(now) {
             let Body::SpotPiece { proposal, .. } = m.body else { continue };
             if self.pieces_sent.get(&proposal).map_or(false, |t| now < t + REFRESH) { continue; }
