@@ -1,13 +1,14 @@
 //! Real TCP connections on this machine. Discovery is off: peers are dialled by hand.
 use ed25519_dalek::SigningKey;
 use murmur::*;
-use murmur_app::{engine::{Engine, Event}, net::{now, Session, Update}};
+use murmur_app::{crowd::Crowd, engine::{Engine, Event}, net::{now, Session, Update}};
 use std::time::Duration;
 
 fn node() -> Node { Node::new(SigningKey::from_bytes(&rand::random()), Policy::default()) }
 
-async fn start(n: Node, dial: Vec<libp2p::Multiaddr>) -> (Session, libp2p::Multiaddr) {
-    let mut s = Session::start(Engine::new(n), "/ip4/127.0.0.1/tcp/0".parse().unwrap(), false, dial).unwrap();
+async fn start(n: Node, dial: Vec<libp2p::Multiaddr>) -> (Session, libp2p::Multiaddr) { start_in(&Crowd::open(), n, dial).await }
+async fn start_in(c: &Crowd, n: Node, dial: Vec<libp2p::Multiaddr>) -> (Session, libp2p::Multiaddr) {
+    let mut s = Session::start(Engine::new(n), "/ip4/127.0.0.1/tcp/0".parse().unwrap(), c, false, dial).unwrap();
     loop { for u in s.step().await { if let Update::Listening(a) = u { return (s, a); } } }
 }
 /// Run everyone until `done`, or fail.
@@ -165,4 +166,28 @@ fn a_plan_days_away_outlives_the_envelopes_that_carry_it() {
     for i in 0..v.len() { let out = v[i].tick(now); ev.extend(out.events); ev.extend(pass(&mut v, out.send, now)); }
     assert!(v.iter().all(|e| e.node.spot(&id) == Some("fountain")));
     assert!(ev.contains(&Event::SpotOpen(id)));
+}
+
+#[tokio::test]
+async fn outsiders_cannot_connect_and_a_scanner_learns_nothing() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let code = Crowd::new_code();
+    let crowd = Crowd::join(&code).unwrap();
+    let (host, addr) = start_in(&crowd, node(), vec![]).await;
+    let (friend, _) = start_in(&Crowd::join(&code).unwrap(), node(), vec![addr.clone()]).await;
+    let (outsider, _) = start(node(), vec![addr.clone()]).await;
+    let mut all = vec![host, friend, outsider];
+    until(&mut all, "friend joins", |a| a[0].peer_count() == 1 && a[1].peer_count() == 1).await;
+    // A scanner that speaks plain libp2p sees noise, never a libp2p greeting.
+    let port = addr.to_string().rsplit('/').next().unwrap().parse::<u16>().unwrap();
+    let mut scan = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    scan.write_all(b"\x13/multistream/1.0.0\n").await.unwrap();
+    let mut seen = vec![];
+    for _ in 0..200 {
+        for s in all.iter_mut() { let _ = tokio::time::timeout(Duration::from_millis(3), s.step()).await; }
+        let mut b = [0; 512];
+        if let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(3), scan.read(&mut b)).await { seen.extend(&b[..n]); }
+    }
+    assert!(!String::from_utf8_lossy(&seen).contains("stream"));
+    assert_eq!((all[0].peer_count(), all[2].peer_count()), (1, 0));
 }

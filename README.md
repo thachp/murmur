@@ -33,12 +33,14 @@ Or build it yourself with [Rust](https://rustup.rs):
 `--need` is how many people you trust must stand behind something, author
 included. Two computers need `--need 2`; the default is 3.
 
-1. Wait for `connected to 1 nearby`. It can take about 20 seconds.
-2. Both type `share`. Check that the code on your screen matches the other
+1. It asks for a crowd code. On the first computer type `new`, and on the others type
+   the code it shows. Pressing Enter instead joins the open crowd, which anyone can see.
+2. Wait for `connected to 1 nearby`. It usually takes a few seconds.
+3. Both type `share`. Check that the code on your screen matches the other
    person's screen, then type `met 1 Sam`.
-3. One types `warn police 3 4 by the bank`. The other sees it in grey and types
+4. One types `warn police 3 4 by the bank`. The other sees it in grey and types
    `back` plus the code shown. It turns confirmed on both.
-4. `help` lists the rest: "go here" messages, plans, and tickets for the split spot.
+5. `help` lists the rest: "go here" messages, plans, and tickets for the split spot.
 
 If they don't find each other, the Wi-Fi may block it (guest networks often do)
 or a firewall may. Start one with `--port 4001`, and the other with
@@ -48,7 +50,17 @@ Nothing is saved to disk. Closing the app wipes your identity and contacts.
 
 ## How the network works
 
-Each copy finds others with mDNS and connects over encrypted TCP using libp2p.
+People in the same crowd share a code, passed on in person. Everything on the network depends on it:
+
+- "I'm here" packets look random, vary in length, and use a port that differs per
+  crowd. Once connected, a computer sends one only every minute or more.
+- Connections are scrambled from the first byte, so nothing names murmur or libp2p.
+  Someone without the code can't connect or tell which crowd it is.
+
+In a test with four machines and all traffic recorded, the previous version showed
+`_p2p` and other telltale words. This one showed none, and a machine running murmur
+without the code found nobody.
+
 Messages hop from peer to peer, strangers included, but strangers can't read them:
 
 - Every message is sealed for the people you've met. When someone backs it, their
@@ -57,10 +69,10 @@ Messages hop from peer to peer, strangers included, but strangers can't read the
   rough range for how many readers it has (up to 16, 64, 128 or 256). Not the
   author, the readers or the type.
 - `shout` sends a warning anyone in range can read, signed with a throwaway key.
-- All computers must run the same version. This one can't talk to v0.1.
+- All computers must run the same version. This one can't talk to older ones.
 
  Peers compare what they hold
-on connecting and every 20 seconds, so latecomers catch up. Peers that flood are cut off.
+on connecting and a few times a minute, so latecomers catch up. Peers that flood are cut off.
 The code is in `app/`; the rules in `src/` know nothing about networking.
 
 ## What it does
@@ -132,8 +144,13 @@ Use the table to compare rules, not to predict a real protest.
 
 ## Known gaps
 
-- **It doesn't hide who uses it.** Anyone on the same network can see that you run
-  murmur and your network address. Direct neighbours can often tell which messages started with you.
+- **Hiding has limits.** Anyone with the crowd code, including a plant, can see the
+  network address of everyone in that crowd. The open crowd hides nothing from anyone running murmur.
+- Someone watching the whole network can't see it is murmur by name, but can still
+  notice computers sending random-looking packets to everyone and talking directly
+  to each other. That pattern is unusual and could be singled out.
+- A leaked crowd code can't be changed. Start a new crowd.
+- Direct neighbours can often tell which messages started with you.
 - Same Wi-Fi or wired network only. No Bluetooth, no Tor, no phones.
 - Someone can join under many network addresses to get around the flood limit.
 - Grey warnings can still steer people: fake "police" squares on three sides

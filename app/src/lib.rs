@@ -1,5 +1,6 @@
-// Supplies the lock that libp2p's mDNS parser needs; Windows fails to link without it.
+// Supplies a lock that some dependencies need; Windows can fail to link without it.
 use critical_section as _;
 
+pub mod crowd;
 pub mod engine;
 pub mod net;

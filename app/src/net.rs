@@ -1,21 +1,27 @@
-//! libp2p transport: finds peers on the same network with mDNS, connects over
-//! encrypted TCP, and passes messages hop by hop.
+//! libp2p transport: connects to peers over scrambled TCP and passes sealed
+//! messages hop by hop. Finding peers is in `crowd`.
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
 use crate::engine::{Engine, Envelope, Event, Out};
-use libp2p::{futures::StreamExt, mdns, request_response as rr, swarm::{behaviour::toggle::Toggle, NetworkBehaviour, SwarmEvent},
+use crate::crowd::{Crowd, Finder};
+use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
+    request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
     connection_limits, noise, tcp, yamux, Multiaddr, PeerId, StreamProtocol, Swarm};
 use murmur::{Body, Id, Key};
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
-use std::{collections::{HashMap, HashSet}, error::Error, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::HashMap, error::Error, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 /// Bytes of envelopes per request; libp2p refuses requests over 1 MiB.
 const BATCH: usize = 500_000;
 /// Most messages sent in answer to one `Have`; the next round continues.
 const SYNC_MAX: usize = 1000;
 const TICK: Duration = Duration::from_secs(2);
-const SYNC_EVERY: u32 = 10; // ticks
+/// Ticks between syncs, picked at random each time so there is no steady pulse.
+const SYNC_EVERY: std::ops::Range<u32> = 7..16;
+/// With more peers than this, let others greet some of the newcomers.
+const ENOUGH: usize = 8;
 const MAX_PEERS: u32 = 64;
 /// Work a peer may cause: a starting allowance, refilled every second.
 const BUDGET: f64 = 6000.0;
@@ -33,7 +39,6 @@ pub enum Wire {
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
     limits: connection_limits::Behaviour,
-    mdns: Toggle<mdns::tokio::Behaviour>,
     rr: rr::cbor::Behaviour<Wire, ()>,
 }
 
@@ -46,10 +51,13 @@ pub struct Session {
     pub engine: Engine,
     swarm: Swarm<Behaviour>,
     peers: HashMap<PeerId, Budget>,
-    found: HashMap<PeerId, HashSet<Multiaddr>>,
+    finder: Option<Finder>,
+    /// Peers heard, in case a connection drops.
+    found: HashMap<PeerId, (Multiaddr, Instant)>,
+    port: Option<u16>,
     fixed: Vec<Multiaddr>,
     ticker: tokio::time::Interval,
-    ticks: u32,
+    sync_in: u32,
 }
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
@@ -67,18 +75,26 @@ fn batches(envs: Vec<Envelope>) -> Vec<Wire> {
 
 impl Session {
     /// `fixed`: addresses to dial by hand, for networks that block discovery.
-    pub fn start(engine: Engine, listen: Multiaddr, discover: bool, fixed: Vec<Multiaddr>) -> Result<Self, Box<dyn Error>> {
+    pub fn start(engine: Engine, listen: Multiaddr, crowd: &Crowd, discover: bool, fixed: Vec<Multiaddr>) -> Result<Self, Box<dyn Error>> {
         // New network identity every run, unrelated to the signing key.
         let mut swarm = libp2p::SwarmBuilder::with_new_identity()
             .with_tokio()
-            .with_tcp(tcp::Config::default().nodelay(true), noise::Config::new, yamux::Config::default)?
-            .with_behaviour(|key| {
-                let mdns = if discover { Some(mdns::tokio::Behaviour::new(mdns::Config::default(), key.public().to_peer_id())?) } else { None };
+            // The crowd key scrambles the stream before libp2p says a word, so
+            // neither its greeting nor ours is visible, and outsiders can't connect.
+            .with_other_transport(|key| {
+                let scramble = PnetConfig::new(PreSharedKey::new(crowd.link_key()));
+                Ok(tcp::tokio::Transport::new(tcp::Config::default().nodelay(true))
+                    .and_then(move |socket, _| scramble.handshake(socket))
+                    .upgrade(Version::V1Lazy)
+                    .authenticate(noise::Config::new(key)?)
+                    .multiplex(yamux::Config::default())
+                    .timeout(Duration::from_secs(15)))
+            })?
+            .with_behaviour(|_| {
                 Ok(Behaviour {
                     limits: connection_limits::Behaviour::new(connection_limits::ConnectionLimits::default()
                         .with_max_established(Some(MAX_PEERS)).with_max_established_per_peer(Some(2))),
-                    mdns: mdns.into(),
-                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/1"), rr::ProtocolSupport::Full)], rr::Config::default()),
+                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/2"), rr::ProtocolSupport::Full)], rr::Config::default()),
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(24 * 3600)))
@@ -87,7 +103,8 @@ impl Session {
         for a in &fixed { let _ = swarm.dial(a.clone()); }
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        Ok(Session { engine, swarm, peers: HashMap::new(), found: HashMap::new(), fixed, ticker, ticks: 0 })
+        let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start })
     }
 
     pub fn peer_count(&self) -> usize { self.peers.len() }
@@ -155,27 +172,49 @@ impl Session {
     }
 
     fn on_tick(&mut self) -> Vec<Update> {
-        self.ticks += 1;
+        self.sync_in = self.sync_in.saturating_sub(1);
         let out = self.engine.tick(now());
         let events = self.done(out);
-        if self.ticks % SYNC_EVERY == 0 {
+        if self.sync_in == 0 {
+            self.sync_in = rand::thread_rng().gen_range(SYNC_EVERY);
             // Repairs anything lost on the way, and reconnects.
             for p in self.peers.keys().copied().collect::<Vec<_>>() { self.sync(&p); }
-            let lost: Vec<Multiaddr> = self.found.iter().filter(|(p, _)| !self.peers.contains_key(p)).flat_map(|(_, a)| a.clone()).collect();
-            for a in lost { let _ = self.swarm.dial(a); }
+            self.found.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(300));
+            if self.peers.len() < ENOUGH {
+                let lost: Vec<_> = self.found.iter().filter(|(p, _)| !self.peers.contains_key(p)).map(|(p, (a, _))| (*p, a.clone())).collect();
+                for (p, a) in lost { self.dial(p, a); }
+            }
             if self.peers.is_empty() { for a in self.fixed.clone() { let _ = self.swarm.dial(a); } }
         }
         events.into_iter().map(Update::Engine).collect()
     }
 
+    fn dial(&mut self, p: PeerId, a: Multiaddr) {
+        let _ = self.swarm.dial(libp2p::swarm::dial_opts::DialOpts::peer_id(p).addresses(vec![a]).build());
+    }
+
     /// Wait for the next thing to happen. Safe to cancel, e.g. in `select!`.
     pub async fn step(&mut self) -> Vec<Update> {
+        let me = self.port.map(|p| (*self.swarm.local_peer_id(), p));
+        let peers = self.peers.len();
+        let finder = &mut self.finder;
         let ev = tokio::select! {
             _ = self.ticker.tick() => return self.on_tick(),
+            heard = async { match finder { Some(f) => f.step(me, peers).await, None => std::future::pending().await } } => {
+                if let Some((p, a)) = heard {
+                    self.found.insert(p, (a.clone(), Instant::now()));
+                    let greet = peers < ENOUGH || rand::thread_rng().gen_bool(ENOUGH as f64 / peers as f64);
+                    if greet && !self.peers.contains_key(&p) { self.dial(p, a); }
+                }
+                return vec![];
+            }
             ev = self.swarm.select_next_some() => ev,
         };
         match ev {
-            SwarmEvent::NewListenAddr { address, .. } => vec![Update::Listening(address)],
+            SwarmEvent::NewListenAddr { address, .. } => {
+                self.port = address.iter().find_map(|p| if let Protocol::Tcp(p) = p { Some(p) } else { None }).or(self.port);
+                vec![Update::Listening(address)]
+            }
             SwarmEvent::ConnectionEstablished { peer_id, num_established, .. } if num_established.get() == 1 => {
                 self.peers.insert(peer_id, Budget { left: BUDGET, at: Instant::now() });
                 self.sync(&peer_id);
@@ -183,20 +222,8 @@ impl Session {
             }
             SwarmEvent::ConnectionClosed { peer_id, num_established: 0, .. } => {
                 self.peers.remove(&peer_id);
+                if self.peers.is_empty() { if let Some(f) = &mut self.finder { f.hurry(); } }
                 vec![Update::Peers(self.peers.len())]
-            }
-            SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns::Event::Discovered(list))) => {
-                for (p, a) in list {
-                    self.found.entry(p).or_default().insert(a.clone());
-                    if !self.peers.contains_key(&p) {
-                        let _ = self.swarm.dial(libp2p::swarm::dial_opts::DialOpts::peer_id(p).addresses(vec![a]).build());
-                    }
-                }
-                vec![]
-            }
-            SwarmEvent::Behaviour(BehaviourEvent::Mdns(mdns::Event::Expired(list))) => {
-                for (p, _) in list { self.found.remove(&p); }
-                vec![]
             }
             SwarmEvent::Behaviour(BehaviourEvent::Rr(rr::Event::Message { peer, message: rr::Message::Request { request, channel, .. }, .. })) => {
                 let _ = self.swarm.behaviour_mut().rr.send_response(channel, ());

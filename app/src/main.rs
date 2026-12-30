@@ -1,9 +1,15 @@
 use data_encoding::BASE32_NOPAD;
 use ed25519_dalek::SigningKey;
 use murmur::*;
-use murmur_app::{engine::{Engine, Event}, net::{now, Session, Update}};
+use murmur_app::{crowd::Crowd, engine::{Engine, Event}, net::{now, Session, Update}};
 use std::{collections::{HashMap, HashSet}, error::Error};
 use tokio::io::{AsyncBufReadExt, BufReader};
+
+const ASK: &str = "\
+Crowd code? Only people with the same code can find you.
+  - type the code you were given
+  - type new to make one
+  - or just press Enter for the open crowd (anyone running murmur can find you)";
 
 const HELP: &str = "\
 People
@@ -214,12 +220,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     if need < 2 { return Err("--need must be at least 2".into()); }
-    let node = Node::new(SigningKey::from_bytes(&rand::random()), Policy { threshold: need, ..Policy::default() });
-    let s = Session::start(Engine::new(node), format!("/ip4/0.0.0.0/tcp/{port}").parse()?, true, dial)?;
-    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need };
-    println!("murmur PROTOTYPE - not safe for real use. Anyone on this network can tell you are running it.");
-    println!("Things are confirmed by {need} people you trust. Nothing is saved to disk. Type help.");
+    println!("murmur PROTOTYPE - not safe for real use.");
+    println!("{ASK}");
     let mut input = BufReader::new(tokio::io::stdin()).lines();
+    // Asked here and not as an option, so it stays out of the command history.
+    let crowd = loop {
+        let Some(l) = input.next_line().await? else { return Ok(()) };
+        match l.trim() {
+            "" => break Crowd::open(),
+            "quit" => std::process::exit(0),
+            "new" => {
+                let c = Crowd::new_code();
+                println!("Your crowd code. Pass it on in person, not over the phone or online:\n  {c}");
+                break Crowd::join(&c).expect("just made");
+            }
+            c => match Crowd::join(c) { Some(c) => break c, None => println!("That isn't a crowd code. It has 16 letters and numbers, like {}.", "XXXX-XXXX-XXXX-XXXX") },
+        }
+    };
+    let node = Node::new(SigningKey::from_bytes(&rand::random()), Policy { threshold: need, ..Policy::default() });
+    let s = Session::start(Engine::new(node), format!("/ip4/0.0.0.0/tcp/{port}").parse()?, &crowd, true, dial)?;
+    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need };
+    if crowd.is_open() { println!("OPEN crowd: anyone running murmur on this network can see you."); }
+    else { println!("Private crowd. Anyone who has the code can still see who else is in it."); }
+    println!("Things are confirmed by {need} people you trust. Nothing is saved to disk. Type help.");
     loop {
         tokio::select! {
             ups = app.s.step() => for u in ups { app.update(u); },
