@@ -22,6 +22,8 @@ const TICK: Duration = Duration::from_secs(2);
 const SYNC_EVERY: std::ops::Range<u32> = 7..16;
 /// With more peers than this, let others greet some of the newcomers.
 const ENOUGH: usize = 8;
+/// How long our contact code is also shown to people who connect after `/share`.
+const SHOW_FOR: Duration = Duration::from_secs(120);
 const MAX_PEERS: u32 = 64;
 /// Work a peer may cause: a starting allowance, refilled every second.
 const BUDGET: f64 = 6000.0;
@@ -83,6 +85,8 @@ pub struct Session {
     radio: Option<Radio>,
     links: HashMap<LinkId, Budget>,
     bt_sync_in: u32,
+    /// Showing our contact code to newcomers until then.
+    showing: Option<Instant>,
 }
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
@@ -129,7 +133,7 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None })
     }
 
     pub fn peer_count(&self) -> usize { self.peers.len() + self.links.len() }
@@ -158,6 +162,9 @@ impl Session {
             (None, false) => {}
         }
     }
+    fn is_showing(&self) -> bool { self.showing.map_or(false, |t| t.elapsed() < SHOW_FOR) }
+    /// Ask for a note on how the radio is doing. False if it was never on.
+    pub fn bluetooth_status(&self) -> bool { self.radio.as_ref().map_or(false, |r| r.cmds.send(BtCmd::Status).is_ok()) }
     pub fn attach(&mut self, r: Radio) { self.radio = Some(r); }
     fn small(&self, id: LinkId, m: &Small) {
         if let (Some(r), Ok(b)) = (&self.radio, postcard::to_stdvec(m)) { let _ = r.cmds.send(BtCmd::Send(id, b)); }
@@ -166,7 +173,7 @@ impl Session {
     fn on_bt(&mut self, e: BtEvent) -> Vec<Update> {
         match e {
             BtEvent::Note(n) => vec![Update::Note(n)],
-            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); self.small_sync(id); vec![self.count()] }
+            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } self.small_sync(id); vec![self.count()] }
             BtEvent::Down(id) => { if self.links.remove(&id).is_none() { return vec![]; } vec![self.count()] }
             BtEvent::Msg(id, b) => {
                 let cost = 1.0 + b.len() as f64 / 1000.0;
@@ -202,6 +209,7 @@ impl Session {
     /// None if the key is unusable.
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }
     pub fn lock(&mut self) -> Private {
+        self.showing = None;
         // Reconnecting frees, and so erases, buffers that held our contact code.
         for p in self.peers.keys().copied().collect::<Vec<_>>() { let _ = self.swarm.disconnect_peer_id(p); }
         if let Some(r) = &self.radio { let _ = r.cmds.send(BtCmd::Reset); }
@@ -211,7 +219,7 @@ impl Session {
     pub fn unlock(&mut self, p: Private) -> Vec<Event> { let out = self.engine.unlock(p, now()); self.done(out) }
     fn done(&mut self, out: Out) -> Vec<Event> { self.spread(out.send, None); out.events }
     /// Show our contact code to directly connected peers.
-    pub fn hello(&mut self) { let k = self.engine.node.key(); self.to_all(Wire::Hello(k), None); for id in self.links.keys() { self.small(*id, &Small::Hello(k)); } }
+    pub fn hello(&mut self) { self.showing = Some(Instant::now()); let k = self.engine.node.key(); self.to_all(Wire::Hello(k), None); for id in self.links.keys() { self.small(*id, &Small::Hello(k)); } }
 
     fn to_all(&mut self, w: Wire, except: Option<Via>) {
         for p in self.peers.keys().filter(|p| Some(Via::Net(**p)) != except) {
@@ -313,6 +321,7 @@ impl Session {
             }
             SwarmEvent::ConnectionEstablished { peer_id, num_established, .. } if num_established.get() == 1 => {
                 self.peers.insert(peer_id, Budget { left: BUDGET, at: Instant::now() });
+                if self.is_showing() { let w = Wire::Hello(self.engine.node.key()); self.swarm.behaviour_mut().rr.send_request(&peer_id, w); }
                 self.sync(&peer_id);
                 vec![self.count()]
             }

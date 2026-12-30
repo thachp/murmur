@@ -178,7 +178,9 @@ passes messages between the two, even ones it can't read.
   computer's own name**, which often contains yours. Rename it first.
 - The open crowd always uses the same names, so anyone can recognise it.
 
-It was tested with a pretend radio. `cargo run --release -p bt-test` checks the
+The link itself has connected a real Mac to a real Windows laptop, but keeping it up
+has so far only been tested with a pretend radio. If nothing gets through, `/bluetooth
+status` says how it's doing. `cargo run --release -p bt-test` checks the
 real radios of two computers without murmur.
 
 ## Plans

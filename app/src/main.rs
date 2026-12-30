@@ -32,7 +32,7 @@ const COMMANDS: &[(&str, &str, &str, bool)] = &[
     ("list", "", "warnings and plans that are live", true),
     ("plan", "", "propose a plan with a hidden meeting spot, step by step", true),
     ("refuse", "<code>", "wipe your piece of a meeting spot", false),
-    ("bluetooth", "<on or off>", "reach people without shared Wi-Fi", false),
+    ("bluetooth", "<on, off or status>", "reach people without shared Wi-Fi", false),
     ("lock", "", "encrypt everything until you type your passphrase", true),
     ("passphrase", "", "choose one, so you can lock", true),
     ("autolock", "<minutes>", "lock by itself when you stop typing; 0 = off", false),
@@ -163,7 +163,7 @@ impl App {
                 "msg" => { let mut n: Vec<_> = self.names.values().collect(); n.sort(); for n in n { add(n, String::new(), false); } }
                 "met" => for (i, k) in self.nearby.iter().enumerate() { if !self.names.contains_key(k) { add(&(i + 1).to_string(), format!("the screen showing {}...", &code(k)[..14]), false); } },
                 "burn" => add("yes", "can't be undone; contacts are told to stop trusting the old you".into(), true),
-                "bluetooth" => { add("on", "look for others by Bluetooth".into(), true); add("off", "stop".into(), true); }
+                "bluetooth" => { add("on", "look for others by Bluetooth".into(), true); add("off", "stop".into(), true); add("status", "how the connection is doing".into(), true); }
                 "autolock" => for m in ["5", "10", "30", "0"] { add(m, if m == "0" { "off".into() } else { "minutes".into() }, true); },
                 "back" => {
                     let mut ids: Vec<Id> = self.s.engine.node.alerts(now()).iter().filter(|a| a.status != Status::Confirmed).map(|a| a.id).collect();
@@ -356,7 +356,8 @@ impl App {
             "bluetooth" => match rest {
                 "on" => { self.s.bluetooth(true); out!("Bluetooth is on. Others with your crowd code can connect within about 10 to 30 meters.\n{}", grey("* Anyone nearby can see that this computer has Bluetooth on, and maybe its name.")); }
                 "off" => { self.s.bluetooth(false); out!("Bluetooth is off."); }
-                _ => return Err("Usage: /bluetooth on, or /bluetooth off".into()),
+                "status" => if !self.s.bluetooth_status() { out!("Bluetooth hasn't been turned on yet."); },
+                _ => return Err("Usage: /bluetooth on, /bluetooth off, or /bluetooth status".into()),
             },
             "autolock" => {
                 let m: u64 = rest.parse().ok().filter(|m| *m <= 1440).ok_or("Usage: /autolock <minutes>, 0 = off")?;
@@ -364,7 +365,11 @@ impl App {
                 self.idle = (m > 0).then(|| Duration::from_secs(m * 60));
                 if m > 0 { out!("Locks after {m} min without typing. You won't see alerts while locked."); } else { out!("Autolock is off."); }
             }
-            "share" => { self.s.hello(); out!("Your code, now also on nearby screens:\n  {}", code(&self.node().key())); }
+            "share" => {
+                self.s.hello();
+                let to = if self.s.peer_count() == 0 { "Your code. Nobody is connected yet; it goes to anyone who connects in the next 2 minutes" } else { "Your code, now also on nearby screens" };
+                out!("{to}:\n  {}", code(&self.node().key()));
+            }
             "met" => {
                 let (c, name) = rest.rsplit_once(' ').ok_or("Usage: /met <code or number> <name>")?;
                 let k: Key = match c.trim().parse::<usize>() {

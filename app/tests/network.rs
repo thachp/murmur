@@ -348,3 +348,22 @@ async fn burning_makes_a_new_person_whom_nobody_trusts() {
 }
 fn node_blank() -> Node { node() }
 async fn wait_listen(s: &mut Session) -> libp2p::Multiaddr { loop { if let Some(a) = s.listeners().first() { return a.clone(); } s.step().await; } }
+
+#[tokio::test]
+async fn a_shared_code_also_reaches_someone_who_connects_a_moment_later() {
+    let room = Room::default();
+    let key = Crowd::open().link_key();
+    let (mut a, _) = start(node(), vec![]).await;
+    let (mut b, _) = start(node(), vec![]).await;
+    a.attach(room.enter(key));
+    a.hello();
+    b.attach(room.enter(key));
+    let want = a.engine.node.key();
+    let mut got = false;
+    for _ in 0..2000 {
+        let _ = tokio::time::timeout(Duration::from_millis(3), a.step()).await;
+        if let Ok(u) = tokio::time::timeout(Duration::from_millis(3), b.step()).await { got |= u.iter().any(|u| matches!(u, Update::Hello(k) if *k == want)); }
+        if got { return; }
+    }
+    panic!("never shown");
+}

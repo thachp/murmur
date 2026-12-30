@@ -16,7 +16,8 @@ pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// For the u
 #[derive(Debug)]
 pub enum BtCmd { Send(LinkId, Vec<u8>), Drop(LinkId), /// Hang up everywhere; new links form by themselves.
     Reset, /// Reset, and come back as someone new.
-    Renew, On, Off }
+    Renew, On, Off, /// Answer with a note on how the radio is doing.
+    Status }
 /// How the rest of the app talks to a radio, real or pretend.
 pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::UnboundedReceiver<BtEvent> }
 
@@ -26,16 +27,31 @@ const MAX_LINKS: usize = 6;
 
 struct One { link: Link, client: Option<String>, peer: Option<[u8; 8]>, size: usize, heard: Instant, closed: bool, wake: Arc<Notify> }
 
+/// What the radio has done so far, for tracking down trouble. Holds nothing private.
+#[derive(Default, Clone)]
+struct Tally { seen: u32, called: u32, answered: u32, ups: u32, wrote: u64, read: u64, last: String }
+
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
-pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: Arc<Mutex<[u8; 8]>>, events: mpsc::UnboundedSender<BtEvent> }
+pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd, tag: Arc::new(Mutex::new(rand::random())), events }
+        Links { all: Default::default(), crowd, tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), events }
     }
     fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
+    fn count(&self, f: impl FnOnce(&mut Tally)) { f(&mut self.tally.lock().unwrap_or_else(|e| e.into_inner())) }
+    /// Is there a working link to this computer, other than `not`?
+    fn linked(&self, peer: [u8; 8], not: LinkId) -> bool { self.with(|a| a.iter().any(|(i, o)| *i != not && o.peer == Some(peer) && o.link.ready())) }
+    fn status(&self) -> String {
+        let (mut out, mut inn, mut starting) = (0, 0, 0);
+        self.with(|a| for o in a.values() { if !o.link.ready() { starting += 1 } else if o.client.is_none() { out += 1 } else { inn += 1 } });
+        let mut t = Tally::default();
+        self.count(|x| t = x.clone());
+        format!("Bluetooth: {out} links we made, {inn} they made, {starting} starting. So far: saw {}, called {}, were called {}, linked {}. Chunks sent {}, received {}. Last hang-up: {}.",
+            t.seen, t.called, t.answered, t.ups, t.wrote, t.read, if t.last.is_empty() { "none" } else { &t.last })
+    }
     /// Start a link. None if there are too many.
     fn open(&self, client: Option<String>, size: usize) -> Option<(LinkId, Arc<Notify>)> {
         let wake = Arc::new(Notify::new());
@@ -51,10 +67,10 @@ impl Links {
         if let Some(o) = self.with(|a| a.remove(&id)) { o.wake.notify_one(); if o.link.ready() { let _ = self.events.send(BtEvent::Down(id)); } }
     }
     fn next(&self, id: LinkId) -> Option<Vec<u8>> { self.with(|a| a.get_mut(&id).filter(|o| !o.closed).map(|o| o.link.next(o.size - 1))) }
-    /// False if the link is finished.
-    fn take(&self, id: LinkId, chunk: &[u8]) -> bool {
+    /// Err if the link is finished, with who it was to, if they proved themselves.
+    fn take(&self, id: LinkId, chunk: &[u8]) -> Result<(), Option<[u8; 8]>> {
         let got = self.with(|a| { let o = a.get_mut(&id)?; o.heard = Instant::now(); o.link.take(chunk).ok() });
-        let Some(got) = got else { self.close(id); return false };
+        let Some(got) = got else { self.close(id); return Err(None) };
         for g in got {
             match g {
                 Got::Msg(m) => { let _ = self.events.send(BtEvent::Msg(id, m)); }
@@ -69,13 +85,14 @@ impl Links {
                         let keep = twins.iter().find(|(i, ours)| *ours == keep_ours && *i == id).or(twins.iter().find(|(_, ours)| *ours == keep_ours)).unwrap_or(&twins[0]).0;
                         twins.into_iter().map(|t| t.0).filter(|i| *i != keep).collect()
                     });
-                    if extra.contains(&id) || peer == me { self.with(|a| a.remove(&id)); return false; }
+                    if extra.contains(&id) || peer == me { self.with(|a| a.remove(&id)); return Err(Some(peer)); }
+                    self.count(|t| t.ups += 1);
                     let _ = self.events.send(BtEvent::Up(id));
                     for e in extra { self.close(e); }
                 }
             }
         }
-        true
+        Ok(())
     }
     pub fn command(&self, c: &BtCmd) {
         match c {
@@ -86,6 +103,7 @@ impl Links {
                 for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); }
             }
             BtCmd::On => {}
+            BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
         }
     }
     fn close_silent(&self) {
@@ -93,22 +111,23 @@ impl Links {
     }
 
     // --- being dialled. First chunk: [1, reply size, bytes...]; later ones: [0, bytes...].
-    // Replies: [0] for nothing, else [1, bytes...].
+    // Replies: [0] for nothing, [1, bytes...], or [2] for "we have no link, start over".
     pub fn written(&self, client: &str, chunk: &[u8]) {
         let find = || self.with(|a| a.iter().find(|(_, o)| o.client.as_deref() == Some(client)).map(|(i, _)| *i));
         match chunk {
             [1, size, body @ ..] => {
                 if let Some(old) = find() { self.close(old); }
                 self.close_silent();
-                if let Some((id, _)) = self.open(Some(client.into()), (*size as usize).clamp(20, 244)) { self.take(id, body); }
+                if let Some((id, _)) = self.open(Some(client.into()), (*size as usize).clamp(20, 244)) { self.count(|t| t.answered += 1); let _ = self.take(id, body); }
             }
-            [0, body @ ..] => if let Some(id) = find() { self.take(id, body); },
+            [0, body @ ..] => if let Some(id) = find() { let _ = self.take(id, body); },
             _ => {}
         }
     }
     pub fn read(&self, client: &str) -> Vec<u8> {
         let id = self.with(|a| { let (i, o) = a.iter_mut().find(|(_, o)| o.client.as_deref() == Some(client))?; o.heard = Instant::now(); Some(*i) });
-        match id.and_then(|i| self.next(i)) { Some(b) if !b.is_empty() => [&[1], &b[..]].concat(), _ => vec![0] }
+        // Saying so matters: an empty answer would look like a working link that has nothing to say.
+        match id.and_then(|i| self.next(i)) { Some(b) if !b.is_empty() => [&[1], &b[..]].concat(), Some(_) => vec![0], None => vec![2] }
     }
 }
 
@@ -116,34 +135,43 @@ impl Links {
 #[allow(async_fn_in_trait)]
 pub trait Wire { async fn write(&self, chunk: &[u8]) -> bool; async fn read(&self) -> Option<Vec<u8>>; }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ended { /// It worked for a while.
-    Good, /// They're already linked to us the other way round.
-    Twin, /// Wrong crowd code, or it broke before starting.
+    Good, /// This computer is already linked to us the other way round.
+    Twin([u8; 8]), /// Wrong crowd code, or it broke before starting.
     Never }
 /// Run a link we dialled until it ends.
 pub async fn dialled(links: &Links, wire: &impl Wire, size: usize) -> Ended {
     let size = size.clamp(40, 244);
     let Some((id, wake)) = links.open(None, size - 1) else { return Ended::Never };
-    let (mut first, mut end) = (true, Ended::Never);
-    loop {
-        let Some(out) = links.next(id) else { break };
+    links.count(|t| t.called += 1);
+    let (mut first, mut peer) = (true, None);
+    let why = loop {
+        let Some(out) = links.next(id) else { break "we closed it" };
         let quiet = out.is_empty();
         if first || !quiet {
             let head: &[u8] = if first { &[1, size as u8] } else { &[0] };
-            if !wire.write(&[head, &out].concat()).await { break; }
+            if !wire.write(&[head, &out].concat()).await { break "sending failed" }
+            links.count(|t| t.wrote += 1);
             first = false;
         }
-        let Some(back) = wire.read().await else { break };
-        let silent = back.first() != Some(&1);
-        if !silent && !links.take(id, &back[1..]) { if end == Ended::Never && links.with(|a| a.values().any(|o| o.client.is_some() && o.link.ready())) { end = Ended::Twin; } break; }
+        let Some(back) = wire.read().await else { break "reading failed" };
+        match back.split_first() {
+            Some((1, body)) => {
+                links.count(|t| t.read += 1);
+                if let Err(p) = links.take(id, body) { peer = p.or(peer); break "refused or doubled" }
+            }
+            Some((2, _)) => break "they had closed it",
+            _ => {}
+        }
         // An empty answer is still a sign of life, but only from someone who proved themselves.
-        let alive = links.with(|a| a.get_mut(&id).map(|o| { if o.link.ready() { o.heard = Instant::now(); end = Ended::Good; } o.heard.elapsed() < SILENCE }));
-        if alive != Some(true) { break; }
-        if quiet && silent { let _ = tokio::time::timeout(Duration::from_millis(800), wake.notified()).await; }
-    }
+        let alive = links.with(|a| a.get_mut(&id).map(|o| { if o.link.ready() { o.heard = Instant::now(); peer = o.peer; } o.heard.elapsed() < SILENCE }));
+        if alive != Some(true) { break "silence" }
+        if quiet && back.first() != Some(&1) { let _ = tokio::time::timeout(Duration::from_millis(800), wake.notified()).await; }
+    };
+    links.count(|t| t.last = why.into());
     links.close(id);
-    end
+    match peer { None => Ended::Never, Some(p) if links.linked(p, id) => Ended::Twin(p), Some(_) => Ended::Good }
 }
 
 /// Service and slot names for this crowd.
@@ -251,14 +279,21 @@ mod radio {
         loop {
             while !*on.borrow() { if on.changed().await.is_err() { return Ok(()); } }
             let alone = links.with(|a| a.is_empty());
-            for p in look(&radio, service).await.unwrap_or_default() {
+            // Forgetting old sightings also hangs up on them (on a Mac), so never during a call.
+            let calling = busy.lock().unwrap_or_else(|e| e.into_inner()).values().any(|u| u.is_none());
+            let seen = look(&radio, service, !calling).await.unwrap_or_default();
+            links.count(|t| t.seen = seen.len() as u32);
+            for p in seen {
                 let id = p.id();
                 { let mut b = busy.lock().unwrap_or_else(|e| e.into_inner()); if b.get(&id).map_or(false, |u| u.map_or(true, |u| Instant::now() < u)) { continue; } b.insert(id.clone(), None); }
                 let (links, busy) = (links.clone(), busy.clone());
                 tokio::spawn(async move {
                     let end = call(&links, &p, inn, out).await;
+                    // Both directions can share one radio connection, so hanging up our
+                    // spare call could cut the one in use. Hold it until that one ends.
+                    if let Ended::Twin(peer) = end { while links.linked(peer, 0) { sleep(Duration::from_secs(2)).await; } }
                     let _ = timeout(STEP, p.disconnect()).await;
-                    let wait = Duration::from_secs(rand::thread_rng().gen_range(match end { Ended::Good => 5..15, Ended::Never => 20..60, Ended::Twin => 90..150 }));
+                    let wait = Duration::from_secs(rand::thread_rng().gen_range(match end { Ended::Good => 5..15, Ended::Never => 20..60, Ended::Twin(_) => 5..30 }));
                     busy.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Some(Instant::now() + wait));
                 });
                 sleep(Duration::from_secs(1)).await;
@@ -267,9 +302,9 @@ mod radio {
             tokio::select! { _ = sleep(Duration::from_millis(ms)) => {} c = on.changed() => if c.is_err() { return Ok(()); } }
         }
     }
-    async fn look(radio: &Adapter, service: Uuid) -> Res<Vec<Peripheral>> {
-        // Forget old sightings, so only computers that are here now are dialled.
-        let _ = radio.clear_peripherals().await;
+    async fn look(radio: &Adapter, service: Uuid, forget: bool) -> Res<Vec<Peripheral>> {
+        // So only computers that are here now are dialled.
+        if forget { let _ = radio.clear_peripherals().await; }
         radio.start_scan(ScanFilter { services: vec![service] }).await?;
         sleep(Duration::from_secs(4)).await;
         let _ = radio.stop_scan().await;
@@ -310,5 +345,29 @@ pub mod pretend {
             tokio::spawn(async move { while let Some(c) = rx.recv().await { l.command(&c); } });
             Radio { cmds, events }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Air(Links);
+    impl Wire for Air {
+        async fn write(&self, c: &[u8]) -> bool { self.0.written("a", c); true }
+        async fn read(&self) -> Option<Vec<u8>> { tokio::time::sleep(Duration::from_millis(1)).await; Some(self.0.read("a")) }
+    }
+    #[tokio::test]
+    async fn a_link_the_other_side_dropped_ends_at_once() {
+        let ((ev, mut up), (ev2, _keep)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
+        let (a, b) = (Links::new([1; 32], ev), Links::new([1; 32], ev2));
+        let (a2, b2) = (a.clone(), b.clone());
+        let call = tokio::spawn(async move { dialled(&a2, &Air(b2), 185).await });
+        assert!(matches!(up.recv().await, Some(BtEvent::Up(_))));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        b.command(&BtCmd::Reset);
+        let end = tokio::time::timeout(Duration::from_secs(3), call).await.expect("noticed").unwrap();
+        assert_eq!(end, Ended::Good);
+        assert!(matches!(up.recv().await, Some(BtEvent::Down(_))));
+        assert!(a.status().contains("they had closed it"));
     }
 }
