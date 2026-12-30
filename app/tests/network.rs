@@ -306,3 +306,45 @@ async fn bluetooth_without_the_crowd_code_gets_nowhere() {
     for _ in 0..500 { for s in all.iter_mut() { let _ = tokio::time::timeout(Duration::from_millis(3), s.step()).await; } }
     assert_eq!((all[0].peer_count(), all[1].peer_count()), (0, 0));
 }
+
+#[test]
+fn pieces_reach_their_holders_privately_and_open_the_spot() {
+    let mut v: Vec<Engine> = friends(4).into_iter().map(Engine::new).collect();
+    let k: Vec<Key> = v.iter().map(|e| e.node.key()).collect();
+    let t = 1_800_000_000;
+    settle(&mut v, t);
+    let (lock, x) = LockedSpot::lock("fountain", 2, 3).unwrap();
+    let (id, out) = v[0].say(Body::Proposal { what: "march".into(), area: "downtown".into(), starts_at: t + HOUR, reveal_at: t + 30 * MIN, spot: lock }, t);
+    let give = v[0].hand_out(id, vec![(None, x[0].clone()), (Some(k[1]), x[1].clone()), (Some(k[2]), x[2].clone())], t);
+    // The pieces may well arrive before the plan does.
+    let ev = pass(&mut v, give.send, t);
+    pass(&mut v, out.send, t);
+    assert_eq!(ev.iter().filter(|e| **e == Event::Holding(id)).count(), 2);
+    assert_eq!((0..4).map(|i| v[i].node.holds_piece(&id)).collect::<Vec<_>>(), [true, true, true, false]);
+    for i in [1, 2] { let (_, o) = v[i].say(Body::Support { target: id, at: t }, t); pass(&mut v, o.send, t); }
+    v.remove(0); // the organiser, with a piece
+    let later = t + 30 * MIN;
+    for i in 0..3 { let o = v[i].tick(later); pass(&mut v, o.send, later); }
+    assert!(v.iter().all(|e| e.node.spot(&id) == Some("fountain")));
+}
+
+#[tokio::test]
+async fn burning_makes_a_new_person_whom_nobody_trusts() {
+    let n = friends(2);
+    let old = n[0].key();
+    let mut all = line(n).await;
+    until(&mut all, "keys", |v| v[1].engine.node.reachable(&old, now())).await;
+    all[0].chat("remember me?".into(), None);
+    until(&mut all, "chat", |v| v[1].engine.node.chats().len() == 1).await;
+    all[0].burn().unwrap();
+    let node = &all[0].engine.node;
+    assert!(node.key() != old && node.contacts().count() == 0 && node.chats().is_empty() && node.held() == 0);
+    // The other side learns of it once they're connected again.
+    let there = all[1].listeners()[0].clone();
+    let (bridge, _) = start(node_blank(), vec![there, wait_listen(&mut all[0]).await]).await;
+    all.push(bridge);
+    until(&mut all, "news", |v| !v[1].engine.node.trusts(&old)).await;
+    assert_eq!(all[1].engine.node.contacts().count(), 0);
+}
+fn node_blank() -> Node { node() }
+async fn wait_listen(s: &mut Session) -> libp2p::Multiaddr { loop { if let Some(a) = s.listeners().first() { return a.clone(); } s.step().await; } }

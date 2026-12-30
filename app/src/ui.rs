@@ -35,6 +35,8 @@ pub struct Editor {
     pub menu: Menu, picked: Option<usize>, closed: bool,
     past: Vec<String>, looking: Option<usize>,
     pub prompt: String, pub idle_text: String, pub secret: bool,
+    /// Shown while typing, but not kept on screen or in the history.
+    pub private: bool,
 }
 
 impl Editor {
@@ -100,7 +102,7 @@ impl Editor {
                     if i.run { self.set(&i.line); }
                 }
                 let t = self.text();
-                if !self.secret && !t.trim().is_empty() && self.past.last() != Some(&t) {
+                if !self.secret && !self.private && !t.trim().is_empty() && self.past.last() != Some(&t) {
                     if self.past.len() == HISTORY { self.past.remove(0); }
                     self.past.push(t.clone());
                 }
@@ -206,8 +208,10 @@ macro_rules! out { ($($t:tt)*) => { $crate::ui::print(&format!($($t)*)) } }
 
 /// What the input line is for. `secret` hides what's typed.
 pub fn ask(prompt: &str, idle_text: &str, secret: bool) {
-    with(|x| { x.erase(); x.ed.set(""); x.ed.menu = Menu::default(); x.ed.picked = None; x.ed.prompt = prompt.into(); x.ed.idle_text = idle_text.into(); x.ed.secret = secret; x.draw(); })
+    with(|x| { x.erase(); x.ed.set(""); x.ed.menu = Menu::default(); x.ed.picked = None; x.ed.prompt = prompt.into(); x.ed.idle_text = idle_text.into(); x.ed.secret = secret; x.ed.private = false; x.draw(); })
 }
+/// Like `ask`, for something that shouldn't stay on screen.
+pub fn ask_private(prompt: &str, idle_text: &str) { ask(prompt, idle_text, false); with(|x| x.ed.private = true); }
 pub fn suggest(m: Menu) { with(|x| { x.erase(); x.ed.suggest(m); x.draw(); }) }
 /// Clear screen, scrollback, the line and its history.
 pub fn wipe_screen() { with(|x| { x.ed.forget(); wipe::clear_screen(); x.draw(); }) }
@@ -258,7 +262,7 @@ impl Input {
                     if a == Action::Edited { return a; }
                     x.erase();
                     // Leave what was typed on screen, except secrets.
-                    if let Action::Submit(t) = &a { if !x.ed.secret && !t.trim().is_empty() { let _ = queue!(stdout(), Print(format!("\x1b[2m{}{t}\x1b[0m\r\n", x.ed.prompt))); } }
+                    if let Action::Submit(t) = &a { if !x.ed.secret && !t.trim().is_empty() { let _ = queue!(stdout(), Print(format!("\x1b[2m{}{}\x1b[0m\r\n", x.ed.prompt, if x.ed.private { "(not shown)" } else { t }))); } }
                     x.draw();
                     a
                 });
@@ -323,6 +327,7 @@ mod tests {
         let mut e = Editor::default();
         for s in ["one", "two"] { typed(&mut e, s); e.key(k(KeyCode::Enter)); }
         e.secret = true; typed(&mut e, "my passphrase"); assert_eq!(e.key(k(KeyCode::Enter)), Action::Submit("my passphrase".into())); e.secret = false;
+        e.private = true; typed(&mut e, "northeast gate"); e.key(k(KeyCode::Enter)); e.private = false;
         e.key(k(KeyCode::Up)); assert_eq!(e.text(), "two");
         e.key(k(KeyCode::Up)); assert_eq!(e.text(), "one");
         e.key(k(KeyCode::Down)); e.key(k(KeyCode::Down)); assert_eq!(e.text(), "");

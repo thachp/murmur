@@ -349,3 +349,29 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     assert!(me.receive(&f[0].sign(Body::Fresh { key: [0; 32], at: T + 1 }), T + 1).is_err());
     assert!(me.receive(&fresh(&f[0], 4, T + HOUR), T).is_err());
 }
+#[test] fn pieces_are_only_taken_from_a_contact_who_meant_them_for_me() {
+    let (mut me, f) = world(2);
+    let k = me.key();
+    let (p, x) = plan(&f[0], "fountain");
+    let give = |n: &Node, i: usize, to| n.sign(Body::Piece { proposal: p.id(), piece: x[i].clone(), to });
+    assert_eq!(me.receive(&give(&f[0], 0, k), T).unwrap_err(), Reject::UnknownProposal);
+    me.receive(&p, T).unwrap();
+    assert_eq!(me.receive(&give(&stranger(), 0, k), T).unwrap_err(), Reject::Stranger);
+    assert_eq!(me.receive(&give(&f[0], 0, f[1].key()), T).unwrap_err(), Reject::NotForUs);
+    let (_, wrong) = plan(&f[0], "fountain");
+    assert_eq!(me.receive(&f[0].sign(Body::Piece { proposal: p.id(), piece: wrong[0].clone(), to: k }), T).unwrap_err(), Reject::BadPiece);
+    assert_eq!(me.receive(&give(&f[0], 0, k), T).unwrap().holding, Some(p.id()));
+    assert_eq!(me.due(REVEAL).len(), 1);
+}
+#[test] fn a_dropped_identity_counts_for_nothing_afterwards() {
+    let (mut me, f) = world(3);
+    let a = alert(&f[0]);
+    me.receive(&a, T).unwrap();
+    me.receive(&f[1].sign(Body::Support { target: a.id(), at: T }), T).unwrap();
+    assert_eq!(me.receive(&f[1].sign(Body::Gone { at: T }), T).unwrap().gone, Some(f[1].key()));
+    assert!(!me.trusts(&f[1].key()));
+    // Its earlier vote is void too, so one more isn't enough.
+    me.receive(&f[2].sign(Body::Support { target: a.id(), at: T }), T).unwrap();
+    assert!(!me.is_confirmed(&a.id()));
+    assert_eq!(me.receive(&chat(&f[1], "it's me, honest", None), T).unwrap_err(), Reject::Stranger);
+}

@@ -99,8 +99,8 @@ The code is in `app/`; the rules in `src/` know nothing about networking.
 ## What it does
 
 - **Proposals** publish a time and rough area, with the spot encrypted. The key is
-  split among holders (e.g. any 3 of 5 open it). Holders get their piece face to
-  face, and their phones release it automatically at the reveal time.
+  split among holders (e.g. any 3 of 5 open it). Holders get their piece in a
+  sealed message, and their computers release it automatically at the reveal time.
   - The organiser isn't needed for the reveal, and their app keeps no key.
   - The proposal doesn't say who the holders are, and pieces go out under throwaway keys.
   - Bogus pieces are dropped, and nobody can be shown a different spot.
@@ -181,6 +181,20 @@ passes messages between the two, even ones it can't read.
 It was tested with a pretend radio. `cargo run --release -p bt-test` checks the
 real radios of two computers without murmur.
 
+## Plans
+
+`/plan` asks one question at a time: what, roughly where, when, the exact place, and
+who holds a piece of its key. Each holder gets their piece privately. Just over half
+of them are needed to unlock the place, which happens by itself, 30 minutes before the
+start unless you choose otherwise. After sending, the organiser's computer no longer
+holds the exact place, except for any piece they kept.
+
+## Starting over
+
+Every time murmur starts, you're a new person. `/burn yes` does the same without
+leaving: it forgets everyone and everything, and tells the people you'd met to stop
+trusting the old you. Use one crowd, and one identity, per group.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of
@@ -206,8 +220,9 @@ person can still copy or photograph it.
 - An organiser can deal useless pieces. The spot then never opens. Holders only
   find out by opening it early together.
 - Clocks: a phone set to the wrong time could release its piece too soon.
-- Keys are linkable: votes show who acts together. Fresh keys per action would
-  help, but trust would have to be carried over privately.
+- Within one identity, votes show who acts together. Burning it breaks the link, but costs
+  you your contacts, and your network and Bluetooth addresses stay the same.
+- Burning tells contacts, but not strangers who have seen the old identity.
 - An unlocked laptop shows everything. Locking only helps if you do it in time.
 - While locked, memory still holds the key that lets a computer into the crowd's
   network, any spot piece you hold (useless alone), and who you're connected to.

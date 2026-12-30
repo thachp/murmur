@@ -23,6 +23,10 @@ pub enum Event {
     New(Id),
     /// A chat message from someone else.
     Chat(Box<Msg>),
+    /// We hold a piece of this plan's spot now.
+    Holding(Id),
+    /// A contact dropped their identity.
+    Gone(Key),
 }
 
 /// What to pass on, and what to tell the user.
@@ -77,6 +81,33 @@ impl Engine {
         out
     }
 
+    /// Give out pieces of a plan's spot, each sealed for its holder alone.
+    /// `None` means we hold it ourselves.
+    pub fn hand_out(&mut self, plan: Id, pieces: Vec<(Option<Key>, Vec<u8>)>, now: u64) -> Out {
+        let mut out = Out::default();
+        let Some(item) = self.node.item(&plan).cloned() else { return out };
+        for (to, piece) in pieces {
+            match to {
+                None => { let _ = self.node.hold(Ticket { proposal: plan, piece }); }
+                Some(to) => {
+                    let give = self.node.sign(Body::Piece { proposal: plan, piece, to });
+                    if let Some(env) = self.node.seal_for_one(&to, &[item.clone(), give], now) { self.launch(env, now, &mut out); }
+                }
+            }
+        }
+        out
+    }
+    /// Become someone new: forget everyone and everything, after telling contacts to
+    /// stop trusting the old identity. That note stays among the envelopes we carry.
+    pub fn burn(&mut self, now: u64) {
+        let note = self.node.seal_for_contacts(&[self.node.sign(Body::Gone { at: now })], now);
+        let mut new = Engine::new(Node::random(self.node.policy));
+        new.carry = std::mem::take(&mut self.carry);
+        for c in new.carry.values_mut() { c.read = false; }
+        if let Some(env) = note { new.launch(env, now, &mut Out::default()); }
+        *self = new;
+    }
+
     /// An envelope arrived from a peer.
     pub fn take(&mut self, env: Envelope, now: u64) -> Out {
         let mut out = Out::default();
@@ -98,6 +129,8 @@ impl Engine {
         match self.node.receive(&m, now) {
             Ok(got) => {
                 if let Some(k) = got.back { return self.fill_in(k, now, out); }
+                if let Some(p) = got.holding { return out.events.push(Event::Holding(p)); }
+                if let Some(k) = got.gone { return out.events.push(Event::Gone(k)); }
                 if got.chat { if m.author != self.node.key() { out.events.push(Event::Chat(Box::new(m))); } return; }
                 if let Some(c) = got.confirmed { out.events.push(Event::Confirmed(c)); }
                 else if self.node.item(&id).is_some() { out.events.push(Event::New(id)); }

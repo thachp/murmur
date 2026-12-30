@@ -15,6 +15,7 @@ pub type Id = [u8; 32];
 
 pub const MIN: u64 = 60;
 pub const HOUR: u64 = 3600;
+pub const DAY: u64 = 24 * HOUR;
 pub const ALERT_LIFE: u64 = 20 * MIN;
 pub const PROPOSAL_AFTERLIFE: u64 = 6 * HOUR;
 pub const MAX_LEAD: u64 = 14 * 24 * HOUR;
@@ -82,6 +83,10 @@ pub enum Body {
     Chat { text: String, to: Option<Key>, at: u64 },
     /// "Seal messages for me to this key from now on." Only between people who've met.
     Fresh { key: [u8; 32], at: u64 },
+    /// "Please hold this piece of the meeting spot." For one person, from the organiser.
+    Piece { proposal: Id, piece: Vec<u8>, to: Key },
+    /// "I've dropped this identity. Don't trust it any more, whoever uses it."
+    Gone { at: u64 },
 }
 
 impl Body {
@@ -237,6 +242,10 @@ pub struct Received {
     pub chat: bool,
     /// A contact we had no current key for can be reached (again).
     pub back: Option<Key>,
+    /// We now hold a piece of this plan's meeting spot.
+    pub holding: Option<Id>,
+    /// This contact dropped their identity and is no longer trusted.
+    pub gone: Option<Key>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -504,6 +513,22 @@ impl Node {
                 if self.fresh.get(&m.author).map_or(true, |(_, had)| had < at) { self.fresh.insert(m.author, (*key, *at)); }
                 self.seen.insert(id, at + KEY_USE);
                 return Ok(Received { back: gone.then_some(m.author), ..Received::default() });
+            }
+            Body::Piece { proposal, piece, to } => {
+                if !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
+                if *to != self.key() { return Err(Reject::NotForUs); }
+                self.hold(Ticket { proposal: *proposal, piece: piece.clone() })?;
+                self.seen.insert(id, self.backing[proposal].expires);
+                return Ok(Received { holding: Some(*proposal), ..Received::default() });
+            }
+            Body::Gone { at } => {
+                if !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
+                if *at > now + CLOCK_SKEW { return Err(Reject::BadTime); }
+                self.direct.remove(&m.author);
+                self.fresh.remove(&m.author);
+                self.vouches.retain(|_, by| { by.remove(&m.author); !by.is_empty() });
+                self.seen.insert(id, now + DAY);
+                return Ok(Received { gone: Some(m.author), ..Received::default() });
             }
             Body::Chat { to, at, .. } => {
                 let me = self.key();

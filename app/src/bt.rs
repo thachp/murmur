@@ -15,7 +15,8 @@ pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// For the u
     Note(String) }
 #[derive(Debug)]
 pub enum BtCmd { Send(LinkId, Vec<u8>), Drop(LinkId), /// Hang up everywhere; new links form by themselves.
-    Reset, On, Off }
+    Reset, /// Reset, and come back as someone new.
+    Renew, On, Off }
 /// How the rest of the app talks to a radio, real or pretend.
 pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::UnboundedReceiver<BtEvent> }
 
@@ -27,17 +28,18 @@ struct One { link: Link, client: Option<String>, peer: Option<[u8; 8]>, size: us
 
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
-pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: [u8; 8], events: mpsc::UnboundedSender<BtEvent> }
+pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: Arc<Mutex<[u8; 8]>>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd, tag: rand::random(), events }
+        Links { all: Default::default(), crowd, tag: Arc::new(Mutex::new(rand::random())), events }
     }
+    fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
     /// Start a link. None if there are too many.
     fn open(&self, client: Option<String>, size: usize) -> Option<(LinkId, Arc<Notify>)> {
         let wake = Arc::new(Notify::new());
-        let one = One { link: Link::new(self.crowd, self.tag, client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
+        let one = One { link: Link::new(self.crowd, self.tag(), client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
         self.with(|a| {
             if a.len() >= MAX_LINKS { return None; }
             let id = loop { let i = rand::random(); if !a.contains_key(&i) { break i; } };
@@ -57,16 +59,17 @@ impl Links {
             match g {
                 Got::Msg(m) => { let _ = self.events.send(BtEvent::Msg(id, m)); }
                 Got::Ready(peer) => {
+                    let me = self.tag();
                     // Two computers may dial each other at once. Keep the call made by the lower tag.
                     let extra = self.with(|a| {
                         if let Some(o) = a.get_mut(&id) { o.peer = Some(peer); }
                         let twins: Vec<(LinkId, bool)> = a.iter().filter(|(_, o)| o.peer == Some(peer)).map(|(i, o)| (*i, o.client.is_none())).collect();
                         if twins.len() < 2 { return vec![]; }
-                        let keep_ours = self.tag < peer;
+                        let keep_ours = me < peer;
                         let keep = twins.iter().find(|(i, ours)| *ours == keep_ours && *i == id).or(twins.iter().find(|(_, ours)| *ours == keep_ours)).unwrap_or(&twins[0]).0;
                         twins.into_iter().map(|t| t.0).filter(|i| *i != keep).collect()
                     });
-                    if extra.contains(&id) || peer == self.tag { self.with(|a| a.remove(&id)); return false; }
+                    if extra.contains(&id) || peer == me { self.with(|a| a.remove(&id)); return false; }
                     let _ = self.events.send(BtEvent::Up(id));
                     for e in extra { self.close(e); }
                 }
@@ -78,7 +81,10 @@ impl Links {
         match c {
             BtCmd::Send(id, m) => self.with(|a| if let Some(o) = a.get_mut(id) { o.link.send(m.clone()); o.wake.notify_one(); }),
             BtCmd::Drop(id) => self.close(*id),
-            BtCmd::Reset | BtCmd::Off => for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); },
+            BtCmd::Reset | BtCmd::Renew | BtCmd::Off => {
+                if let BtCmd::Renew = c { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) = rand::random(); }
+                for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); }
+            }
             BtCmd::On => {}
         }
     }

@@ -119,7 +119,7 @@ impl Session {
                 Ok(Behaviour {
                     limits: connection_limits::Behaviour::new(connection_limits::ConnectionLimits::default()
                         .with_max_established(Some(MAX_PEERS)).with_max_established_per_peer(Some(2))),
-                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/4"), rr::ProtocolSupport::Full)], rr::Config::default()),
+                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/5"), rr::ProtocolSupport::Full)], rr::Config::default()),
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(24 * 3600)))
@@ -134,6 +134,21 @@ impl Session {
 
     pub fn peer_count(&self) -> usize { self.peers.len() + self.links.len() }
     fn count(&self) -> Update { Update::Peers(self.peer_count(), self.links.len()) }
+
+    /// Become someone new, on the network too. The old connections are dropped.
+    pub fn burn(&mut self) -> Result<(), Box<dyn Error>> {
+        self.engine.burn(now());
+        let blank = Engine::new(murmur::Node::random(self.engine.node.policy));
+        let engine = std::mem::replace(&mut self.engine, blank);
+        let radio = self.radio.take();
+        // Any free port; the old one could give us away.
+        let host = if self.finder.is_some() { "0.0.0.0" } else { "127.0.0.1" };
+        *self = Session::start(engine, format!("/ip4/{host}/tcp/0").parse()?, &self.crowd.clone(), self.finder.is_some(), self.fixed.clone())?;
+        if let Some(r) = &radio { let _ = r.cmds.send(BtCmd::Renew); }
+        self.radio = radio;
+        Ok(())
+    }
+    pub fn hand_out(&mut self, plan: Id, pieces: Vec<(Option<Key>, Vec<u8>)>) { let out = self.engine.hand_out(plan, pieces, now()); self.done(out); }
 
     /// Turn Bluetooth on or off.
     pub fn bluetooth(&mut self, on: bool) {

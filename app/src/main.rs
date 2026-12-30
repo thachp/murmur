@@ -1,6 +1,6 @@
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{crowd::Crowd, engine::{Engine, Event, Private}, net::{now, Session, Update}, out, ui::{self, Action, Input, Item, Menu}, vault::{Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{crowd::Crowd, engine::{Engine, Event, Private}, net::{now, Session, Update}, out, plan::{self, Draft, Next}, ui::{self, Action, Input, Item, Menu}, vault::{Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, error::Error, time::Duration};
 use tokio::time::Instant;
@@ -30,13 +30,13 @@ const COMMANDS: &[(&str, &str, &str, bool)] = &[
     ("back", "<code>", "back a warning, go-here message or plan", false),
     ("go", "<text>", "a go-here message; hidden until backed", false),
     ("list", "", "warnings and plans that are live", true),
-    ("plan", "<min to start> <min to reveal> <needed>/<holders> <area> | <what> | <spot>", "propose a plan with a hidden meeting spot", false),
-    ("hold", "<ticket>", "keep a piece of a meeting spot, given to you in person", false),
+    ("plan", "", "propose a plan with a hidden meeting spot, step by step", true),
     ("refuse", "<code>", "wipe your piece of a meeting spot", false),
     ("bluetooth", "<on or off>", "reach people without shared Wi-Fi", false),
     ("lock", "", "encrypt everything until you type your passphrase", true),
     ("passphrase", "", "choose one, so you can lock", true),
     ("autolock", "<minutes>", "lock by itself when you stop typing; 0 = off", false),
+    ("burn", "yes", "become someone new: forget everyone and everything here", false),
     ("help", "", "all commands", true),
     ("panic", "", "wipe everything and leave at once, same as Ctrl+C", true),
     ("quit", "", "same as panic", true),
@@ -63,12 +63,13 @@ fn clean(s: &str) -> String {
 }
 fn grey(s: &str) -> String { format!("\x1b[2m{s}\x1b[0m") }
 fn until(t: u64) -> String {
-    match t.checked_sub(now()) { Some(s) if s >= 60 => format!("in {} min", s / 60), Some(s) => format!("in {s} sec"), None => "now".into() }
+    match t.checked_sub(now()) { Some(s) if s >= 48 * HOUR => format!("in {} days", s / DAY), Some(s) if s >= 2 * HOUR => format!("in {} hours", s / HOUR), Some(s) if s >= 60 => format!("in {} min", s / 60), Some(s) => format!("in {s} sec"), None => "now".into() }
 }
 
 struct App {
     s: Session, names: HashMap<Key, String>, nearby: Vec<Key>, looked: HashSet<Id>, need: usize,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, asking: Option<Asking>, idle: Option<Duration>,
+    draft: Option<Draft>,
 }
 /// Waiting for a new passphrase, or for it again (kept only as a lock).
 enum Asking { First, Again(Lock) }
@@ -100,10 +101,10 @@ impl App {
             Body::Proposal { what, area, starts_at, reveal_at, .. } => {
                 let spot = match self.node().spot(id) {
                     Some(s) => format!("MEET AT: {}", clean(s)),
-                    None if now() < *reveal_at => format!("spot opens {}", until(*reveal_at)),
-                    None => "spot still locked".into(),
+                    None if now() < *reveal_at => format!("meeting spot appears {}", plan::clock(*reveal_at, now())),
+                    None => "meeting spot still locked, waiting for more pieces".into(),
                 };
-                let s = format!("PLAN {}: {} in {}, starts {}. {spot} (from {})", short(id), clean(what), clean(area), until(*starts_at), self.who(&m.author));
+                let s = format!("PLAN {}: {} in {}, starts {} ({}). {spot} (from {})", short(id), clean(what), clean(area), plan::clock(*starts_at, now()), until(*starts_at), self.who(&m.author));
                 if sure { format!("[confirmed] {s}") } else { grey(&format!("[unconfirmed] {s}")) }
             }
             _ => return None,
@@ -133,6 +134,16 @@ impl App {
     /// What to offer for the text typed so far.
     fn suggest(&mut self, line: &str) -> Menu {
         if self.locked.is_some() || self.asking.is_some() { return Menu::default(); }
+        if let Some(d) = &self.draft {
+            if !d.choosing_holders() { return Menu::default(); }
+            let (before, word) = line.rsplit_once(' ').map_or(("", line), |(b, w)| (b, w));
+            let had: Vec<String> = before.split(' ').map(|w| w.to_lowercase()).collect();
+            let mut names: Vec<String> = self.names.values().cloned().chain(["me".to_string()]).filter(|n| !had.contains(&n.to_lowercase())).collect();
+            names.sort();
+            let items = if word.is_empty() { vec![] } else { names.iter().filter(|n| n.to_lowercase().starts_with(&word.to_lowercase()) && n.to_lowercase() != word.to_lowercase())
+                .map(|n| Item { line: format!("{before}{}{n} ", if before.is_empty() { "" } else { " " }), label: n.clone(), help: String::new(), run: false }).collect() };
+            return Menu { items, hint: format!("you can pick from: {}", names.join(", ")) };
+        }
         let Some(line) = line.strip_prefix('/') else { return Menu::default() };
         let Some((cmd, rest)) = line.split_once(' ') else {
             let want = line.to_lowercase();
@@ -151,6 +162,7 @@ impl App {
                 "warn" | "shout" => for (w, h) in HAZARDS { add(w, h.to_string(), false); },
                 "msg" => { let mut n: Vec<_> = self.names.values().collect(); n.sort(); for n in n { add(n, String::new(), false); } }
                 "met" => for (i, k) in self.nearby.iter().enumerate() { if !self.names.contains_key(k) { add(&(i + 1).to_string(), format!("the screen showing {}...", &code(k)[..14]), false); } },
+                "burn" => add("yes", "can't be undone; contacts are told to stop trusting the old you".into(), true),
                 "bluetooth" => { add("on", "look for others by Bluetooth".into(), true); add("off", "stop".into(), true); }
                 "autolock" => for m in ["5", "10", "30", "0"] { add(m, if m == "0" { "off".into() } else { "minutes".into() }, true); },
                 "back" => {
@@ -183,6 +195,13 @@ impl App {
                 let shown = self.s.engine.node.alerts(t).iter().any(|a| a.id == id) || self.node().plans().contains(&id);
                 if shown { if let Some(d) = self.describe(&id) { out!("{d}"); } }
             }
+            Update::Engine(Event::Holding(id)) => {
+                let Some(Body::Proposal { what, reveal_at, .. }) = self.node().item(&id).map(|m| m.body.clone()) else { return };
+                out!("You hold a piece of the meeting spot for: {}. It goes out by itself {}. To wipe it: /refuse {}", clean(&what), plan::clock(reveal_at, now()), short(&id));
+            }
+            Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
+                out!("{n} dropped their identity. Anything from the old one no longer counts. Meet again to reconnect.");
+            },
             Update::Engine(Event::Chat(m)) => out!("{}", self.chat_line(&m)),
             Update::Engine(Event::Confirmed(id) | Event::SpotOpen(id)) => if let Some(d) = self.describe(&id) { out!("\x07{d}"); },
         }
@@ -207,6 +226,7 @@ impl App {
     #[inline(never)]
     fn lock_inner(&mut self) -> bool {
         let Some(lock) = self.lock.clone() else { return false };
+        self.draft = None;
         let all = Everything { private: self.s.lock(), names: std::mem::take(&mut self.names),
             nearby: std::mem::take(&mut self.nearby), looked: std::mem::take(&mut self.looked) };
         let plain = postcard::to_stdvec(&all).expect("serialisable");
@@ -247,6 +267,55 @@ impl App {
                 if l.close(b"").open(line).is_some() { self.lock = Some(l); out!("Set. Type /lock to lock at once."); } else { out!("They didn't match, so nothing changed."); }
             }
         }
+    }
+
+    fn ask_draft(&self) {
+        let Some(d) = &self.draft else { return ui::ask("> ", TALK, false) };
+        let (prompt, idle, private) = d.question();
+        if private { ui::ask_private(prompt, &idle) } else { ui::ask(prompt, &idle, false) }
+    }
+    fn draft_answer(&mut self, line: &str) {
+        let Some(mut d) = self.draft.take() else { return };
+        let picking = d.choosing_holders();
+        match d.answer(line, now()) {
+            Next::Again(m) => { out!("{m}"); self.draft = Some(d); }
+            Next::Cancelled => out!("Cancelled. Nothing was sent."),
+            Next::Ask => {
+                if picking {
+                    if let Err(m) = self.holders(&d) {
+                        out!("{m}");
+                        // Ask the same question again.
+                        self.draft = Some(d.back());
+                        return self.ask_draft();
+                    }
+                    out!("  {} in {}, {}", d.what, d.area, plan::clock(d.starts, now()));
+                    out!("  The exact place appears {}, once {} of these {} people's pieces are out: {}", plan::clock(d.opens, now()), d.needed(), d.holders.len(), d.holders.join(", "));
+                    if d.needed() == d.holders.len() { out!("  Careful: if just one of them is arrested or away, the place never appears. 3 or more people is safer."); }
+                }
+                self.draft = Some(d);
+            }
+            Next::Send => if let Err(m) = self.send_plan(&d) { out!("{m}"); },
+        }
+        self.ask_draft();
+    }
+    /// Who the chosen names are; None is ourselves.
+    fn holders(&self, d: &Draft) -> Result<Vec<Option<Key>>, String> {
+        d.holders.iter().map(|h| {
+            if h.to_lowercase() == "me" { return Ok(None); }
+            let k = *self.names.iter().find(|(_, n)| n.to_lowercase() == h.to_lowercase()).ok_or_else(|| format!("You haven't met anyone called {}.", clean(h)))?.0;
+            if !self.node().reachable(&k, now()) { return Err(format!("{} can't be reached right now, so they can't get a piece. Pick someone else.", clean(h))); }
+            Ok(Some(k))
+        }).collect()
+    }
+    fn send_plan(&mut self, d: &Draft) -> Result<(), String> {
+        let who = self.holders(d)?;
+        let (lock, pieces) = d.lock().ok_or("Something in the plan doesn't work. Nothing was sent.")?;
+        let id = self.say(Body::Proposal { what: d.what.clone(), area: d.area.clone(), starts_at: d.starts, reveal_at: d.opens.min(d.starts), spot: lock });
+        self.s.hand_out(id, who.into_iter().zip(pieces).collect());
+        out!("Sent, and each holder got their piece privately. It's confirmed for someone once {} people they trust back it, you included.", self.need);
+        out!("Ask people you're with to type: /back {}", short(&id));
+        wipe::scrub_stack();
+        Ok(())
     }
 
     /// Returns false to quit.
@@ -340,30 +409,21 @@ impl App {
                 out!("Backed.");
             }
             "plan" => {
-                let use_ = "Usage: /plan 120 90 3/5 downtown | march | by the fountain";
-                let mut p = rest.splitn(3, '|').map(str::trim);
-                let (head, what, spot) = (p.next().unwrap_or(""), p.next().ok_or(use_)?, p.next().ok_or(use_)?);
-                let mut h = head.splitn(4, ' ');
-                let mut mins = || h.next().and_then(|v| v.parse::<u32>().ok()).ok_or(use_);
-                let (start, reveal) = (mins()? as u64, mins()? as u64);
-                let (k, n) = h.next().and_then(|v| v.split_once('/')).ok_or(use_)?;
-                let area = h.next().ok_or(use_)?;
-                if reveal > start || start * MIN > MAX_LEAD { return Err("The spot must open before the start, within 14 days.".into()); }
-                if what.len() > MAX_TEXT || area.len() > MAX_TEXT { return Err("Text is too long.".into()); }
-                let (lock, pieces) = LockedSpot::lock(spot, k.parse().map_err(|_| use_)?, n.parse().map_err(|_| use_)?)
-                    .ok_or("Needs 2 to 10 holders, at least 2 needed, and a spot of up to 128 letters.")?;
-                let id = self.say(Body::Proposal { what: what.into(), area: area.into(), starts_at: now() + start * MIN, reveal_at: now() + reveal * MIN, spot: lock });
-                out!("Give one ticket to each holder, in person. They type: /hold <ticket>");
-                for (i, p) in pieces.iter().enumerate() { out!("  {}: {}", i + 1, BASE32_NOPAD.encode(&[&id[..], p].concat())); }
+                if self.names.is_empty() { return Err("A plan needs people. Meet someone first, with /share and /met.".into()); }
+                out!("Making a plan. Type cancel at any point to stop.");
+                self.draft = Some(Draft::default());
+                self.ask_draft();
             }
-            "hold" => {
-                let v = decode(rest).filter(|v| v.len() > 32).ok_or("That isn't a full ticket.")?;
-                let id: Id = v[..32].try_into().unwrap();
-                self.s.engine.node.hold(Ticket { proposal: id, piece: v[32..].to_vec() }).map_err(|e| match e {
-                    Reject::UnknownProposal => "The plan hasn't reached you yet. Try again soon.",
-                    _ => "That ticket doesn't fit the plan. Don't trust it.",
-                })?;
-                out!("Holding a piece of plan {}. It goes out by itself when the spot is due.", short(&id));
+            "burn" => {
+                if rest != "yes" { return Err("This forgets everyone you've met and every message, and can't be undone. To do it: /burn yes".into()); }
+                self.names.clear(); self.nearby.clear(); self.looked.clear();
+                let done = self.s.burn().map_err(|e| e.to_string());
+                wipe::scrub_stack();
+                ui::wipe_screen();
+                ui::ask("> ", TALK, false);
+                if let Err(e) = done { return Err(format!("You're someone new, but the network didn't restart: {e}. Leave with Ctrl+C and start again.")); }
+                out!("You're someone new. Everyone you'd met is told to stop trusting the old you, as they come into range.");
+                out!("{}", grey("* Your computer still has the same network and Bluetooth address, so someone watching closely could link the two."));
             }
             "refuse" => { let id = self.find(rest)?; self.s.engine.node.withhold(&id); out!("Your piece is wiped, unless it already went out."); }
             "list" => {
@@ -438,7 +498,7 @@ async fn run() -> Result<bool, Box<dyn Error>> {
     };
     let node = Node::random(Policy { threshold: need, ..Policy::default() });
     let s = Session::start(Engine::new(node), format!("/ip4/0.0.0.0/tcp/{port}").parse()?, &crowd, true, dial)?;
-    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need, lock: None, locked: None, asking: None, idle: None };
+    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need, lock: None, locked: None, asking: None, idle: None, draft: None };
     let mut typed = Instant::now();
     if crowd.is_open() { out!("OPEN crowd: anyone running murmur on this network can see you."); }
     else { out!("Private crowd. Anyone who has the code can still see who else is in it."); }
@@ -463,6 +523,7 @@ async fn run() -> Result<bool, Box<dyn Error>> {
                 };
                 if app.locked.is_some() { if !app.try_unlock(&l) { return Ok(true); } }
                 else if let Some(step) = app.asking.take() { app.new_passphrase(&l, step); }
+                else if app.draft.is_some() { app.draft_answer(&l); }
                 else { match app.command(&l) { Ok(true) => {}, Ok(false) => return Ok(true), Err(e) => out!("{e}") } }
             }
         }

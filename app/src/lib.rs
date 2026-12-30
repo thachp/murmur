@@ -6,6 +6,7 @@ pub mod crowd;
 pub mod engine;
 pub mod link;
 pub mod net;
+pub mod plan;
 pub mod ui;
 pub mod vault;
 pub mod wipe;

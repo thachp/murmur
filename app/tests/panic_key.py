@@ -57,6 +57,7 @@ def pair():
     a.type("/share\r", "Your code"); b.type("/share\r", "Your code"); time.sleep(1)
     a.type("/met 1 bea\r", "You now trust bea"); b.type("/met 1 abe\r", "You now trust abe")
     others.append(b)
+    time.sleep(1)
     return a, b
 def connected(): return pair()[0]
 
@@ -72,8 +73,22 @@ def features():
     a.type("/wa", "warn people"); a.type("\r", "shooting"); a.type("po"); a.type("\r"); a.type("3 4\r"); wait(b, "POLICE at square 3,4")
     n = len(b.out); b.type("/back ", "POLICE at square 3,4"); b.type("\x1b[B\r", "[confirmed] POLICE"); wait(a, "[confirmed] POLICE")
     b.type("\x1b[200~/panic\nboo\x1b[201~", "/panic boo"); time.sleep(0.3); assert b.p.poll() is None, "pasting ran a command"
+    # A plan, step by step. The spot opens at once, as it's "3 minutes before" something 3 minutes away.
+    b.type("\x15")
+    a.type("/plan\r", "what is it?"); a.type("silent vigil\r", "rough area?"); a.type("old bazaar\r", "when does it start?")
+    a.type("whenever\r", "didn't get that time"); a.type("3\r", "minutes before that"); a.type("3\r", "exact place?")
+    n = len(a.out); a.type("courtyard steps\r", "who holds a piece"); assert "(not shown)" in a.out[n:]
+    a.type("be", "bea"); a.type("\t"); a.type("nobody\r", "haven't met anyone called nobody"); a.type("bea me\r", "send it?")
+    a.type("yes\r", "/back "); wait(b, "You hold a piece of the meeting spot for: silent vigil")
+    b.type("/back ", "plan: silent vigil"); b.type("\r", "Backed"); wait(a, "MEET AT: courtyard steps"); wait(b, "MEET AT: courtyard steps")
+    a.type("\x1b[A\x1b[A\x1b[A\x1b[A"); time.sleep(0.3); a.type("\x15")
+    # Burning: a forgets everyone, and b is told once they reconnect.
+    a.type("/burn\r", "can't be undone"); a.type("\x15/burn yes\r", "You're someone new")
+    wait(b, "abe dropped their identity", within=60)
+    a.type("/contacts\r", "0 people"); a.type("/list\r", "Nothing live"); a.type("/messages\r", "No messages")
+    a.type("hello?\r", "haven't met anyone yet")
     for x in (a, b): os.write(x.master, b"\x03"); x.p.wait(5)
-    print("ok  chat, private chat, menus, backing and pasting", flush=True)
+    print("ok  chat, private chat, menus, backing, pasting, plans and burning", flush=True)
 features()
 
 bad = 0
