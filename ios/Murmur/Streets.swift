@@ -111,6 +111,8 @@ final class Streets {
 
     /// Everything this app ever put on disk. Only when closing for good.
     nonisolated static func eraseDisk() {
+        // First, as it's instant and makes the rest unreadable.
+        Safe.destroy()
         let fm = FileManager.default
         for place in [URL.libraryDirectory, URL.temporaryDirectory, URL.documentsDirectory] {
             for f in (try? fm.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? [] {

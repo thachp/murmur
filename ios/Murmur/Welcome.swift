@@ -49,11 +49,11 @@ struct LockScreen: View {
             VStack(spacing: 14) {
                 Flock().frame(width: 100, height: 100).padding(.top, 40)
                 Text("Locked").font(.largeTitle.bold())
-                Text("Still passing messages on for others").multilineTextAlignment(.center).foregroundStyle(Color.quiet)
+                Text(model.waiting ? "murmur was closed. Your people are still here." : "Still passing messages on for others").multilineTextAlignment(.center).foregroundStyle(Color.quiet)
                 SecureField("Passphrase", text: $pass).padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
                     .onSubmit(open).padding(.top, 20)
                 Text(model.now.triesLeft == 1 ? "One more wrong try wipes everything" : "\(model.now.triesLeft) wrong tries wipe everything").font(.footnote).foregroundStyle(Color.quiet)
-                Button("Unlock", action: open).buttonStyle(Big()).disabled(pass.isEmpty || trying)
+                Button("Unlock", action: open).buttonStyle(Big()).disabled(pass.isEmpty || trying).overlay { if trying { ProgressView() } }
                 HoldToWipe().padding(.top, 30)
             }
             .padding(24)
@@ -63,14 +63,6 @@ struct LockScreen: View {
         let p = pass
         pass = ""
         trying = true
-        Task {
-            let got = await model.act { $0.unlock(pass: p) }
-            trying = false
-            switch got {
-            case .wrong(let left): model.say("Wrong. After \(left) more, everything is wiped.")
-            case .wiped: model.wipe()
-            default: break
-            }
-        }
+        Task { await model.unlock(p); trying = false }
     }
 }

@@ -53,6 +53,11 @@ pub struct Engine {
 #[derive(Serialize, Deserialize)]
 pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
 
+impl Private { pub fn from_bytes(b: &[u8]) -> Option<Self> { postcard::from_bytes(b).ok() } }
+/// The same, borrowed. Must list the same fields in the same order.
+#[derive(Serialize)]
+struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg> }
+
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
@@ -60,6 +65,8 @@ impl Engine {
         Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None }
     }
 
+    /// A copy of everything worth protecting, for saving. Encrypt it at once.
+    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early }).expect("serialisable") }
     /// Take the private state out, leaving a blank stranger that only relays.
     pub fn lock(&mut self) -> Private {
         self.owed = self.node.promised();

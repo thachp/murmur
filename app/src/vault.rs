@@ -41,6 +41,29 @@ impl Locked {
     }
 }
 
+impl Locked {
+    /// For keeping on disk. Reveals nothing without the passphrase, but see `seal_file`.
+    pub fn to_bytes(&self) -> Vec<u8> { [&self.lock.salt[..], self.lock.public.as_bytes(), self.one_time.as_bytes(), &self.body].concat() }
+    pub fn from_bytes(b: &[u8]) -> Option<Self> {
+        let key = |i: usize| VerifyingKey::from_bytes(b.get(i..i + 32)?.try_into().ok()?).ok();
+        Some(Locked { lock: Lock { salt: b.get(..16)?.try_into().ok()?, public: key(16)? }, one_time: key(48)?, body: b.get(80..)?.to_vec() })
+    }
+    /// To lock again with the same passphrase.
+    pub fn lock(&self) -> Lock { self.lock.clone() }
+}
+
+/// A second layer for files, with a secret the phone keeps apart from them. A
+/// copied file is useless without it, however weak the passphrase.
+pub fn seal_file(secret: &[u8], plain: &[u8]) -> Vec<u8> {
+    let nonce: [u8; 12] = rand::random();
+    let c = ChaCha20Poly1305::new(&hash("murmur/file/v0", &[secret]).into());
+    [&nonce[..], &c.encrypt(&nonce.into(), plain).expect("fits in memory")].concat()
+}
+pub fn open_file(secret: &[u8], b: &[u8]) -> Option<Vec<u8>> {
+    let nonce: [u8; 12] = b.get(..12)?.try_into().ok()?;
+    ChaCha20Poly1305::new(&hash("murmur/file/v0", &[secret]).into()).decrypt(&nonce.into(), &b[12..]).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -49,6 +72,12 @@ mod tests {
         let v = Lock::new("correct horse").close(b"secret plans");
         assert_eq!(v.open("correct horse").as_deref(), Some(&b"secret plans"[..]));
         assert!(v.open("correct horsf").is_none() && v.open("").is_none());
+        let again = Locked::from_bytes(&v.to_bytes()).unwrap();
+        assert_eq!(again.open("correct horse").as_deref(), Some(&b"secret plans"[..]));
+        assert!(Locked::from_bytes(&v.to_bytes()[..60]).is_none());
+        let f = seal_file(&[1; 32], b"x");
+        assert_eq!(open_file(&[1; 32], &f).as_deref(), Some(&b"x"[..]));
+        assert!(open_file(&[2; 32], &f).is_none() && open_file(&[1; 32], &f[..5]).is_none());
         assert!(!v.body.windows(6).any(|w| w == b"secret"));
     }
 }

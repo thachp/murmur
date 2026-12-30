@@ -882,6 +882,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func resumed() 
     
+    /**
+     * Save now. The app is about to go to the background.
+     */
+    func save() 
+    
     func setPassphrase(pass: String) throws 
     
     /**
@@ -963,13 +968,14 @@ open class Phone: PhoneProtocol, @unchecked Sendable {
      * `crowd`: None for the open crowd, where anyone with murmur can find you.
      * Only once per run of the app: Bluetooth can't be started twice.
      */
-public static func start(crowd: String?, need: UInt32, watcher: Watcher)throws  -> Phone  {
+public static func start(crowd: String?, need: UInt32, watcher: Watcher, keep: Keep?)throws  -> Phone  {
     return try  FfiConverterTypePhone_lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_constructor_phone_start(
         FfiConverterOptionString.lower(crowd),
         FfiConverterUInt32.lower(need),
-        FfiConverterTypeWatcher_lower(watcher),uniffiCallStatus
+        FfiConverterTypeWatcher_lower(watcher),
+        FfiConverterOptionTypeKeep.lower(keep),uniffiCallStatus
     )
 })
 }
@@ -1058,6 +1064,17 @@ open func refuse(id: String)throws   {try rustCallWithError(FfiConverterTypeOops
 open func resumed()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_resumed(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Save now. The app is about to go to the background.
+     */
+open func save()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_save(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
@@ -1767,6 +1784,69 @@ public func FfiConverterTypeContact_lift(_ buf: RustBuffer) throws -> Contact {
 }
 
 
+/**
+ * Where to keep things between runs. Only used once there's a passphrase.
+ */
+public struct Keep: Equatable, Hashable {
+    public var path: String
+    /**
+     * 32 random bytes the phone keeps in its own safe, not next to the file.
+     */
+    public var secret: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, 
+        /**
+         * 32 random bytes the phone keeps in its own safe, not next to the file.
+         */secret: Data) {
+        self.path = path
+        self.secret = secret
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Keep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeep: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Keep {
+        return
+            try Keep(
+                path: FfiConverterString.read(from: &buf), 
+                secret: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Keep, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterData.write(value.secret, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeep_lift(_ buf: RustBuffer) throws -> Keep {
+    return try FfiConverterTypeKeep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKeep_lower(_ value: Keep) -> RustBuffer {
+    return FfiConverterTypeKeep.lower(value)
+}
+
+
 public struct Line: Equatable, Hashable {
     public var id: String
     /**
@@ -2407,6 +2487,98 @@ public func FfiConverterTypeOops_lift(_ buf: RustBuffer) throws -> Oops {
 
 
 
+public enum Resumed {
+    
+    case `open`(phone: Phone
+    )
+    case wrong(left: UInt32
+    )
+    case wiped
+    /**
+     * It opened, but couldn't start.
+     */
+    case failed(text: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Resumed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResumed: FfiConverterRustBuffer {
+    typealias SwiftType = Resumed
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Resumed {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`open`(phone: try FfiConverterTypePhone.read(from: &buf)
+        )
+        
+        case 2: return .wrong(left: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .wiped
+        
+        case 4: return .failed(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Resumed, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .`open`(phone):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypePhone.write(phone, into: &buf)
+            
+        
+        case let .wrong(left):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(left, into: &buf)
+            
+        
+        case .wiped:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .failed(text):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(text, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResumed_lift(_ buf: RustBuffer) throws -> Resumed {
+    return try FfiConverterTypeResumed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeResumed_lower(_ value: Resumed) -> RustBuffer {
+    return FfiConverterTypeResumed.lower(value)
+}
+
+
+
+
 public enum Scanned: Equatable, Hashable {
     
     /**
@@ -2572,6 +2744,30 @@ public func FfiConverterTypeUnlocked_lift(_ buf: RustBuffer) throws -> Unlocked 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -2636,6 +2832,30 @@ fileprivate struct FfiConverterOptionTypeBounds: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeBounds.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeKeep: FfiConverterRustBuffer {
+    typealias SwiftType = Keep?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeKeep.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeKeep.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2845,6 +3065,17 @@ public func crowdQr(code: String) -> String  {
     )
 })
 }
+/**
+ * Is there something to come back to? None if not, else the tries left.
+ */
+public func kept(keep: Keep) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_kept(
+        FfiConverterTypeKeep_lower(keep),uniffiCallStatus
+    )
+})
+}
 public func newCrowdCode() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2865,6 +3096,19 @@ public func readQr(text: String) -> Scanned  {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_read_qr(
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Come back after the app was closed. Takes a second or two.
+ */
+public func resume(keep: Keep, pass: String, watcher: Watcher) -> Resumed  {
+    return try!  FfiConverterTypeResumed_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_resume(
+        FfiConverterTypeKeep_lower(keep),
+        FfiConverterString.lower(pass),
+        FfiConverterTypeWatcher_lower(watcher),uniffiCallStatus
     )
 })
 }
@@ -2925,6 +3169,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_crowd_qr() != 19936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_kept() != 39939) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_new_crowd_code() != 10613) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2932,6 +3179,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_read_qr() != 24081) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_resume() != 8561) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
@@ -2965,6 +3215,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_resumed() != 62239) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_save() != 18171) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_set_passphrase() != 10941) {
@@ -3006,7 +3259,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_mapcutter_size() != 6622) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_constructor_phone_start() != 7250) {
+    if (uniffi_murmur_phone_checksum_constructor_phone_start() != 11401) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_constructor_mapcutter_new() != 29234) {

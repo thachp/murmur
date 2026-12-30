@@ -1,5 +1,6 @@
 import AudioToolbox
 import SwiftUI
+import UserNotifications
 
 /// Holds what the core last said, and passes on what the person does.
 @MainActor @Observable
@@ -11,8 +12,10 @@ final class Model {
     var note: String?
     /// The bottom bar makes room for the keyboard.
     var typing = false
-    /// Lock on leaving the app, once there's a passphrase.
-    var lockOnLeaving = true
+    /// Closed earlier with a passphrase set; it has to be typed to go on.
+    var waiting = false
+    /// Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz.
+    var lockOnLeaving = true { didSet { if !lockOnLeaving { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } } } }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 
     @ObservationIgnored private var phone: Phone?
@@ -23,8 +26,9 @@ final class Model {
 
     init() {
         #if DEBUG
-        demo()
+        if demo() { return }
         #endif
+        if let k = Safe.keep, let left = kept(keep: k) { waiting = true; now.triesLeft = left }
     }
 
     func start(crowd: String?, need: Int) async {
@@ -33,11 +37,36 @@ final class Model {
         defer { starting = false }
         let eyes = Eyes(model: self)
         do {
-            phone = try await onWork { try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes) }
+            phone = try await onWork { try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep) }
             running = true
             tab = .people
             UIApplication.shared.isIdleTimerDisabled = stayAwake
         } catch { tell(error) }
+    }
+    /// The passphrase, on the lock screen.
+    func unlock(_ pass: String) async {
+        let left: UInt32
+        if waiting, let k = Safe.keep {
+            let eyes = Eyes(model: self)
+            guard let got = try? await onWork({ resume(keep: k, pass: pass, watcher: eyes) }) else { return }
+            switch got {
+            case .open(let p):
+                (phone, running, waiting) = (p, true, false)
+                UIApplication.shared.isIdleTimerDisabled = stayAwake
+                return
+            case .wrong(let l): left = l
+            case .wiped: return wipe()
+            case .failed(let t): return say(t)
+            }
+            now.triesLeft = left
+        } else {
+            switch await act({ $0.unlock(pass: pass) }) {
+            case .wrong(let l): left = l
+            case .wiped: return wipe()
+            default: return
+            }
+        }
+        say(left == 1 ? "Wrong. One more wrong try wipes everything." : "Wrong. \(left) tries left.")
     }
 
     /// Do something with the core. Shows a note and returns nil if it couldn't be done.
@@ -65,12 +94,13 @@ final class Model {
     }
     func left() {
         away = true
-        guard lockOnLeaving, now.canLock, !now.locked, let phone else { return }
+        guard now.canLock, !now.locked, let phone else { return }
+        let locking = lockOnLeaving
         let app = UIApplication.shared
         var ticket = UIBackgroundTaskIdentifier.invalid
         ticket = app.beginBackgroundTask { app.endBackgroundTask(ticket) }
-        now = Model.nothing
-        work.async { try? phone.lock(); DispatchQueue.main.async { app.endBackgroundTask(ticket) } }
+        if locking { now = Model.nothing }
+        work.async { if locking { try? phone.lock() } else { phone.save() }; DispatchQueue.main.async { app.endBackgroundTask(ticket) } }
     }
     /// Erase everything and close. Ending the app also clears what the screens held in memory.
     func wipe() {
@@ -90,20 +120,29 @@ private final class Eyes: Watcher, @unchecked Sendable {
         DispatchQueue.main.async { MainActor.assumeIsolated { if let m = self.model { f(m) } } }
     }
     func changed(now: Snapshot) { later { $0.now = now } }
-    func buzz() { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) }
+    func buzz() {
+        later { _ in
+            if UIApplication.shared.applicationState == .active { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate); return }
+            // Says nothing about what it is: it's readable on a locked phone.
+            let c = UNMutableNotificationContent()
+            c.body = "Something new"
+            c.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "new", content: c, trigger: nil))
+        }
+    }
     func note(text: String) { later { $0.say(text) } }
 }
 
 #if DEBUG
 extension Model {
     /// Made-up content for pictures: `-demo chat`. Or the real thing at once: `-autostart yes`.
-    func demo() {
+    func demo() -> Bool {
         let args = UserDefaults.standard
         if args.string(forKey: "autostart") != nil {
             Task { await start(crowd: newCrowdCode(), need: 2); print("murmur core started: \(running)") }
-            return
+            return true
         }
-        guard let show = args.string(forKey: "demo") else { return }
+        guard let show = args.string(forKey: "demo") else { return false }
         let t = UInt64(Date.now.timeIntervalSince1970)
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: true, near: 4, need: 3, myCode: code, crowd: "K7QJ-2MBX-W4TN-6PZD",
@@ -115,6 +154,7 @@ extension Model {
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false)])
         tab = show == "newplan" ? .plans : ["scan", "mycode"].contains(show) ? .people : Tab(rawValue: show) ?? .around
         running = true
+        return true
     }
 }
 #endif

@@ -26,9 +26,13 @@ With a free account the app stops opening after 7 days. Press Run again to renew
   grants case by case. So devices first meet by Bluetooth, privately swap Wi-Fi addresses,
   and connect directly if they're on the same network. The iPhone asks once to allow this.
   Without it, Bluetooth still works.
-- **It has to be open on screen.** iPhones pause apps in the background, and iOS may
-  close a paused app. Everything is kept in memory only, so your contacts and
-  messages are gone then.
+- **In your pocket.** murmur stays connected to people nearby with the screen off, and keeps
+  looking for more. Apple limits this: a phone in a pocket can only be found by another iPhone
+  that has murmur open, not by laptops. New people are found much faster with the app open.
+- **Saved only with a passphrase.** Without one, everything is in memory and gone when iOS closes
+  the app. With one, it's saved encrypted: the file needs the passphrase and a secret in the
+  iPhone's keychain, so a copy of the file is useless. Five wrong tries or a wipe destroy both.
+  Someone who fully breaks into the phone could still guess at a weak passphrase.
 - **Street map.** One tap saves the streets around you, about 20 km across, for use without
   internet. The server that has the maps sees your internet address and that rough area.
   Anyone with the map can pass the file on. Wiping deletes it too.

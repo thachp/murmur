@@ -26,10 +26,10 @@ struct People: View {
                 Section {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }
-                        Toggle("Lock when I leave the app", isOn: $model.lockOnLeaving)
+                        Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
                     } else { Button("Set a passphrase to lock murmur") { sheet = .passphrase } }
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
-                } footer: { Text("Phones only find each other while murmur is open.") }
+                } footer: { Text(now.canLock ? "Saved encrypted, so your people are still here if the phone closes murmur. In the background it stays with people nearby, but finds new ones slowly." : "Without a passphrase nothing is saved. If the phone closes murmur, everything in it is gone.") }
                 Section {
                     Button("Bluetooth status") { Task { await model.act { $0.status() } } }
                     Button("Become someone new", role: .destructive) { burning = true }

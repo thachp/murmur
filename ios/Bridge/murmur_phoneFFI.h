@@ -287,7 +287,7 @@ void uniffi_murmur_phone_fn_free_phone(uint64_t handle, RustCallStatus *_Nonnull
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_PHONE_START
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_PHONE_START
-uint64_t uniffi_murmur_phone_fn_constructor_phone_start(RustBuffer crowd, uint32_t need, uint64_t watcher, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_murmur_phone_fn_constructor_phone_start(RustBuffer crowd, uint32_t need, uint64_t watcher, RustBuffer keep, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_BACK
@@ -328,6 +328,11 @@ void uniffi_murmur_phone_fn_method_phone_refuse(uint64_t ptr, RustBuffer id, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_RESUMED
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_RESUMED
 void uniffi_murmur_phone_fn_method_phone_resumed(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAVE
+void uniffi_murmur_phone_fn_method_phone_save(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_PASSPHRASE
@@ -430,6 +435,11 @@ uint64_t uniffi_murmur_phone_fn_method_mapcutter_size(uint64_t ptr, RustCallStat
 RustBuffer uniffi_murmur_phone_fn_func_crowd_qr(RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
+RustBuffer uniffi_murmur_phone_fn_func_kept(RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_NEW_CROWD_CODE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_NEW_CROWD_CODE
 RustBuffer uniffi_murmur_phone_fn_func_new_crowd_code(RustCallStatus *_Nonnull out_status
@@ -444,6 +454,11 @@ RustBuffer uniffi_murmur_phone_fn_func_person_qr(RustBuffer code, RustCallStatus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_READ_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_READ_QR
 RustBuffer uniffi_murmur_phone_fn_func_read_qr(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_RESUME
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_RESUME
+RustBuffer uniffi_murmur_phone_fn_func_resume(RustBuffer keep, RustBuffer pass, uint64_t watcher, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAP_BOUNDS
@@ -727,6 +742,12 @@ uint16_t uniffi_murmur_phone_checksum_func_crowd_qr(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_KEPT
+uint16_t uniffi_murmur_phone_checksum_func_kept(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_NEW_CROWD_CODE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_NEW_CROWD_CODE
 uint16_t uniffi_murmur_phone_checksum_func_new_crowd_code(void
@@ -742,6 +763,12 @@ uint16_t uniffi_murmur_phone_checksum_func_person_qr(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_READ_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_READ_QR
 uint16_t uniffi_murmur_phone_checksum_func_read_qr(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_RESUME
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_RESUME
+uint16_t uniffi_murmur_phone_checksum_func_resume(void
     
 );
 #endif
@@ -808,6 +835,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_refuse(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_RESUMED
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_RESUMED
 uint16_t uniffi_murmur_phone_checksum_method_phone_resumed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAVE
+uint16_t uniffi_murmur_phone_checksum_method_phone_save(void
     
 );
 #endif

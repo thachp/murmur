@@ -5,9 +5,9 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, Private}, net::{now, Session, Update}, vault::{Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, Private}, net::{now, Session, Update}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}};
+use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
 
 pub mod map;
@@ -21,6 +21,9 @@ static MEMORY: wipe::Erasing = wipe::Erasing;
 
 /// Wrong passphrases allowed before everything is wiped.
 const TRIES: u32 = 5;
+/// How long a change may wait to be saved, and how often to save regardless, as keys change by themselves.
+const SAVE_SOON: Duration = Duration::from_secs(20);
+const SAVE_ANYWAY: Duration = Duration::from_secs(600);
 const MAX_NAME: usize = 40;
 const MAX_NEARBY: usize = 20;
 
@@ -100,10 +103,32 @@ pub fn new_crowd_code() -> String { Crowd::new_code() }
 struct App {
     s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, last: Option<Snapshot>, over: bool,
+    keep: Option<Keep>, need: u32, changed: bool, saved: Instant,
 }
-/// Encrypted while locked.
+/// Where to keep things between runs. Only used once there's a passphrase.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Keep { pub path: String, /// 32 random bytes the phone keeps in its own safe, not next to the file.
+    pub secret: Vec<u8> }
+/// What the file holds, inside the layer made with `Keep::secret`.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Private, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
+struct Kept { tries: u32, need: u32, locked: Vec<u8> }
+impl Keep {
+    fn read(&self) -> Option<Kept> { postcard::from_bytes(&open_file(&self.secret, &std::fs::read(&self.path).ok()?)?).ok() }
+    /// All or nothing, so a crash can't leave half a file.
+    fn write(&self, k: &Kept) -> bool {
+        let b = seal_file(&self.secret, &postcard::to_stdvec(k).expect("serialisable"));
+        let new = format!("{}.new", self.path);
+        std::fs::write(&new, b).is_ok() && std::fs::rename(&new, &self.path).is_ok()
+    }
+    fn erase(&self) { let _ = std::fs::remove_file(&self.path); let _ = std::fs::remove_file(format!("{}.new", self.path)); }
+}
+/// Is there something to come back to? None if not, else the tries left.
+#[uniffi::export]
+pub fn kept(keep: Keep) -> Option<u32> { keep.read().map(|k| TRIES.saturating_sub(k.tries)) }
+
+/// Encrypted while locked, and on disk.
+#[derive(Serialize, Deserialize)]
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
 
 impl App {
     fn node(&self) -> &Node { &self.s.engine.node }
@@ -141,7 +166,7 @@ impl App {
     }
     fn tell(&mut self) {
         let st = self.state();
-        if self.last.as_ref() != Some(&st) { self.last = Some(st.clone()); self.watcher.changed(st); }
+        if self.last.as_ref() != Some(&st) { self.changed = true; self.last = Some(st.clone()); self.watcher.changed(st); }
     }
 
     fn update(&mut self, u: Update) {
@@ -228,23 +253,40 @@ impl App {
     #[inline(never)]
     fn lock_inner(&mut self) {
         let Some(lock) = self.lock.clone() else { return };
-        let all = Everything { private: self.s.lock(), crowd: self.crowd.take(), names: std::mem::take(&mut self.names), nearby: std::mem::take(&mut self.nearby), backed: std::mem::take(&mut self.backed) };
-        let plain = postcard::to_stdvec(&all).expect("serialisable");
-        self.locked = Some((lock.close(&plain), 0));
+        self.save();
+        let locked = lock.close(&self.everything());
+        self.s.lock();
+        (self.crowd, self.names, self.nearby, self.backed) = (None, HashMap::new(), vec![], HashSet::new());
+        self.locked = Some((locked, 0));
         self.last = None;
+    }
+    fn everything(&self) -> Vec<u8> {
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone() }).expect("serialisable")
+    }
+    /// To disk, readable only with the passphrase. Does nothing without one.
+    fn save(&mut self) {
+        let (Some(k), Some(l), None) = (&self.keep, &self.lock, &self.locked) else { return };
+        if !k.write(&Kept { tries: 0, need: self.need, locked: l.close(&self.everything()).to_bytes() }) { self.watcher.note("Couldn't save. If murmur closes, everything in it is gone.".into()); }
+        (self.changed, self.saved) = (false, Instant::now());
+    }
+    fn restore(&mut self, plain: &[u8]) {
+        let all: Everything = postcard::from_bytes(plain).expect("we wrote it");
+        self.locked = None;
+        (self.crowd, self.names, self.nearby, self.backed) = (all.crowd, all.names, all.nearby, all.backed);
+        let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
+        self.events(ev);
     }
     fn unlock(&mut self, pass: &str) -> Unlocked {
         let Some((v, tries)) = &mut self.locked else { return Unlocked::Open };
         let Some(plain) = v.open(pass) else {
             *tries += 1;
+            // On disk too, or closing the app would give five new tries.
+            if let Some(k) = &self.keep { if let Some(mut f) = k.read() { f.tries = *tries; k.write(&f); } }
             if *tries >= TRIES { self.over = true; return Unlocked::Wiped; }
             return Unlocked::Wrong { left: TRIES - *tries };
         };
-        let all: Everything = postcard::from_bytes(&plain).expect("we wrote it");
-        self.locked = None;
-        (self.crowd, self.names, self.nearby, self.backed) = (all.crowd, all.names, all.nearby, all.backed);
-        let ev = self.s.unlock(all.private);
-        self.events(ev);
+        self.restore(&plain);
+        self.save();
         Unlocked::Open
     }
 }
@@ -257,13 +299,36 @@ pub struct NewPlan { pub what: String, pub area: String, pub spot: String, pub s
 pub enum Unlocked { Open, Wrong { left: u32 }, /// Too many wrong tries. Close the app.
     Wiped }
 
+#[derive(uniffi::Enum)]
+pub enum Resumed { Open { phone: Arc<Phone> }, Wrong { left: u32 }, Wiped, /// It opened, but couldn't start.
+    Failed { text: String } }
+/// Come back after the app was closed. Takes a second or two.
+#[uniffi::export]
+pub fn resume(keep: Keep, pass: String, watcher: Arc<dyn Watcher>) -> Resumed { resume_with(keep, pass, watcher, None) }
+pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<Radio>) -> Resumed {
+    let Some(mut k) = keep.read() else { return Resumed::Wiped };
+    // Counted before trying, so that pulling the plug doesn't help.
+    k.tries += 1;
+    if !keep.write(&k) && k.tries > 1 { return Resumed::Failed { text: "The phone is full or its storage can't be used.".into() }; }
+    let Some(l) = Locked::from_bytes(&k.locked) else { keep.erase(); return Resumed::Wiped };
+    let Some(plain) = l.open(&pass) else {
+        if k.tries >= TRIES { keep.erase(); return Resumed::Wiped; }
+        return Resumed::Wrong { left: TRIES - k.tries };
+    };
+    k.tries = 0;
+    keep.write(&k);
+    let Ok(all) = postcard::from_bytes::<Everything>(&plain) else { return Resumed::Failed { text: "This was saved by a different version of murmur. Wipe it to start again.".into() } };
+    match Phone::launch(all.crowd, k.need, watcher, Some(keep), radio, Some((l.lock(), plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
+}
+
 type Job = Box<dyn FnOnce(&mut App) + Send>;
 #[derive(uniffi::Object)]
 pub struct Phone { jobs: mpsc::UnboundedSender<Job> }
 
 impl Phone {
     /// `radio` replaces the real Bluetooth in tests.
-    pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, radio: Option<Radio>) -> Result<Arc<Self>, Oops> {
+    pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Radio>) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, radio, None) }
+    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Radio>, back: Option<(Lock, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
         let Some(c) = crowd.as_deref().map_or_else(|| Some(Crowd::open()), Crowd::join) else { return oops("That crowd code isn't right. Check every letter.") };
         let policy = Policy { threshold: need.clamp(2, 10) as usize, ..Policy::default() };
         let (jobs, mut rx) = mpsc::unbounded_channel::<Job>();
@@ -277,7 +342,8 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), lock: None, locked: None, last: None, over: false };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
+                if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach(r), None => a.s.bluetooth(true) }
                 let _ = tell.send(Ok(()));
                 a.tell();
@@ -286,8 +352,12 @@ impl Phone {
                         us = a.s.step() => for u in us { a.update(u); },
                         j = rx.recv() => match j { Some(j) => j(&mut a), None => break },
                     }
-                    if !a.over { a.tell(); }
+                    if !a.over {
+                        a.tell();
+                        if a.saved.elapsed() > if a.changed { SAVE_SOON } else { SAVE_ANYWAY } { a.save(); }
+                    }
                 }
+                if a.over { if let Some(k) = &a.keep { k.erase(); } }
             });
             wipe::scrub_stack();
         }).map_err(|e| Oops::Say { text: e.to_string() })?;
@@ -310,7 +380,9 @@ impl Phone {
     /// `crowd`: None for the open crowd, where anyone with murmur can find you.
     /// Only once per run of the app: Bluetooth can't be started twice.
     #[uniffi::constructor]
-    pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>) -> Result<Arc<Self>, Oops> { Self::open(crowd, need, watcher, None) }
+    pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>) -> Result<Arc<Self>, Oops> { Self::open(crowd, need, watcher, keep, None) }
+    /// Save now. The app is about to go to the background.
+    pub fn save(&self) { self.run(|a| a.save()); }
     /// Show our contact code on screens next to us, now and for two minutes.
     /// Returns how many are connected right now.
     pub fn show_code(&self) -> Result<u32, Oops> { self.act(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
@@ -327,7 +399,7 @@ impl Phone {
     pub fn set_passphrase(&self, pass: String) -> Result<(), Oops> {
         if pass.chars().count() < MIN_PASSPHRASE { return oops(format!("Use at least {MIN_PASSPHRASE} letters. A few random words is best.")); }
         let lock = Lock::new(&pass);
-        self.act(move |a| { a.lock = Some(lock); Ok(()) })
+        self.act(move |a| { a.lock = Some(lock); a.save(); Ok(()) })
     }
     pub fn lock(&self) -> Result<(), Oops> { self.run(|a| a.lock_now()).unwrap_or(Ok(())) }
     pub fn unlock(&self, pass: String) -> Unlocked { self.run(move |a| a.unlock(&pass)).unwrap_or(Unlocked::Wiped) }
@@ -336,6 +408,8 @@ impl Phone {
         self.act(|a| {
             a.names.clear(); a.nearby.clear(); a.backed.clear();
             let done = a.s.burn().map_err(|e| Oops::Say { text: e.to_string() });
+            // Straight away: the file still holds the old identity.
+            a.save();
             wipe::scrub_stack();
             done
         })

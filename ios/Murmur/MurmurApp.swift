@@ -50,7 +50,8 @@ struct Root: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color.ink.ignoresSafeArea()
-            if !model.running { Welcome() }
+            if model.waiting { LockScreen() }
+            else if !model.running { Welcome() }
             else if model.now.locked { LockScreen() }
             else { Tabs() }
             if let note = model.note {

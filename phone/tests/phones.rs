@@ -21,7 +21,7 @@ fn room(n: usize, need: u32) -> (tokio::runtime::Runtime, Vec<One>) {
     let v = (0..n).map(|_| {
         let radio = { let _in = rt.enter(); r.enter(key) };
         let e = Arc::new(Eyes::default());
-        One { p: Phone::open(Some(code.clone()), need, e.clone(), Some(radio)).unwrap(), e }
+        One { p: Phone::open(Some(code.clone()), need, e.clone(), None, Some(radio)).unwrap(), e }
     }).collect();
     (rt, v)
 }
@@ -122,7 +122,7 @@ fn codes_and_names_are_checked() {
     let c = new_crowd_code();
     let Scanned::Crowd { code } = read_qr(crowd_qr(c.clone())) else { panic!() };
     assert_eq!(Crowd::join(&code).unwrap().link_key(), Crowd::join(&c).unwrap().link_key());
-    assert!(matches!(Phone::open(Some("nonsense".into()), 2, Arc::new(Eyes::default()), None), Err(_)));
+    assert!(matches!(Phone::open(Some("nonsense".into()), 2, Arc::new(Eyes::default()), None, None), Err(_)));
     let (_rt, v) = room(2, 2);
     until("ready", || v.iter().all(|a| !a.see().my_code.is_empty()));
     let (me, them) = (v[0].see().my_code, v[1].see().my_code);
@@ -131,4 +131,57 @@ fn codes_and_names_are_checked() {
     assert!(v[0].p.meet("junk".into(), "x".into()).is_err());
     v[0].p.meet(them, "Ben\u{202e}".into()).unwrap();
     until("clean name", || v[0].see().contacts.first().map_or(false, |c| c.name == "Ben"));
+}
+
+#[test]
+fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let (r, code) = (Room::default(), new_crowd_code());
+    let key = Crowd::join(&code).unwrap().link_key();
+    let radio = || { let _in = rt.enter(); r.enter(key) };
+    let path = std::env::temp_dir().join(format!("murmur-kept-{}", std::process::id())).to_string_lossy().to_string();
+    let keep = Keep { path: path.clone(), secret: vec![7; 32] };
+    let eyes = || Arc::new(Eyes::default());
+    let (ea, eb) = (eyes(), eyes());
+    let v = [One { p: Phone::open(Some(code.clone()), 2, ea.clone(), Some(keep.clone()), Some(radio())).unwrap(), e: ea }, One { p: Phone::open(Some(code.clone()), 2, eb.clone(), None, Some(radio())).unwrap(), e: eb }];
+    all_meet(&v, &["Ana", "Ben"]);
+    v[0].p.save();
+    assert_eq!(kept(keep.clone()), None, "nothing is kept without a passphrase");
+    v[0].p.set_passphrase("three random words".into()).unwrap();
+    v[1].p.chat("before".into(), None).unwrap();
+    until("chat", || v[0].see().chat.len() == 1);
+    v[0].p.save();
+    let (me, [a, b]) = (v[0].see().my_code, v);
+    // Closed without warning.
+    drop(a.p);
+    assert_eq!(kept(keep.clone()), Some(5));
+    let file = std::fs::read(&path).unwrap();
+    assert!(!file.windows(6).any(|w| w == b"before") && !file.windows(3).any(|w| w == b"Ben"));
+    assert_eq!(kept(Keep { secret: vec![8; 32], ..keep.clone() }), None, "a copied file is useless elsewhere");
+    assert!(matches!(resume_with(keep.clone(), "wrong".into(), eyes(), None), Resumed::Wrong { left: 4 }));
+
+    let e = eyes();
+    let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), Some(radio())) else { panic!() };
+    let a = One { p: phone, e };
+    until("back", || a.see().contacts.len() == 1);
+    let s = a.see();
+    assert!(s.my_code == me && s.contacts[0].name == "Ben" && s.chat[0].text == "before" && s.crowd == Some(code.clone()) && s.can_lock && s.need == 2);
+    until("in touch again", || a.see().near == 1 && a.see().contacts[0].reachable);
+    a.p.chat("back again".into(), None).unwrap();
+    until("still trusted", || b.see().chat.iter().any(|l| l.text == "back again" && l.from == "Ana"));
+
+    // Burning also replaces what's on disk.
+    a.p.burn().unwrap();
+    until("new", || a.see().my_code != me);
+    drop(a.p);
+    let e = eyes();
+    let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), Some(radio())) else { panic!() };
+    until("still new", || { let s = e.now.lock().unwrap().clone(); !s.my_code.is_empty() && s.my_code != me && s.contacts.is_empty() });
+    // Wrong tries count across the app being closed.
+    phone.lock().unwrap();
+    assert_eq!(phone.unlock("no".into()), Unlocked::Wrong { left: 4 });
+    drop(phone);
+    for left in (1..4).rev() { assert!(matches!(resume_with(keep.clone(), "no".into(), eyes(), None), Resumed::Wrong { left: l } if l == left)); }
+    assert!(matches!(resume_with(keep.clone(), "no".into(), eyes(), None), Resumed::Wiped));
+    assert!(!std::path::Path::new(&path).exists());
 }

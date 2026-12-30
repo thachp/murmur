@@ -310,7 +310,8 @@ mod radio {
         if forget { let _ = radio.clear_peripherals().await; }
         radio.start_scan(ScanFilter { services: vec![service] }).await?;
         sleep(Duration::from_secs(4)).await;
-        let _ = radio.stop_scan().await;
+        // A phone in the background is only woken by a search that's still on.
+        if !PHONE { let _ = radio.stop_scan().await; }
         let mut v = vec![];
         for p in radio.peripherals().await? { if p.properties().await.ok().flatten().map_or(false, |x| x.services.contains(&service)) { v.push(p); } }
         Ok(v)
