@@ -1,0 +1,210 @@
+package io.github.thachp.murmur
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import uniffi.murmur_phone.*
+
+@Composable
+fun People(meet: () -> Unit) {
+    val m = Model
+    val now = m.now
+    val c = LocalContext.current
+    var burning by remember { mutableStateOf(false) }
+    var inviting by remember { mutableStateOf(false) }
+    var locking by remember { mutableStateOf(false) }
+    val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
+    Column {
+        Header("People", if (now.contacts.size == 1) "1 person you've met" else "${now.contacts.size} people you've met")
+        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Big(if (now.nearby.isEmpty()) "Meet someone" else "Meet someone: code shown nearby", Sky, OnSky, icon = Icons.Filled.QrCodeScanner, tap = meet) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 30.dp), Arrangement.spacedBy(16.dp)) {
+            if (!can && Main.demo == null) Section {
+                Say("murmur isn't allowed to use Bluetooth. Without it, only people on the same Wi-Fi can reach you.", color = Coral, modifier = Modifier.padding(16.dp))
+                Act("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
+            }
+            if (now.contacts.isNotEmpty()) Section { now.contacts.forEach { Fact(it.name, if (it.reachable) "" else "Hasn't added you yet") } }
+            Section { if (now.crowd == null) Fact("Crowd", "Open") else Act("Invite to this crowd") { inviting = true } }
+            Section {
+                if (now.canLock) {
+                    Act("Lock now") { m.go { act { it.lock() } } }
+                    Toggle("Lock when I leave the app", m.lockOnLeaving) { m.lockOnLeaving = it }
+                } else Act("Set a passphrase to lock murmur") { locking = true }
+                Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
+            }
+            Say(if (now.canLock) "Saved encrypted, so your people are still here if the phone closes murmur. With the screen off, murmur keeps going; it uses more battery than most apps." else "Without a passphrase nothing is saved. If the phone closes murmur, everything in it is gone.", 14, Quiet)
+            Section {
+                Act("Bluetooth status") { m.go { act { it.status() } } }
+                Act("Become someone new", Coral) { burning = true }
+            }
+        }
+    }
+    if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.",
+        "Become someone new" to { m.go { burn(true) } }, "Skip the quiet time" to { m.go { burn(false) } }) { burning = false }
+    if (inviting) Over("Invite", { inviting = false }) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            Qr(crowdQr(now.crowd ?: ""), 280)
+            Text(now.crowd ?: "", color = Paper, fontSize = 20.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.", color = Quiet, fontSize = 15.sp, textAlign = TextAlign.Center)
+        }
+    }
+    if (locking) Passphrase { locking = false }
+}
+@Composable
+private fun Section(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel), content = content)
+@Composable
+private fun Act(text: String, color: androidx.compose.ui.graphics.Color = Sky, tap: () -> Unit) = Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = tap).padding(16.dp)) { Say(text, 16, color) }
+@Composable
+private fun Fact(a: String, b: String) = Row(Modifier.fillMaxWidth().padding(16.dp)) { Say(a, 16, modifier = Modifier.weight(1f)); Say(b, 15, Quiet) }
+
+@Composable
+private fun Passphrase(close: () -> Unit) {
+    var one by remember { mutableStateOf("") }
+    var two by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    fun save() { val p = one; saving = true; Model.go { val ok = act { it.setPassphrase(p) } != null; saving = false; if (ok) { one = ""; two = ""; close() } } }
+    Over("Passphrase", close, { if (one.length >= 10 && one == two && !saving) Link("Set") { save() } }) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            Field(one, "Passphrase", secret = true) { one = it }
+            Field(two, "The same again", secret = true) { two = it }
+            Say(if (two.isNotEmpty() && one != two) "They don't match yet." else "At least 10 letters; a few random words is best. It can't be recovered, and 5 wrong tries wipe everything.", 14, Quiet)
+        }
+    }
+}
+
+/** Both halves of meeting someone: scan theirs, show yours. */
+@Composable
+fun Meet(close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val m = Model
+    var mine by remember { mutableStateOf(Main.demo == "mycode") }
+    var found by remember { mutableStateOf<String?>(null) }
+    var laptop by remember { mutableStateOf(false) }
+    if (m.now.locked) LaunchedEffect(Unit) { close() }
+    Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).background(Panel, RoundedCornerShape(12.dp)).padding(4.dp)) {
+                    for ((t, v) in listOf("Scan" to false, "My code" to true)) Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(if (mine == v) Raised else Panel).clickable { mine = v }.semantics { selected = mine == v }, Alignment.Center) { Say(t, 16, Paper, bold = true) }
+                }
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Paper) }
+            }
+            val f = found
+            if (f != null) Name(f, { found = null; mine = true }) { found = null }
+            else if (mine) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+                Qr(personQr(m.now.myCode), 300)
+                Say("Let them scan this, face to face", color = Quiet)
+                if (laptop) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Say("Sent to laptops nearby. Every letter must match on their screen:", 15, Paper); Code(m.now.myCode) }
+                Small(if (laptop) "Send it again" else "They're on a laptop") {
+                    laptop = true
+                    m.go { val n = act { it.showCode() } ?: return@go; say(if (n == 0u) "Nobody is connected yet. It goes to anyone who connects in the next 2 minutes." else "Sent to ${if (n == 1u) "1 device" else "$n devices"}.") }
+                }
+            } else Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
+                    Lens { t ->
+                        when (val s = readQr(t)) {
+                            is Scanned.Person -> if (s.code == m.now.myCode) m.say("That's your own code.") else found = s.code
+                            is Scanned.Crowd -> m.say("That's a crowd invitation. You're already in a crowd.")
+                            is Scanned.Other -> m.say("That isn't a murmur code.")
+                        }
+                    }
+                }
+                Say("Scan the code on their phone or laptop", color = Quiet)
+                m.now.nearby.take(2).forEach { k -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Say("Shown nearby. Does every letter match their screen?", 15, Paper, bold = true); Code(k); Small("It matches") { found = k } } }
+            }
+        }
+        m.note?.let { Box(Modifier.align(Alignment.BottomCenter).padding(16.dp).background(Raised, RoundedCornerShape(14.dp)).clickable { m.note = null }.padding(14.dp)) { Say(it, 15, Paper) } }
+    }
+}
+@Composable
+private fun Code(c: String) = Text(spaced(c), color = Paper, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
+
+@Composable
+private fun Name(code: String, done: () -> Unit, cancel: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    fun save() { val n = name; if (n.isNotBlank()) Model.go { if (act { it.meet(code, n) } != null) { say("$n is added. Now let them scan yours."); done() } } }
+    Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Say("What will you call them?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())
+        Field(name, "Nickname, only you see it", Modifier.focusRequester(focus), done = ::save) { name = it }
+        Big("Add them", on = name.isNotBlank(), tap = ::save)
+        Link("Cancel", tap = cancel)
+    }
+}
+
+@Composable
+fun Welcome() {
+    val m = Model
+    var joining by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var need by remember { mutableIntStateOf(3) }
+    fun go(crowd: String?) { if (!m.starting) m.start(crowd, need) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(top = 60.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Flock(64); Say("murmur", 44, bold = true) }
+            Say("Warnings and messages, phone to phone, without internet.", 20, Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp))
+            if (joining) {
+                Field(code, "Crowd code", capitals = true) { code = it }
+                Big("Join", on = code.isNotBlank()) { go(code) }
+                Big("Scan an invitation", Raised, Paper) { scanning = true }
+                Link("Go back") { joining = false; code = "" }
+            } else {
+                Big("Join with a crowd code") { joining = true }
+                Big("Start a new crowd", Raised, Paper) { go(newCrowdCode()) }
+                Link("Open crowd, visible to anyone with murmur") { go(null) }
+                Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Say("$need people to confirm a warning", modifier = Modifier.weight(1f))
+                    Small("\u2212", on = need > 2) { need-- }
+                    Small("+", on = need < 6) { need++ }
+                }
+            }
+            Say("Early prototype. Don't rely on it in real danger yet.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
+        if (m.starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
+    }
+    if (scanning) Over("Scan the invitation", { scanning = false }) {
+        Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; go(s.code) } else m.say("That's a different kind of code.") }
+    }
+}
+
+@Composable
+fun LockScreen() {
+    val m = Model
+    var pass by remember { mutableStateOf("") }
+    var trying by remember { mutableStateOf(false) }
+    fun open() { val p = pass; if (p.isEmpty() || trying) return; pass = ""; trying = true; m.go { unlock(p); trying = false } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(40.dp))
+        Flock(100)
+        Say("Locked", 32, bold = true)
+        Text(if (m.waiting) "murmur was closed. Your people are still here." else "Still passing messages on for others", color = Quiet, fontSize = 16.sp, textAlign = TextAlign.Center)
+        Field(pass, "Passphrase", Modifier.padding(top = 20.dp), secret = true, done = ::open) { pass = it }
+        Say(if (m.now.triesLeft == 1u) "One more wrong try wipes everything" else "${m.now.triesLeft} wrong tries wipe everything", 14, Quiet)
+        Big(if (trying) "Checking..." else "Unlock", on = pass.isNotEmpty() && !trying, tap = ::open)
+        Spacer(Modifier.height(30.dp))
+        HoldToWipe()
+    }
+}

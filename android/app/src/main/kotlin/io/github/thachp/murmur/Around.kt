@@ -1,0 +1,187 @@
+package io.github.thachp.murmur
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import uniffi.murmur_phone.*
+import kotlin.math.abs
+
+/** Where this phone is. Worked out by the phone itself; never sent anywhere from here. */
+@SuppressLint("MissingPermission")
+object Where {
+    private var from: LocationManager? = null
+    private val heard = object : LocationListener {
+        override fun onLocationChanged(l: Location) { Model.here = l }
+        // Missing in older versions of Android, which then crash.
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+        @Deprecated("Before Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+    }
+    fun watch(c: Context) {
+        if (!c.may(Manifest.permission.ACCESS_FINE_LOCATION) || Main.demo != null) return
+        val m = c.getSystemService(LocationManager::class.java) ?: return
+        from = m
+        val all = m.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
+        if (Model.here == null) Model.here = all.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < 120_000 }.maxByOrNull { it.time }
+        for (p in if ("fused" in all) listOf("fused") else all) runCatching { m.requestLocationUpdates(p, 5000, 20f, heard) }
+    }
+    fun stop() { from?.removeUpdates(heard) }
+    fun away(s: Square) = Model.here?.let { away(s, it.latitude, it.longitude) }
+}
+
+data class Spot(val east: Int = 0, val north: Int = 0)
+
+@Composable
+fun Around(warn: (Spot) -> Unit) {
+    val now = Model.now
+    Column {
+        Header("Map", if (now.near == 0u) "Nobody connected yet" else "${now.near} connected nearby")
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
+            if (Model.here != null) { Grid7(marks(), null, warn); Say("Tap a square to warn about it", 14, Quiet) } else Place()
+            if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
+            now.alerts.forEach { a -> AlertRow(a) }
+        }
+    }
+}
+private fun marks(): Map<Spot, Alert> {
+    val m = mutableMapOf<Spot, Alert>()
+    for (a in Model.now.alerts) a.square?.let(Where::away)?.let { m.putIfAbsent(Spot(it.east, it.north), a) }
+    return m
+}
+
+/** Asks for the location, or says why there is none. */
+@Composable
+private fun Place() {
+    val c = LocalContext.current
+    var asked by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true; Model.checked(); Where.watch(c) }
+    val may = remember(Model.permissions, asked) { c.may(Manifest.permission.ACCESS_FINE_LOCATION) }
+    val off = remember(Model.permissions, asked) { c.getSystemService(LocationManager::class.java)?.isLocationEnabled2() == false }
+    Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+        Say(if (off) "Location is off on this phone" else if (may) "Finding where you are..." else if (asked) "Location is off for murmur" else "Where are you?", 18, bold = true)
+        Say(if (off || asked && !may) "Turn it on in Settings to see and send warnings." else "Shows how far away a danger is. Works without internet. Your place is only sent with a warning, as a 100 meter square.", color = Quiet)
+        if (off) Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+        else if (!may && asked) Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
+        else if (!may) Small("Use my location") { ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
+    }
+}
+@Suppress("DEPRECATION")
+private fun LocationManager.isLocationEnabled2() = if (android.os.Build.VERSION.SDK_INT >= 28) isLocationEnabled else isProviderEnabled(LocationManager.GPS_PROVIDER) || isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+
+/** A warning, on the map screen and in the chat. */
+@Composable
+fun AlertRow(a: Alert, tap: (() -> Unit)? = null) {
+    val d = a.danger
+    val ink = if (a.sure) OnAmber else Paper
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Say(if (d == null) "Go: ${a.text}" else "${d.title}, ${a.square?.let(Where::away)?.words ?: "place unknown"}", 17, ink, bold = true)
+            Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else "Unconfirmed, may be false. From ${a.from.ifEmpty { "you" }}", 15, if (a.sure) OnAmber else Quiet)
+        }
+        if (a.sure || a.backed) Say(ago(a.at), 15, ink, bold = true) else Small("I see it") { Model.go { act { it.back(a.id) } } }
+    }
+}
+
+/** You in the middle, three squares each way. */
+@Composable
+fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, tap: (Spot) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    for (row in 0..6) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        for (col in 0..6) {
+            val s = Spot(col - 3, 3 - row)
+            val a = marks[s]
+            val d = a?.danger
+            val sure = a?.sure == true
+            val shape = RoundedCornerShape(6.dp)
+            Box(Modifier.weight(1f).aspectRatio(1f).clip(shape).background(if (sure) d?.fill ?: Amber else Raised)
+                .then(if (a != null && !sure) Modifier.padding(1.dp).dashed(Quiet, 6.dp) else Modifier).then(if (picked == s) Modifier.border(3.dp, Sky, shape) else Modifier)
+                .clickable { tap(s) }.semantics { contentDescription = (d?.let { "${it.title}, ${if (sure) "confirmed" else "unconfirmed"}, " } ?: "") + words(s) }, Alignment.Center) {
+                if (d != null) Icon(d.icon, null, tint = if (sure) OnAmber else Quiet)
+                else if (s == Spot()) Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(12.dp).background(Sky, CircleShape)); Say("You", 11, Sky, bold = true, lines = 1) }
+            }
+        }
+    }
+}
+fun words(s: Spot): String {
+    if (s == Spot()) return "where you are"
+    fun part(n: Int, plus: String, minus: String) = if (n == 0) null else "${abs(n)} ${if (abs(n) == 1) "square" else "squares"} ${if (n > 0) plus else minus}"
+    return listOfNotNull(part(s.north, "north", "south"), part(s.east, "east", "west")).joinToString(", ")
+}
+
+/** A screen of its own over the others, with a way back. */
+@Composable
+fun Over(title: String, close: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Link("Cancel", tap = close); Box(Modifier.weight(1f), Alignment.Center) { Say(title, 17, Paper, bold = true, lines = 1) }; Box(Modifier.widthIn(min = 72.dp), Alignment.CenterEnd) { action() } }
+        Model.note?.let { Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().background(Raised, RoundedCornerShape(14.dp)).padding(14.dp)) { Say(it, 15, Paper) } }
+        content()
+    }
+}
+
+@Composable
+fun Warn(first: Spot, close: () -> Unit) {
+    var spot by remember { mutableStateOf(first) }
+    var danger by remember { mutableStateOf<Danger?>(null) }
+    var everyone by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    Over("Send a warning", close) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            Say("What do you see?", 18, bold = true)
+            for (row in listOf(dangers.subList(0, 3), dangers.subList(3, 6), dangers.subList(6, 9), dangers.subList(9, 11))) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (d in row) {
+                    val on = danger == d
+                    Column(Modifier.weight(1f).heightIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) d.fill else Raised).clickable { danger = d }.semantics { selected = on }.padding(6.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                        val ink = if (on) OnAmber else if (d == Danger.SAFE) Mint else Paper
+                        Icon(d.icon, null, Modifier.size(28.dp), ink); Spacer(Modifier.height(4.dp)); Say(d.title, 13, ink, bold = true, lines = 1)
+                    }
+                }
+            }
+            if (Model.here == null) Place()
+            Spacer(Modifier.height(4.dp))
+            Say(if (spot == Spot()) "Where? Here, or tap another spot" else "Where? The marked spot", 18, bold = true)
+            if (spot != Spot()) Row(verticalAlignment = Alignment.CenterVertically) { Say(words(spot) + " of you", 15, Quiet, modifier = Modifier.weight(1f)); Link("Use where I am") { spot = Spot() } }
+            Grid7(mapOf(), spot) { spot = it }
+            Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
+            Pick("People you've met", "And people they know, once backed", !everyone) { everyone = false }
+            Pick("Everyone nearby", "Strangers too. Not signed by you", everyone) { everyone = true }
+            Field(note, "Add a detail (shown once confirmed)", one = false) { note = it }
+        }
+        Box(Modifier.padding(16.dp)) {
+            Big("Send warning", on = danger != null && Model.here != null) {
+                val h = Model.here; val d = danger
+                val at = h?.let { squareAt(it.latitude, it.longitude, spot.east, spot.north) }
+                if (d != null && at != null) Model.go { if (act { it.warn(d, at, note, everyone) } != null) close() }
+            }
+        }
+    }
+}
+@Composable
+private fun Pick(title: String, under: String, on: Boolean, tap: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable(onClick = tap).semantics { selected = on }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Say(title, 16, bold = true); Say(under, 15, Quiet) }
+    Icon(if (on) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = if (on) Sky else Quiet)
+}

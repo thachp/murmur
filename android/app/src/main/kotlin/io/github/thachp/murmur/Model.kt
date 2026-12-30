@@ -1,0 +1,170 @@
+package io.github.thachp.murmur
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.location.Location
+import android.media.AudioAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.*
+import uniffi.murmur_phone.*
+import java.util.concurrent.Executors
+
+enum class Tab { AROUND, CHAT, PLANS, PEOPLE }
+
+/** Holds what the core last said, and passes on what the person does. Lives as long as the app does. */
+object Model {
+    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", null, listOf(), listOf(), listOf(), listOf(), listOf())
+    var now by mutableStateOf(nothing)
+    var running by mutableStateOf(false)
+    var starting by mutableStateOf(false)
+    var tab by mutableStateOf(Tab.AROUND)
+    var note by mutableStateOf<String?>(null)
+    /** Closed earlier with a passphrase set; it has to be typed to go on. */
+    var waiting by mutableStateOf(false)
+    /** Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz. */
+    var lockOnLeaving by mutableStateOf(true)
+    var stayAwake by mutableStateOf(true)
+    /** Goes up when a permission may have changed. */
+    var permissions by mutableIntStateOf(0)
+    var here by mutableStateOf<Location?>(null)
+    var onScreen = false
+
+    private lateinit var app: Context
+    private val main = MainScope()
+    // One at a time, off the screen's thread; some calls take up to a second.
+    private val work = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private var phone: Phone? = null
+    private var chip: Chip? = null
+
+    fun open(c: Context) {
+        if (::app.isInitialized) return
+        app = c.applicationContext
+        val k = Safe.keep(app) ?: return
+        kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }
+    }
+    fun later(f: Model.() -> Unit) { main.launch { f() } }
+
+    fun start(crowd: String?, need: Int) = main.launch {
+        if (phone != null || starting) return@launch
+        starting = true
+        try {
+            val c = Chip(app)
+            phone = withContext(work) { Phone.start(crowd, need.toUInt(), Eyes, Safe.keep(app), c) }
+            up(c)
+            tab = Tab.PEOPLE
+        } catch (e: Exception) { tell(e) }
+        starting = false
+    }
+    private fun up(c: Chip) {
+        chip = c
+        running = true
+        waiting = false
+        Stay.start(app)
+        Log.i("murmur", "core started")
+    }
+    /** The passphrase, on the lock screen. */
+    suspend fun unlock(pass: String) {
+        val left: UInt
+        val k = Safe.keep(app)
+        if (waiting && k != null) {
+            val c = Chip(app)
+            when (val got = withContext(work) { resume(k, pass, Eyes, c) }) {
+                is Resumed.Open -> { phone = got.phone; return up(c) }
+                is Resumed.Wrong -> left = got.left
+                is Resumed.Wiped -> return wipe()
+                is Resumed.Failed -> return say(got.text)
+            }
+            now = now.copy(triesLeft = left)
+        } else when (val got = act { it.unlock(pass) }) {
+            is Unlocked.Wrong -> left = got.left
+            is Unlocked.Wiped -> return wipe()
+            else -> return
+        }
+        say(if (left == 1u) "Wrong. One more wrong try wipes everything." else "Wrong. $left tries left.")
+    }
+
+    /** Do something with the core. Shows a note and returns null if it couldn't be done. */
+    suspend fun <T> act(f: (Phone) -> T): T? {
+        val p = phone ?: return null
+        return try { withContext(work) { f(p) } } catch (e: Exception) { tell(e); null }
+    }
+    fun go(f: suspend Model.() -> Unit) { main.launch { f() } }
+    private fun tell(e: Exception) = say((e as? Oops.Say)?.text ?: e.message ?: "Something went wrong.")
+    fun say(text: String) {
+        note = text
+        main.launch { delay(6000); if (note == text) note = null }
+    }
+
+    /** Become someone new. `quiet`: off the air for about 20 minutes first. */
+    suspend fun burn(quiet: Boolean) {
+        val told = act { it.burn(quiet) } ?: return
+        say(if (told == 0u) "You're someone new. Nobody was near to be told." else "You're someone new. The people near you are told to stop trusting the old you.")
+    }
+
+    fun checked() { permissions++; chip?.check() }
+    fun returned() { onScreen = true; checked(); go { act { it.resumed() } } }
+    fun left() {
+        onScreen = false
+        if (!now.canLock || now.locked || phone == null) return
+        val lock = lockOnLeaving
+        if (lock) now = nothing.copy(locked = true, canLock = true, near = now.near, triesLeft = 5u)
+        go { act { if (lock) it.lock() else it.save() } }
+    }
+    /** Erase everything and close. Ending the app also clears what the screens held in memory. */
+    fun wipe() {
+        now = nothing
+        Thread {
+            // In case the core is busy, leave anyway.
+            val t = Thread { runCatching { phone?.wipe() } }.apply { isDaemon = true; start() }
+            t.join(1000)
+            Safe.destroy(app)
+            app.getSystemService(NotificationManager::class.java).cancelAll()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }.start()
+        Main.shown?.finishAndRemoveTask()
+    }
+
+    /** Three long for danger, two when a meeting place opens, one for anything else. */
+    fun buzz(why: Buzz) {
+        val at = here
+        // Far away, it's worth knowing but no reason to jump.
+        val far = why is Buzz.Danger && at != null && (away(why.at, at.latitude, at.longitude)?.meters ?: 0u) > 1500u
+        val beat = when { why is Buzz.Danger && !far -> longArrayOf(0, 600, 200, 600, 200, 600); why is Buzz.PlaceOpen -> longArrayOf(0, 250, 200, 250); else -> longArrayOf(0, 250) }
+        @Suppress("DEPRECATION")
+        app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(beat, -1), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        if (onScreen) return
+        // Says nothing about what it is: it's readable on a locked phone.
+        Stay.channels(app)
+        app.getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(app, Stay.NEWS).setSmallIcon(R.drawable.bird).setContentTitle("Something new").setContentIntent(Stay.open(app)).setAutoCancel(true).build())
+    }
+
+    /** Called by the core, from its own thread. */
+    private object Eyes : Watcher {
+        override fun changed(now: Snapshot) = later { this.now = now }
+        override fun buzz(why: Buzz) = later { this.buzz(why) }
+        override fun note(text: String) = later { say(text) }
+    }
+
+    /** Made-up content for pictures: `--es demo chat`. */
+    fun demo(show: String) {
+        val t = System.currentTimeMillis() / 1000
+        fun at(s: Long) = (t + s).toULong()
+        val code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
+        here = Location("demo").apply { latitude = 35.6892; longitude = 51.389 }
+        fun sq(e: Int, n: Int) = squareAt(35.6892, 51.389, e, n)
+        now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "K7QJ-2MBX-W4TN-6PZD",
+            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code),
+            listOf(Line("1", "Leila", false, null, "Is anyone near the station?", at(-300)), Line("2", "", true, null, "Two streets away. It's quiet here.", at(-240)), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60))),
+            listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
+            listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, at(-20))))
+        tab = when (show) { "chat" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode" -> Tab.PEOPLE; else -> Tab.AROUND }
+        running = true
+    }
+}

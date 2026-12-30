@@ -1,0 +1,51 @@
+# Builds the Android app and opens it on a pretend phone.
+name: android
+on:
+  push:
+    branches: ["**"]
+    paths: ["android/**", "phone/**", "app/src/**", "src/**", "Cargo.*", ".github/workflows/android.yml"]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build the core
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install --locked cargo-ndk --version 3.5.4
+          export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
+          android/build-core.sh
+      - name: Build the app
+        run: |
+          cd android
+          JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon -q assembleRelease
+          ls -l app/build/outputs/apk/release
+          mv app/build/outputs/apk/release/app-release.apk ../murmur.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: murmur-android, path: murmur.apk, retention-days: 30 }
+      - name: Build for the pretend phone
+        run: |
+          export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
+          rm -r android/app/src/main/jniLibs
+          android/build-core.sh x86_64
+          cd android && JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon -q assembleDebug
+      - name: Open every screen
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          image="system-images;android-34;default;x86_64"
+          yes | sdkmanager --install emulator "$image" >/dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_6
+          emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot >/dev/null 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 10
+          which convert >/dev/null || { sudo apt-get update -q >/dev/null; sudo apt-get install -yq imagemagick >/dev/null; }
+          android/pictures.sh android/app/build/outputs/apk/debug/app-debug.apk
