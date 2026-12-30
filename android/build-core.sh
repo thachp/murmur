@@ -8,4 +8,4 @@ targets=""
 for a in $abis; do targets="$targets -t $a"; done
 # Newer phones load memory in bigger pages.
 export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
-cargo ndk $targets -P 26 -o android/app/src/main/jniLibs build --release --locked -p murmur-phone --lib
+cargo ndk $targets --platform 26 -o android/app/src/main/jniLibs build --release --locked -p murmur-phone --lib
