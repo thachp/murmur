@@ -36,11 +36,13 @@ included. Two computers need `--need 2`; the default is 3.
 1. It asks for a crowd code. On the first computer type `new`, and on the others type
    the code it shows. Pressing Enter instead joins the open crowd, which anyone can see.
 2. Wait for `connected to 1 nearby`. It usually takes a few seconds.
-3. Both type `share`. Check that the code on your screen matches the other
-   person's screen, then type `met 1 Sam`.
-4. One types `warn police 3 4 by the bank`. The other sees it in grey and types
-   `back` plus the code shown. It turns confirmed on both.
-5. `help` lists the rest: "go here" messages, plans, and tickets for the split spot.
+3. Both type `/share`. Check that the code on your screen matches the other
+   person's screen, then type `/met 1 Sam`.
+4. One types `/warn police 3 4 by the bank`. The other sees it in grey and types
+   `/back` plus the code shown. It turns confirmed on both.
+5. Type anything without a `/` to message everyone you've met, or `/msg Sam hello`
+   for one person.
+6. Type `/` for a menu of commands. Arrow keys and Tab pick from it. `/help` lists the rest: "go here" messages, plans, and tickets for the split spot.
 
 If they don't find each other, the Wi-Fi may block it (guest networks often do)
 or a firewall may. Start one with `--port 4001`, and the other with
@@ -50,10 +52,10 @@ Nothing is saved to disk. Closing the app wipes your identity and contacts.
 
 ## If you might be searched
 
-- **Ctrl+C** (or `panic`, or closing the window) wipes everything, clears the screen
+- **Ctrl+C** (or `/panic`, or closing the window) wipes everything, clears the screen
   and its scrollback, and exits.
-- `passphrase` sets a passphrase. After that, `lock` encrypts your messages, contacts,
-  names and keys in memory at once. `autolock 10` does it after 10 minutes without typing.
+- `/passphrase` sets a passphrase. After that, `/lock` encrypts your messages, contacts,
+  names and keys in memory at once. `/autolock 10` does it after 10 minutes without typing.
 - While locked you see no alerts, but still pass on other people's messages, and
   release any piece of a meeting spot you hold on time. Five wrong passphrases, or
   typing `panic`, wipe everything.
@@ -158,12 +160,20 @@ Use the table to compare rules, not to predict a real protest.
 
 ## Bluetooth
 
-Not in murmur yet. `bt-test` only checks whether two computers can find each other
+Not in murmur yet. In a first try, a Mac and a Windows laptop a few feet apart found
+each other and swapped messages in both directions. `bt-test` only checks whether two computers can find each other
 and swap messages over Bluetooth. Run it on both within two minutes:
 
     cargo run --release -p bt-test
 
 It isn't hidden or encrypted, and sends only test data.
+
+## Chat
+
+Only people you've met can read your messages. They don't spread to friends of
+friends, can't be confirmed, and never make a sound. A message is delivered to
+people who are connected within about an hour, and erased after 3 hours. The other
+person can still copy or photograph it.
 
 ## Known gaps
 
@@ -188,8 +198,8 @@ It isn't hidden or encrypted, and sends only test data.
 - An unlocked laptop shows everything. Locking only helps if you do it in time.
 - While locked, memory still holds the key that lets a computer into the crowd's
   network, any spot piece you hold (useless alone), and who you're connected to.
-- On Windows, the last few lines you typed can linger in memory after locking,
-  passphrase included, until more is typed. Exiting clears them.
+- Text you paste, such as a contact code and name, can linger in memory after locking,
+  up to about 1,000 characters. Typed text doesn't. Leaving murmur clears it.
 - Putting a computer to sleep or hibernating can write memory to disk. Use full-disk
   encryption, and exit murmur first. Some terminals also save what they showed.
 - The download itself, and your terminal's command history, show that you have murmur.

@@ -39,11 +39,39 @@ pub fn clear_screen() {
     let _ = o.flush();
 }
 
+/// The same without the shared output buffer, in case another thread is stuck holding it.
+pub fn clear_screen_directly() {
+    let s = b"\r\x1b[0m\x1b[?2004l\x1b[?25h\x1b[H\x1b[2J\x1b[3J";
+    #[cfg(unix)]
+    // SAFETY: writes a constant to standard output.
+    unsafe { libc::write(1, s.as_ptr().cast(), s.len()); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::{AsRawHandle, FromRawHandle};
+        // SAFETY: the handle outlives this borrow, and ManuallyDrop never closes it.
+        let mut f = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_handle(std::io::stdout().as_raw_handle()) });
+        let _ = f.write_all(s);
+    }
+}
+/// Stop at once, skipping all cleanup. The system takes the memory back.
+pub fn exit_now() -> ! {
+    #[cfg(unix)]
+    // SAFETY: never returns.
+    unsafe { libc::_exit(0) }
+    #[cfg(windows)]
+    std::process::abort()
+}
+
 /// Ask the system not to write our memory to disk if we crash, or let other programs read it.
 pub fn harden() {
     #[cfg(unix)]
     // SAFETY: plain system calls with valid arguments; failure is harmless.
     unsafe {
+        // Whoever started us may have blocked these, which would silence Ctrl+C.
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT] { libc::sigaddset(&mut set, sig); }
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
         let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
         libc::setrlimit(libc::RLIMIT_CORE, &none);
         #[cfg(target_os = "linux")]
@@ -55,27 +83,6 @@ pub fn harden() {
                 libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE);
             }
         }
-    }
-}
-
-/// Show or hide what is typed. Does nothing if input isn't a terminal.
-pub fn echo(on: bool) {
-    #[cfg(unix)]
-    // SAFETY: `t` is filled in by tcgetattr before use.
-    unsafe {
-        let mut t: libc::termios = std::mem::zeroed();
-        if libc::tcgetattr(0, &mut t) != 0 { return; }
-        if on { t.c_lflag |= libc::ECHO } else { t.c_lflag &= !libc::ECHO }
-        libc::tcsetattr(0, libc::TCSANOW, &t);
-    }
-    #[cfg(windows)]
-    // SAFETY: `mode` is filled in by GetConsoleMode before use.
-    unsafe {
-        use windows_sys::Win32::System::Console::*;
-        let h = GetStdHandle(STD_INPUT_HANDLE);
-        let mut mode = 0;
-        if GetConsoleMode(h, &mut mode) == 0 { return; }
-        SetConsoleMode(h, if on { mode | ENABLE_ECHO_INPUT } else { mode & !ENABLE_ECHO_INPUT });
     }
 }
 
@@ -115,9 +122,16 @@ pub fn lines() -> mpsc::UnboundedReceiver<String> {
 pub async fn alarm() {
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{signal, SignalKind as K};
-        let (Ok(mut a), Ok(mut b), Ok(mut c), Ok(mut d)) = (signal(K::interrupt()), signal(K::terminate()), signal(K::hangup()), signal(K::quit())) else { return std::future::pending().await };
-        tokio::select! { _ = a.recv() => {}, _ = b.recv() => {}, _ = c.recv() => {}, _ = d.recv() => {} }
+        // On its own thread, so it works even if everything else is stuck.
+        use signal_hook::{consts::*, iterator::Signals};
+        let Ok(mut signals) = Signals::new([SIGINT, SIGTERM, SIGHUP, SIGQUIT]) else { return std::future::pending().await };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            signals.forever().next();
+            crate::ui::force_exit_after(std::time::Duration::from_millis(700));
+            let _ = tx.send(());
+        });
+        let _ = rx.await;
     }
     #[cfg(windows)]
     {
