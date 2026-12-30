@@ -42,7 +42,8 @@ pub const KEY_USE: u64 = 2 * HOUR;
 pub const KEY_LIFE: u64 = KEY_USE + seal::CARRY_FOR + 10 * MIN;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
-pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush }
+/// Only ever add at the end: the order is what goes over the air.
+pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush, Arrests, Water, Fire, Hurt }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {

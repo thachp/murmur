@@ -35,9 +35,9 @@ impl std::error::Error for Oops {}
 fn oops<T>(text: impl Into<String>) -> Result<T, Oops> { Err(Oops::Say { text: text.into() }) }
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
-pub enum Danger { Police, Gas, Gunfire, Blocked, Crush }
-impl From<Hazard> for Danger { fn from(h: Hazard) -> Self { match h { Hazard::Police => Danger::Police, Hazard::Gas => Danger::Gas, Hazard::Gunfire => Danger::Gunfire, Hazard::RoadBlocked => Danger::Blocked, Hazard::Crush => Danger::Crush } } }
-impl From<Danger> for Hazard { fn from(d: Danger) -> Self { match d { Danger::Police => Hazard::Police, Danger::Gas => Hazard::Gas, Danger::Gunfire => Hazard::Gunfire, Danger::Blocked => Hazard::RoadBlocked, Danger::Crush => Hazard::Crush } } }
+pub enum Danger { Police, Gas, Gunfire, Blocked, Crush, Arrests, Water, Fire, Hurt }
+impl From<Hazard> for Danger { fn from(h: Hazard) -> Self { match h { Hazard::Police => Danger::Police, Hazard::Gas => Danger::Gas, Hazard::Gunfire => Danger::Gunfire, Hazard::RoadBlocked => Danger::Blocked, Hazard::Crush => Danger::Crush, Hazard::Arrests => Danger::Arrests, Hazard::Water => Danger::Water, Hazard::Fire => Danger::Fire, Hazard::Hurt => Danger::Hurt } } }
+impl From<Danger> for Hazard { fn from(d: Danger) -> Self { match d { Danger::Police => Hazard::Police, Danger::Gas => Hazard::Gas, Danger::Gunfire => Hazard::Gunfire, Danger::Blocked => Hazard::RoadBlocked, Danger::Crush => Hazard::Crush, Danger::Arrests => Hazard::Arrests, Danger::Water => Hazard::Water, Danger::Fire => Hazard::Fire, Danger::Hurt => Hazard::Hurt } } }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Contact { /// Their code, as letters.
@@ -53,7 +53,8 @@ pub struct Alert { pub id: String, /// None means "go here", which is only ever 
     pub text: String, pub from: String, pub at: u64, /// We backed it, or sent it.
     pub backed: bool }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Plan { pub id: String, pub what: String, pub area: String, pub starts: u64, pub opens: u64, pub spot: Option<String>, pub sure: bool, pub from: String, pub backed: bool, pub holding: bool }
+pub struct Plan { pub id: String, pub what: String, pub area: String, pub starts: u64, pub opens: u64, pub spot: Option<String>, pub sure: bool, pub from: String, pub backed: bool, pub holding: bool, /// When it got here.
+    pub at: u64 }
 
 /// Everything the screens need. Nearly empty while locked.
 #[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
@@ -101,7 +102,8 @@ pub fn crowd_qr(code: String) -> String { format!("MURMUR:CROWD:{}", code.replac
 pub fn new_crowd_code() -> String { Crowd::new_code() }
 
 struct App {
-    s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>,
+    s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
+    seen: HashMap<Id, u64>,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, last: Option<Snapshot>, over: bool,
     keep: Option<Keep>, need: u32, changed: bool, saved: Instant,
 }
@@ -128,7 +130,15 @@ pub fn kept(keep: Keep) -> Option<u32> { keep.read().map(|k| TRIES.saturating_su
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64> }
+/// How it was before `seen`. Files from then must still open.
+#[derive(Deserialize)]
+struct Everything1 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
+impl Everything {
+    fn read(b: &[u8]) -> Option<Self> {
+        postcard::from_bytes(b).ok().or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new() }))
+    }
+}
 
 impl App {
     fn node(&self) -> &Node { &self.s.engine.node }
@@ -156,11 +166,14 @@ impl App {
             Some(Alert { id: letters(&a.id), danger: a.hazard.map(|h| h.0.into()), square: a.hazard.map(|h| Square { x: h.1 .0, y: h.1 .1 }), sure: a.status == Status::Confirmed,
                 text: clean(&a.text.unwrap_or_default()), from: self.who(&m.author), at, backed: m.author == me || self.backed.contains(&a.id) })
         }).collect();
+        let plans = self.node().plans();
+        self.seen.retain(|k, _| plans.contains(k));
+        for p in plans { self.seen.entry(p).or_insert(t); }
         st.plans = self.node().plans().into_iter().filter_map(|id| {
             let m = self.node().item(&id)?;
             let Body::Proposal { what, area, starts_at, reveal_at, .. } = &m.body else { return None };
             Some(Plan { id: letters(&id), what: clean(what), area: clean(area), starts: *starts_at, opens: *reveal_at, spot: self.node().spot(&id).map(clean), sure: self.node().is_confirmed(&id),
-                from: self.who(&m.author), backed: m.author == me || self.backed.contains(&id), holding: self.node().holds_piece(&id) })
+                from: self.who(&m.author), backed: m.author == me || self.backed.contains(&id), holding: self.node().holds_piece(&id), at: self.seen.get(&id).copied().unwrap_or(t) })
         }).collect();
         st
     }
@@ -256,12 +269,12 @@ impl App {
         self.save();
         let locked = lock.close(&self.everything());
         self.s.lock();
-        (self.crowd, self.names, self.nearby, self.backed) = (None, HashMap::new(), vec![], HashSet::new());
+        (self.crowd, self.names, self.nearby, self.backed, self.seen) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new());
         self.locked = Some((locked, 0));
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone() }).expect("serialisable")
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Does nothing without one.
     fn save(&mut self) {
@@ -270,9 +283,9 @@ impl App {
         (self.changed, self.saved) = (false, Instant::now());
     }
     fn restore(&mut self, plain: &[u8]) {
-        let all: Everything = postcard::from_bytes(plain).expect("we wrote it");
+        let all = Everything::read(plain).expect("we wrote it");
         self.locked = None;
-        (self.crowd, self.names, self.nearby, self.backed) = (all.crowd, all.names, all.nearby, all.backed);
+        (self.crowd, self.names, self.nearby, self.backed, self.seen) = (all.crowd, all.names, all.nearby, all.backed, all.seen);
         let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
         self.events(ev);
     }
@@ -317,7 +330,7 @@ pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: O
     };
     k.tries = 0;
     keep.write(&k);
-    let Ok(all) = postcard::from_bytes::<Everything>(&plain) else { return Resumed::Failed { text: "This was saved by a different version of murmur. Wipe it to start again.".into() } };
+    let Some(all) = Everything::read(&plain) else { return Resumed::Failed { text: "This was saved by a different version of murmur. Wipe it to start again.".into() } };
     match Phone::launch(all.crowd, k.need, watcher, Some(keep), radio, Some((l.lock(), plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
 }
 
@@ -342,7 +355,7 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
                 if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach(r), None => a.s.bluetooth(true) }
                 let _ = tell.send(Ok(()));
@@ -406,7 +419,7 @@ impl Phone {
     /// Become someone new: forget everyone and every message.
     pub fn burn(&self) -> Result<(), Oops> {
         self.act(|a| {
-            a.names.clear(); a.nearby.clear(); a.backed.clear();
+            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear();
             let done = a.s.burn().map_err(|e| Oops::Say { text: e.to_string() });
             // Straight away: the file still holds the old identity.
             a.save();
@@ -420,4 +433,18 @@ impl Phone {
     pub fn resumed(&self) { self.run(|a| a.s.resumed()); }
     /// How Bluetooth is doing; the answer arrives as a note.
     pub fn status(&self) { self.run(|a| a.s.bluetooth_status()); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn files_from_the_version_before_still_open() {
+        #[derive(Serialize)]
+        struct Old { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
+        let old = Old { private: vec![1, 2], crowd: Some("C".into()), names: HashMap::from([([3; 32], "Ben".into())]), nearby: vec![], backed: HashSet::from([[4; 32]]) };
+        let e = Everything::read(&postcard::to_stdvec(&old).unwrap()).unwrap();
+        assert!(e.names[&[3; 32]] == "Ben" && e.backed.contains(&[4; 32]) && e.seen.is_empty() && e.private == [1, 2]);
+        assert!(Everything::read(b"junk").is_none());
+    }
 }

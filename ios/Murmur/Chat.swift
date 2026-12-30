@@ -7,7 +7,25 @@ struct Chat: View {
     @State private var text = ""
     @FocusState private var typing: Bool
 
-    private var lines: [Line] { model.now.chat.filter { $0.only == to?.name } }
+    let position: Position
+
+    /// Messages, with warnings and plans in between. Those are for everyone, so not in private chats.
+    private enum Entry: Identifiable {
+        case line(Line), alert(Alert), plan(Plan)
+        var id: String { switch self { case .line(let l): "l" + l.id; case .alert(let a): "a" + a.id; case .plan(let p): "p" + p.id } }
+        var at: UInt64 { switch self { case .line(let l): l.at; case .alert(let a): a.at; case .plan(let p): p.at } }
+    }
+    private var lines: [Entry] {
+        var all = model.now.chat.filter { $0.only == to?.name }.map(Entry.line)
+        if to == nil {
+            // A stranger's only once confirmed, or anyone could fill the chat.
+            let met = Set(model.now.contacts.map(\.name))
+            func ours(_ from: String, _ sure: Bool) -> Bool { sure || from.isEmpty || met.contains(from) }
+            all += model.now.alerts.filter { ours($0.from, $0.sure) }.map(Entry.alert)
+            all += model.now.plans.filter { ours($0.from, $0.sure) }.map(Entry.plan)
+        }
+        return all.sorted { $0.at < $1.at }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,7 +42,13 @@ struct Chat: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     if lines.isEmpty { Text(empty).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 30) }
-                    ForEach(lines) { Bubble(line: $0) }
+                    ForEach(lines) { e in
+                        switch e {
+                        case .line(let l): Bubble(line: l)
+                        case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
+                        case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
+                        }
+                    }
                 }
                 .padding(16)
             }
@@ -70,6 +94,24 @@ struct Chat: View {
             text = ""
             if away > 0 { model.say(away == 1 ? "One person can't get it yet. They will if they turn up within the hour." : "\(away) people can't get it yet. They will if they turn up within the hour.") }
         }
+    }
+}
+
+private struct PlanLine: View {
+    @Environment(Model.self) private var model
+    let p: Plan
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "flag.fill").foregroundStyle(p.sure ? Color.amber : Color.quiet)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.what).font(.headline)
+                Text("\(p.area), \(clock(p.starts))").font(.subheadline).foregroundStyle(Color.quiet)
+                if let s = p.spot { Text("Meet at \(s)").font(.subheadline.bold()).foregroundStyle(Color.amber) }
+            }
+            Spacer(minLength: 0)
+            if !p.backed { Button("Back it") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small()) }
+        }
+        .padding(14).background(Color.panel, in: .rect(cornerRadius: 14))
     }
 }
 

@@ -101,10 +101,10 @@ func ago(_ t: UInt64) -> String {
 }
 
 extension Danger: CaseIterable, Identifiable {
-    public static let allCases: [Danger] = [.police, .gas, .gunfire, .blocked, .crush]
+    public static let allCases: [Danger] = [.police, .arrests, .gas, .water, .gunfire, .crush, .blocked, .fire, .hurt]
     public var id: Self { self }
-    var name: String { switch self { case .police: "Police"; case .gas: "Tear gas"; case .gunfire: "Shooting"; case .blocked: "Road blocked"; case .crush: "Crowd crush" } }
-    var icon: String { switch self { case .police: "shield.fill"; case .gas: "smoke.fill"; case .gunfire: "burst.fill"; case .blocked: "xmark.octagon.fill"; case .crush: "person.3.fill" } }
+    var name: String { switch self { case .police: "Police"; case .gas: "Tear gas"; case .gunfire: "Shooting"; case .blocked: "Road blocked"; case .crush: "Crowd crush"; case .arrests: "Arrests"; case .water: "Water cannon"; case .fire: "Fire"; case .hurt: "Someone hurt" } }
+    var icon: String { switch self { case .police: "shield.fill"; case .gas: "smoke.fill"; case .gunfire: "burst.fill"; case .blocked: "xmark.octagon.fill"; case .crush: "person.3.fill"; case .arrests: "person.fill.xmark"; case .water: "drop.fill"; case .fire: "flame.fill"; case .hurt: "cross.fill" } }
 }
 extension Alert: Identifiable {}
 extension Plan: Identifiable {}

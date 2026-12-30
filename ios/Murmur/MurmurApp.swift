@@ -74,21 +74,29 @@ struct Tabs: View {
     @State private var position = Position()
     @State private var streets = Streets()
     @State private var warning: Spot?
+    @State private var menu = false
+    @State private var planning = false
+    @State private var meeting = false
     var body: some View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
         VStack(spacing: 0) {
         TabView(selection: $model.tab) {
-            Around(position: position, streets: streets, warning: $warning).toolbar(.hidden, for: .tabBar).tag(Tab.around)
-            Chat().toolbar(.hidden, for: .tabBar).tag(Tab.chat)
+            Around(position: position, warning: $warning, streets: streets).toolbar(.hidden, for: .tabBar).tag(Tab.around)
+            Chat(position: position).toolbar(.hidden, for: .tabBar).tag(Tab.chat)
             Plans().toolbar(.hidden, for: .tabBar).tag(Tab.plans)
             People().toolbar(.hidden, for: .tabBar).tag(Tab.people)
         }
         // Below the screens rather than over them, or it hides what's at their bottom.
         if !model.typing { bar.zIndex(1) }
         }
+        .overlay(alignment: .bottom) { if menu { choices } }
+        .animation(.snappy(duration: 0.18), value: menu)
+        .sheet(isPresented: $planning) { NewPlanSheet() }
+        .fullScreenCover(isPresented: $meeting) { Meet() }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
     }
@@ -96,17 +104,43 @@ struct Tabs: View {
         HStack(spacing: 0) {
             item(.around, "Map", "map")
             item(.chat, "Chat", "bubble.left")
-            Button { warning = Spot() } label: {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 28)).foregroundStyle(Color.onAmber)
-                    .frame(width: 66, height: 66).background(Color.amber, in: .circle).padding(5).background(Color.ink, in: .circle)
+            Button { menu = true } label: {
+                Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(Color.onSky)
+                    .frame(width: 66, height: 66).background(Color.sky, in: .circle).padding(5).background(Color.ink, in: .circle)
             }
             .buttonStyle(.plain).offset(y: -18).padding(.bottom, -22).frame(width: 88)
-            .accessibilityLabel("Send a warning")
+            .accessibilityLabel("Warn, plan or meet")
             item(.plans, "Plans", "flag")
             item(.people, "People", "person.2")
         }
         .padding(.horizontal, 8).padding(.top, 6)
         .background { Color.ink.ignoresSafeArea().overlay(alignment: .top) { Color.raised.frame(height: 1) } }
+    }
+    /// Right above the thumb, with the warning biggest, as it can't wait.
+    private var choices: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.65).ignoresSafeArea().onTapGesture { menu = false }.accessibilityHidden(true)
+            VStack(spacing: 10) {
+                Button { menu = false; warning = Spot() } label: {
+                    Label("Send a warning", systemImage: "exclamationmark.triangle.fill").font(.title2.bold()).foregroundStyle(Color.onAmber)
+                        .frame(maxWidth: .infinity, minHeight: 92).background(Color.amber, in: .rect(cornerRadius: 18))
+                }
+                HStack(spacing: 10) {
+                    choice("Propose a plan", "flag.fill") { planning = true }.disabled(model.now.contacts.isEmpty).opacity(model.now.contacts.isEmpty ? 0.4 : 1)
+                    choice("Meet someone", "qrcode.viewfinder") { meeting = true }
+                }
+                Button { menu = false } label: { Image(systemName: "xmark").font(.title2.bold()).frame(width: 66, height: 66).background(Color.raised, in: .circle) }
+                    .accessibilityLabel("Close").padding(.top, 6)
+            }
+            .buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 8)
+        }
+        .transition(.opacity).accessibilityAddTraits(.isModal)
+    }
+    private func choice(_ name: String, _ icon: String, _ go: @escaping () -> Void) -> some View {
+        Button { menu = false; go() } label: {
+            VStack(spacing: 6) { Image(systemName: icon).font(.title2); Text(name).font(.subheadline.weight(.semibold)) }
+                .frame(maxWidth: .infinity, minHeight: 84).background(Color.raised, in: .rect(cornerRadius: 18))
+        }
     }
     private func item(_ t: Tab, _ name: String, _ icon: String) -> some View {
         let on = model.tab == t

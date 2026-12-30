@@ -2083,10 +2083,17 @@ public struct Plan: Equatable, Hashable {
     public var from: String
     public var backed: Bool
     public var holding: Bool
+    /**
+     * When it got here.
+     */
+    public var at: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, what: String, area: String, starts: UInt64, opens: UInt64, spot: String?, sure: Bool, from: String, backed: Bool, holding: Bool) {
+    public init(id: String, what: String, area: String, starts: UInt64, opens: UInt64, spot: String?, sure: Bool, from: String, backed: Bool, holding: Bool, 
+        /**
+         * When it got here.
+         */at: UInt64) {
         self.id = id
         self.what = what
         self.area = area
@@ -2097,6 +2104,7 @@ public struct Plan: Equatable, Hashable {
         self.from = from
         self.backed = backed
         self.holding = holding
+        self.at = at
     }
 
     
@@ -2124,7 +2132,8 @@ public struct FfiConverterTypePlan: FfiConverterRustBuffer {
                 sure: FfiConverterBool.read(from: &buf), 
                 from: FfiConverterString.read(from: &buf), 
                 backed: FfiConverterBool.read(from: &buf), 
-                holding: FfiConverterBool.read(from: &buf)
+                holding: FfiConverterBool.read(from: &buf), 
+                at: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -2139,6 +2148,7 @@ public struct FfiConverterTypePlan: FfiConverterRustBuffer {
         FfiConverterString.write(value.from, into: &buf)
         FfiConverterBool.write(value.backed, into: &buf)
         FfiConverterBool.write(value.holding, into: &buf)
+        FfiConverterUInt64.write(value.at, into: &buf)
     }
 }
 
@@ -2329,6 +2339,10 @@ public enum Danger: Equatable, Hashable {
     case gunfire
     case blocked
     case crush
+    case arrests
+    case water
+    case fire
+    case hurt
 
 
 
@@ -2360,6 +2374,14 @@ public struct FfiConverterTypeDanger: FfiConverterRustBuffer {
         
         case 5: return .crush
         
+        case 6: return .arrests
+        
+        case 7: return .water
+        
+        case 8: return .fire
+        
+        case 9: return .hurt
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -2386,6 +2408,22 @@ public struct FfiConverterTypeDanger: FfiConverterRustBuffer {
         
         case .crush:
             writeInt(&buf, Int32(5))
+        
+        
+        case .arrests:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .water:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .fire:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .hurt:
+            writeInt(&buf, Int32(9))
         
         }
     }

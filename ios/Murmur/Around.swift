@@ -65,7 +65,7 @@ struct Around: View {
                         if !streets.has(here) || streets.progress != nil { SaveStreets(streets: streets, here: here) }
                     } else { place }
                     if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
-                    ForEach(model.now.alerts) { a in Row(a: a, away: a.square.flatMap(position.away)) }
+                    ForEach(model.now.alerts) { a in AlertRow(a: a, away: a.square.flatMap(position.away)) }
                 }
                 .padding(16)
             }
@@ -100,29 +100,30 @@ struct Around: View {
         for a in model.now.alerts { if let s = a.square, let w = position.away(s) { let k = Spot(east: Int(w.east), north: Int(w.north)); if m[k] == nil { m[k] = a } } }
         return m
     }
+}
 
-    private struct Row: View {
-        @Environment(Model.self) private var model
-        let a: Alert, away: Away?
-        var body: some View {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(a.sure ? (a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)") : "Unconfirmed, may be false. From \(a.from.isEmpty ? "you" : a.from)").font(.subheadline)
-                        .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
-                }
-                Spacer(minLength: 0)
-                if a.sure || a.backed { Text(ago(a.at)).font(.subheadline.weight(.semibold)) }
-                else { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()) }
+/// A warning, on the map screen and in the chat.
+struct AlertRow: View {
+    @Environment(Model.self) private var model
+    let a: Alert, away: Away?
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(a.sure ? (a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)") : "Unconfirmed, may be false. From \(a.from.isEmpty ? "you" : a.from)").font(.subheadline)
+                    .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
             }
-            .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
-            .background(a.sure ? Color.amber : .clear, in: .rect(cornerRadius: 14))
-            .overlay { if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
+            Spacer(minLength: 0)
+            if a.sure || a.backed { Text(ago(a.at)).font(.subheadline.weight(.semibold)) }
+            else { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()) }
         }
-        private var title: String {
-            guard let d = a.danger else { return "Go: \(a.text)" }
-            return "\(d.name), \(away?.words ?? "place unknown")"
-        }
+        .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
+        .background(a.sure ? Color.amber : .clear, in: .rect(cornerRadius: 14))
+        .overlay { if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
+    }
+    private var title: String {
+        guard let d = a.danger else { return "Go: \(a.text)" }
+        return "\(d.name), \(away?.words ?? "place unknown")"
     }
 }
 
@@ -198,11 +199,14 @@ struct Warn: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("What do you see?").font(.headline)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(Danger.allCases) { d in
-                            Button { danger = d } label: { Label(d.name, systemImage: d.icon) }
-                                .buttonStyle(Big(fill: danger == d ? .amber : .raised, text: danger == d ? .onAmber : .paper))
-                                .accessibilityAddTraits(danger == d ? .isSelected : [])
+                            Button { danger = d } label: {
+                                VStack(spacing: 6) { Image(systemName: d.icon).font(.title2).frame(height: 28); Text(d.name).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+                                    .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 78).foregroundStyle(danger == d ? Color.onAmber : Color.paper)
+                                    .background(danger == d ? Color.amber : .raised, in: .rect(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain).accessibilityAddTraits(danger == d ? .isSelected : [])
                         }
                     }
                     if position.here == nil {
@@ -219,7 +223,7 @@ struct Warn: View {
                             .id(streets.version).frame(height: 300).clipShape(.rect(cornerRadius: 14))
                             .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(6) }
                     } else {
-                        Grid7(marks: [:], picked: spot) { spot = $0 }.frame(maxWidth: 300)
+                        Grid7(marks: [:], picked: spot) { spot = $0 }
                         if let here = position.here { SaveStreets(streets: streets, here: here) }
                     }
                     Text("Who can read it?").font(.headline).padding(.top, 8)
