@@ -35,9 +35,9 @@ impl std::error::Error for Oops {}
 fn oops<T>(text: impl Into<String>) -> Result<T, Oops> { Err(Oops::Say { text: text.into() }) }
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
-pub enum Danger { Police, Gas, Gunfire, Blocked, Crush, Arrests, Water, Fire, Hurt }
-impl From<Hazard> for Danger { fn from(h: Hazard) -> Self { match h { Hazard::Police => Danger::Police, Hazard::Gas => Danger::Gas, Hazard::Gunfire => Danger::Gunfire, Hazard::RoadBlocked => Danger::Blocked, Hazard::Crush => Danger::Crush, Hazard::Arrests => Danger::Arrests, Hazard::Water => Danger::Water, Hazard::Fire => Danger::Fire, Hazard::Hurt => Danger::Hurt } } }
-impl From<Danger> for Hazard { fn from(d: Danger) -> Self { match d { Danger::Police => Hazard::Police, Danger::Gas => Hazard::Gas, Danger::Gunfire => Hazard::Gunfire, Danger::Blocked => Hazard::RoadBlocked, Danger::Crush => Hazard::Crush, Danger::Arrests => Hazard::Arrests, Danger::Water => Hazard::Water, Danger::Fire => Hazard::Fire, Danger::Hurt => Hazard::Hurt } } }
+pub enum Danger { Police, Gas, Gunfire, Blocked, Crush, Arrests, Water, Fire, Hurt, Kettle, Safe }
+impl From<Hazard> for Danger { fn from(h: Hazard) -> Self { match h { Hazard::Police => Danger::Police, Hazard::Gas => Danger::Gas, Hazard::Gunfire => Danger::Gunfire, Hazard::RoadBlocked => Danger::Blocked, Hazard::Crush => Danger::Crush, Hazard::Arrests => Danger::Arrests, Hazard::Water => Danger::Water, Hazard::Fire => Danger::Fire, Hazard::Hurt => Danger::Hurt, Hazard::Kettle => Danger::Kettle, Hazard::Safe => Danger::Safe } } }
+impl From<Danger> for Hazard { fn from(d: Danger) -> Self { match d { Danger::Police => Hazard::Police, Danger::Gas => Hazard::Gas, Danger::Gunfire => Hazard::Gunfire, Danger::Blocked => Hazard::RoadBlocked, Danger::Crush => Hazard::Crush, Danger::Arrests => Hazard::Arrests, Danger::Water => Hazard::Water, Danger::Fire => Hazard::Fire, Danger::Hurt => Hazard::Hurt, Danger::Kettle => Hazard::Kettle, Danger::Safe => Hazard::Safe } } }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Contact { /// Their code, as letters.
@@ -67,12 +67,18 @@ pub struct Snapshot {
     pub chat: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>,
 }
 
+/// Different enough to tell apart in a pocket.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum Buzz { Danger { at: Square }, /// A plan's meeting place can be read now.
+    PlaceOpen, /// A plan, a safe place or somewhere to go was confirmed.
+    News }
+
 /// Implemented by the app. Called from another thread.
 #[uniffi::export(with_foreign)]
 pub trait Watcher: Send + Sync {
     fn changed(&self, now: Snapshot);
-    /// Something was confirmed or a meeting place appeared. The only reason to buzz.
-    fn buzz(&self);
+    /// Something was confirmed or a meeting place appeared. The only reasons to buzz.
+    fn buzz(&self, why: Buzz);
     /// A line to show briefly.
     fn note(&self, text: String);
 }
@@ -191,7 +197,11 @@ impl App {
                 self.watcher.note(format!("{n} is showing their code. You've already met."));
             }
             Update::Hello(k) => if !self.node().trusts(&k) && k != self.node().key() && !self.nearby.contains(&k) && self.nearby.len() < MAX_NEARBY { self.nearby.push(k); },
-            Update::Engine(Event::Confirmed(_) | Event::SpotOpen(_)) => self.watcher.buzz(),
+            Update::Engine(Event::Confirmed(id)) => self.watcher.buzz(match self.node().item(&id).map(|m| &m.body) {
+                Some(Body::Warning { hazard, square, .. }) if *hazard != Hazard::Safe => Buzz::Danger { at: Square { x: square.0, y: square.1 } },
+                _ => Buzz::News,
+            }),
+            Update::Engine(Event::SpotOpen(_)) => self.watcher.buzz(Buzz::PlaceOpen),
             Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));
             },

@@ -194,6 +194,9 @@ struct StreetMap: UIViewRepresentable {
             sure.predicate = NSPredicate(format: "sure == 1")
             sure.fillColor = NSExpression(forConstantValue: UIColor(Color.amber))
             sure.fillOpacity = NSExpression(forConstantValue: 0.88)
+            let safe = MLNFillStyleLayer(identifier: "safe", source: q)
+            safe.predicate = NSPredicate(format: "sure == 1 AND safe == 1")
+            safe.fillColor = NSExpression(forConstantValue: UIColor(Color.mint))
             let maybe = MLNFillStyleLayer(identifier: "maybe", source: q)
             maybe.predicate = NSPredicate(format: "sure == 0")
             maybe.fillColor = NSExpression(forConstantValue: UIColor(Color.ink))
@@ -227,7 +230,7 @@ struct StreetMap: UIViewRepresentable {
             tint.fillOpacity = NSExpression(forConstantValue: 0.3)
             frame.lineColor = NSExpression(forConstantValue: UIColor(Color.amber))
             frame.lineWidth = NSExpression(forConstantValue: 3)
-            for l in [lines, tint, frame, sure, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
+            for l in [lines, tint, frame, sure, safe, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
             (grid, squares, you, chosen) = (g, q, y, k)
             draw(m)
         }
@@ -237,7 +240,7 @@ struct StreetMap: UIViewRepresentable {
             squares.shape = MLNShapeCollectionFeature(shapes: map.marks.map { spot, a in
                 let c = outline(spot)
                 let f = MLNPolygonFeature(coordinates: c, count: UInt(c.count))
-                f.attributes = ["sure": a.sure ? 1 : 0, "name": (a.danger?.name ?? "Go") + (a.sure ? "" : "?")]
+                f.attributes = ["sure": a.sure ? 1 : 0, "safe": a.danger == .safe ? 1 : 0, "name": (a.danger?.name ?? "Go") + (a.sure ? "" : "?")]
                 return f
             })
             let p = MLNPointFeature()

@@ -18,6 +18,8 @@ final class Model {
     var lockOnLeaving = true { didSet { if !lockOnLeaving { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } } } }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 
+    /// To tell whether a danger is close.
+    @ObservationIgnored weak var position: Position?
     @ObservationIgnored private var phone: Phone?
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
@@ -120,14 +122,27 @@ private final class Eyes: Watcher, @unchecked Sendable {
         DispatchQueue.main.async { MainActor.assumeIsolated { if let m = self.model { f(m) } } }
     }
     func changed(now: Snapshot) { later { $0.now = now } }
-    func buzz() {
-        later { _ in
-            if UIApplication.shared.applicationState == .active { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate); return }
+    /// Three for danger, two when a meeting place opens, one for anything else.
+    func buzz(why: Buzz) {
+        later { m in
+            var times = switch why { case .danger: 3; case .placeOpen: 2; case .news: 1 }
+            // Far away, it's worth knowing but no reason to jump.
+            if case .danger(let at) = why, let here = m.position?.here, away(square: at, lat: here.latitude, lon: here.longitude).map({ $0.meters > 1500 }) ?? false { times = 1 }
+            if UIApplication.shared.applicationState == .active {
+                for i in 0..<times { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7 * Double(i)) { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) } }
+                return
+            }
             // Says nothing about what it is: it's readable on a locked phone.
-            let c = UNMutableNotificationContent()
-            c.body = "Something new"
-            c.sound = .default
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "new", content: c, trigger: nil))
+            // iPhones don't let apps shape a buzz in the background, so it's one notice per buzz.
+            let center = UNUserNotificationCenter.current()
+            for i in 0..<times {
+                let c = UNMutableNotificationContent()
+                c.body = "Something new"
+                c.sound = .default
+                center.add(UNNotificationRequest(identifier: "new\(i)", content: c, trigger: i == 0 ? nil : UNTimeIntervalNotificationTrigger(timeInterval: 1.5 * Double(i), repeats: false)))
+            }
+            // One in the list is enough.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 * Double(times)) { center.removeDeliveredNotifications(withIdentifiers: (0..<max(0, times - 1)).map { "new\($0)" }) }
         }
     }
     func note(text: String) { later { $0.say(text) } }
@@ -149,6 +164,7 @@ extension Model {
             contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code],
             chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the station?", at: t - 300), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets away. It's quiet here.", at: t - 240), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),
+                     Alert(id: "c", danger: .safe, square: squareAt(lat: 35.6892, lon: 51.389, east: -2, north: -1), sure: true, text: "metro gate open", from: "Sara", at: t - 90, backed: true),
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, at: t - 150),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, at: t - 20)])

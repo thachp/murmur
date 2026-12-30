@@ -375,3 +375,16 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     assert!(!me.is_confirmed(&a.id()));
     assert_eq!(me.receive(&chat(&f[1], "it's me, honest", None), T).unwrap_err(), Reject::Stranger);
 }
+#[test] fn safe_here_from_a_stranger_shows_only_once_confirmed() {
+    let (mut me, f) = world(3);
+    let safe = |n: &Node, x| n.sign(Body::Warning { hazard: Hazard::Safe, square: (x, 0), note: "gate open".into(), at: T });
+    let s = stranger();
+    let (a, b) = (safe(&s, 1), safe(&f[0], 1));
+    me.receive(&a, T).unwrap();
+    assert!(me.alerts(T).is_empty());
+    // One from someone we know, for the same place, shows in grey as usual.
+    me.receive(&b, T).unwrap();
+    assert_eq!(me.alerts(T).iter().map(|x| x.id).collect::<Vec<_>>(), [b.id()]);
+    for x in &f { me.receive(&x.sign(Body::Support { target: a.id(), at: T }), T).unwrap(); }
+    assert!(me.alerts(T).iter().any(|x| x.id == a.id() && x.status == Status::Confirmed));
+}

@@ -252,7 +252,7 @@ typedef void (*UniffiCallbackInterfaceWatcherMethod0)(uint64_t, RustBuffer, void
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD1
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD1
-typedef void (*UniffiCallbackInterfaceWatcherMethod1)(uint64_t, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceWatcherMethod1)(uint64_t, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -387,7 +387,7 @@ void uniffi_murmur_phone_fn_method_watcher_changed(uint64_t ptr, RustBuffer now,
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_BUZZ
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_BUZZ
-void uniffi_murmur_phone_fn_method_watcher_buzz(uint64_t ptr, RustCallStatus *_Nonnull out_status
+void uniffi_murmur_phone_fn_method_watcher_buzz(uint64_t ptr, RustBuffer why, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_NOTE

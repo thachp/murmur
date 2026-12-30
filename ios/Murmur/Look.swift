@@ -5,6 +5,7 @@ extension Color {
     static let ink = Color(0x10141A), panel = Color(0x161C24), raised = Color(0x222B36), edge = Color(0x465362)
     static let paper = Color(0xF2F4F7), quiet = Color(0xA3AEBB)
     static let amber = Color(0xFFB224), onAmber = Color(0x1F1400)
+    static let mint = Color(0x6FDDA6)
     static let sky = Color(0x7CC4FF), onSky = Color(0x071625)
     static let coral = Color(0xFF6B5E), onCoral = Color(0x1C0603)
 }
@@ -101,10 +102,13 @@ func ago(_ t: UInt64) -> String {
 }
 
 extension Danger: CaseIterable, Identifiable {
-    public static let allCases: [Danger] = [.police, .arrests, .gas, .water, .gunfire, .crush, .blocked, .fire, .hurt]
+    public static let allCases: [Danger] = [.police, .kettle, .arrests, .gas, .water, .gunfire, .crush, .blocked, .fire, .hurt, .safe]
     public var id: Self { self }
-    var name: String { switch self { case .police: "Police"; case .gas: "Tear gas"; case .gunfire: "Shooting"; case .blocked: "Road blocked"; case .crush: "Crowd crush"; case .arrests: "Arrests"; case .water: "Water cannon"; case .fire: "Fire"; case .hurt: "Someone hurt" } }
-    var icon: String { switch self { case .police: "shield.fill"; case .gas: "smoke.fill"; case .gunfire: "burst.fill"; case .blocked: "xmark.octagon.fill"; case .crush: "person.3.fill"; case .arrests: "person.fill.xmark"; case .water: "drop.fill"; case .fire: "flame.fill"; case .hurt: "cross.fill" } }
+    var name: String { switch self { case .police: "Police"; case .gas: "Tear gas"; case .gunfire: "Shooting"; case .blocked: "Road blocked"; case .crush: "Crowd crush"; case .arrests: "Arrests"; case .water: "Water cannon"; case .fire: "Fire"; case .hurt: "Someone hurt"; case .kettle: "Boxed in"; case .safe: "Safe here" } }
+    var icon: String { switch self { case .police: "shield.fill"; case .gas: "smoke.fill"; case .gunfire: "burst.fill"; case .blocked: "xmark.octagon.fill"; case .crush: "person.3.fill"; case .arrests: "person.fill.xmark"; case .water: "drop.fill"; case .fire: "flame.fill"; case .hurt: "cross.fill"; case .kettle: "square.dashed.inset.filled"; case .safe: "checkmark.circle.fill" }
+    }
+    /// Everything is amber except the one good thing.
+    var fill: Color { self == .safe ? .mint : .amber  }
 }
 extension Alert: Identifiable {}
 extension Plan: Identifiable {}

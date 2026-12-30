@@ -1207,9 +1207,9 @@ public protocol Watcher: AnyObject, Sendable {
     func changed(now: Snapshot) 
     
     /**
-     * Something was confirmed or a meeting place appeared. The only reason to buzz.
+     * Something was confirmed or a meeting place appeared. The only reasons to buzz.
      */
-    func buzz() 
+    func buzz(why: Buzz) 
     
     /**
      * A line to show briefly.
@@ -1283,12 +1283,13 @@ open func changed(now: Snapshot)  {try! rustCall() {
 }
     
     /**
-     * Something was confirmed or a meeting place appeared. The only reason to buzz.
+     * Something was confirmed or a meeting place appeared. The only reasons to buzz.
      */
-open func buzz()  {try! rustCall() {
+open func buzz(why: Buzz)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_watcher_buzz(
-            self.uniffiCloneHandle(),uniffiCallStatus
+            self.uniffiCloneHandle(),
+        FfiConverterTypeBuzz_lower(why),uniffiCallStatus
     )
 }
 }
@@ -1361,9 +1362,11 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
         },
         buzz: { (
             uniffiHandle: UInt64,
+            why: RustBuffer,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
+            nonisolated(unsafe) let why = why
 
             let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
@@ -1371,6 +1374,7 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.buzz(
+                     why: try FfiConverterTypeBuzz_lift(why)
                 )
             }
 
@@ -2331,6 +2335,91 @@ public func FfiConverterTypeSquare_lift(_ buf: RustBuffer) throws -> Square {
 }
 
 
+/**
+ * Different enough to tell apart in a pocket.
+ */
+
+public enum Buzz: Equatable, Hashable {
+    
+    case danger(at: Square
+    )
+    /**
+     * A plan's meeting place can be read now.
+     */
+    case placeOpen
+    /**
+     * A plan, a safe place or somewhere to go was confirmed.
+     */
+    case news
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Buzz: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBuzz: FfiConverterRustBuffer {
+    typealias SwiftType = Buzz
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Buzz {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .danger(at: try FfiConverterTypeSquare.read(from: &buf)
+        )
+        
+        case 2: return .placeOpen
+        
+        case 3: return .news
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Buzz, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .danger(at):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeSquare.write(at, into: &buf)
+            
+        
+        case .placeOpen:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .news:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBuzz_lift(_ buf: RustBuffer) throws -> Buzz {
+    return try FfiConverterTypeBuzz.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBuzz_lower(_ value: Buzz) -> RustBuffer {
+    return FfiConverterTypeBuzz.lower(value)
+}
+
+
+
 
 public enum Danger: Equatable, Hashable {
     
@@ -2343,6 +2432,8 @@ public enum Danger: Equatable, Hashable {
     case water
     case fire
     case hurt
+    case kettle
+    case safe
 
 
 
@@ -2381,6 +2472,10 @@ public struct FfiConverterTypeDanger: FfiConverterRustBuffer {
         case 8: return .fire
         
         case 9: return .hurt
+        
+        case 10: return .kettle
+        
+        case 11: return .safe
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2424,6 +2519,14 @@ public struct FfiConverterTypeDanger: FfiConverterRustBuffer {
         
         case .hurt:
             writeInt(&buf, Int32(9))
+        
+        
+        case .kettle:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .safe:
+            writeInt(&buf, Int32(11))
         
         }
     }
@@ -3279,7 +3382,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_watcher_changed() != 19445) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_watcher_buzz() != 60649) {
+    if (uniffi_murmur_phone_checksum_method_watcher_buzz() != 51902) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_watcher_note() != 17498) {

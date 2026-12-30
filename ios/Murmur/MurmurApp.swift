@@ -94,6 +94,7 @@ struct Tabs: View {
         .animation(.snappy(duration: 0.18), value: menu)
         .sheet(isPresented: $planning) { NewPlanSheet() }
         .fullScreenCover(isPresented: $meeting) { Meet() }
+        .onAppear { model.position = position }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }

@@ -43,7 +43,9 @@ pub const KEY_LIFE: u64 = KEY_USE + seal::CARRY_FOR + 10 * MIN;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 /// Only ever add at the end: the order is what goes over the air.
-pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush, Arrests, Water, Fire, Hurt }
+pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush, Arrests, Water, Fire, Hurt, /// Police are closing off the ways out.
+    Kettle, /// Not a danger: a place to head for.
+    Safe }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -445,6 +447,8 @@ impl Node {
                 Body::Warning { hazard, square, note, .. } => {
                     let first = places.insert((*hazard, *square));
                     if !confirmed {
+                        // A false one could lead people into a trap, so a stranger's isn't even shown in grey.
+                        if *hazard == Hazard::Safe && m.author != self.key() && !self.trusts(&m.author) { places.remove(&(*hazard, *square)); continue; }
                         if !first || grey == MAX_UNCONFIRMED { continue; }
                         grey += 1;
                     }

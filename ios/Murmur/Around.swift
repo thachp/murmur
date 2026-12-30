@@ -118,7 +118,7 @@ struct AlertRow: View {
             else { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()) }
         }
         .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
-        .background(a.sure ? Color.amber : .clear, in: .rect(cornerRadius: 14))
+        .background(a.sure ? (a.danger?.fill ?? .amber) : .clear, in: .rect(cornerRadius: 14))
         .overlay { if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
     }
     private var title: String {
@@ -167,7 +167,7 @@ struct Grid7: View {
         let a = marks[s], me = s == Spot()
         return Button { tap(s) } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(a?.sure == true ? Color.amber : Color.raised)
+                RoundedRectangle(cornerRadius: 6).fill(a?.sure == true ? (a?.danger?.fill ?? .amber) : Color.raised)
                 if let a, !a.sure { RoundedRectangle(cornerRadius: 6).stroke(Color.quiet, style: .init(lineWidth: 1.5, dash: [4, 3])) }
                 if picked == s { RoundedRectangle(cornerRadius: 6).stroke(Color.sky, lineWidth: 3) }
                 if let d = a?.danger { Image(systemName: d.icon).foregroundStyle(a?.sure == true ? Color.onAmber : Color.quiet) }
@@ -199,16 +199,8 @@ struct Warn: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("What do you see?").font(.headline)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                        ForEach(Danger.allCases) { d in
-                            Button { danger = d } label: {
-                                VStack(spacing: 6) { Image(systemName: d.icon).font(.title2).frame(height: 28); Text(d.name).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8) }
-                                    .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 78).foregroundStyle(danger == d ? Color.onAmber : Color.paper)
-                                    .background(danger == d ? Color.amber : .raised, in: .rect(cornerRadius: 12))
-                            }
-                            .buttonStyle(.plain).accessibilityAddTraits(danger == d ? .isSelected : [])
-                        }
-                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { ForEach(Danger.allCases.prefix(9), content: tile) }
+                    HStack(spacing: 8) { ForEach(Danger.allCases.suffix(2), content: tile) }
                     if position.here == nil {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(position.refused ? "Location is off. Turn it on in Settings, so others know where this is." : "Your location is needed, so others know where this is.")
@@ -240,6 +232,14 @@ struct Warn: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .foregroundStyle(Color.paper)
+    }
+    private func tile(_ d: Danger) -> some View {
+        Button { danger = d } label: {
+            VStack(spacing: 6) { Image(systemName: d.icon).font(.title2).frame(height: 28); Text(d.name).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+                .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 74).foregroundStyle(danger == d ? Color.onAmber : d == .safe ? .mint : .paper)
+                .background(danger == d ? d.fill : .raised, in: .rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(danger == d ? .isSelected : [])
     }
     private func choice(_ title: String, _ under: String, _ on: Bool, _ pick: @escaping () -> Void) -> some View {
         Button(action: pick) {

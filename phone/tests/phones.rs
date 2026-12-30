@@ -4,10 +4,10 @@ use murmur_phone::{place::Square, *};
 use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 #[derive(Default)]
-struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<u32>, notes: Mutex<Vec<String>> }
+struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<String>> }
 impl Watcher for Eyes {
     fn changed(&self, s: Snapshot) { *self.now.lock().unwrap() = s; }
-    fn buzz(&self) { *self.buzzes.lock().unwrap() += 1; }
+    fn buzz(&self, why: Buzz) { self.buzzes.lock().unwrap().push(why); }
     fn note(&self, t: String) { self.notes.lock().unwrap().push(t); }
 }
 struct One { p: Arc<Phone>, e: Arc<Eyes> }
@@ -61,10 +61,10 @@ fn people_meet_chat_and_warn_each_other() {
     until("grey warning", || v[1].see().alerts.len() == 1);
     let a = v[1].see().alerts[0].clone();
     assert!(!a.sure && a.text.is_empty() && !a.backed && a.from == "Ana" && a.danger == Some(Danger::Gas));
-    assert_eq!(*v[1].e.buzzes.lock().unwrap(), 0);
+    assert!(v[1].e.buzzes.lock().unwrap().is_empty());
     v[1].p.back(a.id).unwrap();
     until("confirmed", || v.iter().all(|p| p.see().alerts.first().map_or(false, |a| a.sure && a.text == "by the fountain")));
-    assert!(*v[2].e.buzzes.lock().unwrap() > 0 && v[1].see().alerts[0].backed);
+    assert!(*v[2].e.buzzes.lock().unwrap() == [Buzz::Danger { at: Square { x: 5, y: -6 } }] && v[1].see().alerts[0].backed);
 }
 
 #[test]
@@ -80,6 +80,7 @@ fn a_plan_hides_its_place_until_time() {
     assert!(v.iter().all(|p| p.see().plans[0].spot.is_none()));
     v[1].p.back(v[1].see().plans[0].id.clone()).unwrap();
     until("place appears", || v.iter().all(|p| p.see().plans[0].spot.as_deref() == Some("courtyard steps")));
+    until("both buzzes", || *v[2].e.buzzes.lock().unwrap() == [Buzz::News, Buzz::PlaceOpen]);
 }
 
 #[test]
