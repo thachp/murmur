@@ -33,6 +33,7 @@ const COMMANDS: &[(&str, &str, &str, bool)] = &[
     ("plan", "<min to start> <min to reveal> <needed>/<holders> <area> | <what> | <spot>", "propose a plan with a hidden meeting spot", false),
     ("hold", "<ticket>", "keep a piece of a meeting spot, given to you in person", false),
     ("refuse", "<code>", "wipe your piece of a meeting spot", false),
+    ("bluetooth", "<on or off>", "reach people without shared Wi-Fi", false),
     ("lock", "", "encrypt everything until you type your passphrase", true),
     ("passphrase", "", "choose one, so you can lock", true),
     ("autolock", "<minutes>", "lock by itself when you stop typing; 0 = off", false),
@@ -150,6 +151,7 @@ impl App {
                 "warn" | "shout" => for (w, h) in HAZARDS { add(w, h.to_string(), false); },
                 "msg" => { let mut n: Vec<_> = self.names.values().collect(); n.sort(); for n in n { add(n, String::new(), false); } }
                 "met" => for (i, k) in self.nearby.iter().enumerate() { if !self.names.contains_key(k) { add(&(i + 1).to_string(), format!("the screen showing {}...", &code(k)[..14]), false); } },
+                "bluetooth" => { add("on", "look for others by Bluetooth".into(), true); add("off", "stop".into(), true); }
                 "autolock" => for m in ["5", "10", "30", "0"] { add(m, if m == "0" { "off".into() } else { "minutes".into() }, true); },
                 "back" => {
                     let mut ids: Vec<Id> = self.s.engine.node.alerts(now()).iter().filter(|a| a.status != Status::Confirmed).map(|a| a.id).collect();
@@ -166,7 +168,8 @@ impl App {
     fn update(&mut self, u: Update) {
         if self.locked.is_some() { return; }
         match u {
-            Update::Peers(n) => out!("{}", grey(&format!("* connected to {n} nearby"))),
+            Update::Peers(n, bt) => out!("{}", grey(&format!("* connected to {n} nearby{}", if bt > 0 { format!(", {bt} by Bluetooth") } else { String::new() }))),
+            Update::Note(n) => out!("{}", grey(&format!("* {n}"))),
             Update::Listening(a) => out!("{}", grey(&format!("* reachable at {a}"))),
             Update::Hello(k) => {
                 if self.node().trusts(&k) || self.nearby.contains(&k) { return; }
@@ -281,6 +284,11 @@ impl App {
             }
             "passphrase" => { self.asking = Some(Asking::First); ui::ask("new passphrase> ", "", true); }
             "lock" => if !self.lock_now() { return Err("Choose a passphrase first: type /passphrase".into()); },
+            "bluetooth" => match rest {
+                "on" => { self.s.bluetooth(true); out!("Bluetooth is on. Others with your crowd code can connect within about 10 to 30 meters.\n{}", grey("* Anyone nearby can see that this computer has Bluetooth on, and maybe its name.")); }
+                "off" => { self.s.bluetooth(false); out!("Bluetooth is off."); }
+                _ => return Err("Usage: /bluetooth on, or /bluetooth off".into()),
+            },
             "autolock" => {
                 let m: u64 = rest.parse().ok().filter(|m| *m <= 1440).ok_or("Usage: /autolock <minutes>, 0 = off")?;
                 if m > 0 && self.lock.is_none() { return Err("Choose a passphrase first: type /passphrase".into()); }

@@ -1,8 +1,10 @@
 // Supplies a lock that some dependencies need; Windows can fail to link without it.
 use critical_section as _;
 
+pub mod bt;
 pub mod crowd;
 pub mod engine;
+pub mod link;
 pub mod net;
 pub mod ui;
 pub mod vault;

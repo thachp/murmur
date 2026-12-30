@@ -1,7 +1,7 @@
 //! Real TCP connections on this machine. Discovery is off: peers are dialled by hand.
 use ed25519_dalek::SigningKey;
 use murmur::*;
-use murmur_app::{crowd::Crowd, engine::{Engine, Event}, net::{now, Session, Update}};
+use murmur_app::{bt::pretend::Room, crowd::Crowd, engine::{Engine, Event}, net::{now, Session, Update}};
 use std::time::Duration;
 
 fn node() -> Node { Node::new(SigningKey::from_bytes(&rand::random()), Policy::default()) }
@@ -268,4 +268,41 @@ async fn chat_reaches_friends_through_a_stranger_who_cannot_read_it() {
     assert!(all[3].engine.node.chats().iter().all(|m| m.author == a));
     let (mut alone, _) = start(node(), vec![]).await;
     assert_eq!(alone.chat("anyone?".into(), None), None);
+}
+
+#[tokio::test]
+async fn bluetooth_alone_connects_people_and_a_bridge_joins_it_to_wifi() {
+    // a ~bluetooth~ b, b -wifi- c. a and c only meet through b, who is a stranger to both.
+    let mut n = friends(2);
+    let (c, a) = (n.pop().unwrap(), n.pop().unwrap());
+    let room = Room::default();
+    let crowd = Crowd::open();
+    let (mut a, _) = start(a, vec![]).await;
+    let (mut b, addr) = start(node(), vec![]).await;
+    let (c, _) = start(c, vec![addr]).await;
+    a.attach(room.enter(crowd.link_key()));
+    b.attach(room.enter(crowd.link_key()));
+    let mut all = vec![a, b, c];
+    until(&mut all, "connect", |v| v[0].peer_count() == 1 && v[1].peer_count() == 2 && v[2].peer_count() == 1).await;
+    all[0].chat("over the air".into(), None);
+    until(&mut all, "chat over the bridge", |v| v[2].engine.node.chats().len() == 1).await;
+    all[2].say(police());
+    until(&mut all, "and back", |v| v[0].engine.node.item_ids().count() == 1).await;
+    assert!(all[1].engine.node.item_ids().count() == 0 && all[1].engine.node.chats().is_empty(), "the bridge can't read any of it");
+    // Dialling each other at once must settle on a single link, and stay there.
+    let mut changes = 0;
+    for i in 0..600 { for s in all.iter_mut() { if let Ok(u) = tokio::time::timeout(Duration::from_millis(3), s.step()).await { if i > 200 { changes += u.iter().filter(|u| matches!(u, Update::Peers(..))).count(); } } } }
+    assert_eq!((all[0].peer_count(), all[1].peer_count(), changes), (1, 2, 0));
+}
+
+#[tokio::test]
+async fn bluetooth_without_the_crowd_code_gets_nowhere() {
+    let room = Room::default();
+    let (mut a, _) = start(node(), vec![]).await;
+    let (mut b, _) = start(node(), vec![]).await;
+    a.attach(room.enter(Crowd::open().link_key()));
+    b.attach(room.enter(Crowd::join(&Crowd::new_code()).unwrap().link_key()));
+    let mut all = vec![a, b];
+    for _ in 0..500 { for s in all.iter_mut() { let _ = tokio::time::timeout(Duration::from_millis(3), s.step()).await; } }
+    assert_eq!((all[0].peer_count(), all[1].peer_count()), (0, 0));
 }

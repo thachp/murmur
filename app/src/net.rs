@@ -3,7 +3,7 @@
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
 use crate::engine::{Engine, Envelope, Event, Out, Private};
-use crate::crowd::{Crowd, Finder};
+use crate::{bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
 use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
     request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
     connection_limits, noise, tcp, yamux, Multiaddr, PeerId, StreamProtocol, Swarm};
@@ -36,6 +36,18 @@ pub enum Wire {
     Hello(Key),
 }
 
+/// The same three messages, packed smaller for Bluetooth.
+#[derive(Serialize, Deserialize)]
+enum Small { Item(Envelope), Have(Vec<[u8; 8]>), Hello(Key) }
+/// Limits per sync over Bluetooth, which moves only a few messages a second.
+const BT_HAVE: usize = 300;
+const BT_ITEMS: usize = 25;
+const BT_SYNC_EVERY: std::ops::Range<u32> = 30..60;
+
+/// Where something came from, so it isn't sent straight back.
+#[derive(Clone, Copy, PartialEq)]
+enum Via { Net(PeerId), Bt(LinkId) }
+
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
     limits: connection_limits::Behaviour,
@@ -43,9 +55,18 @@ pub struct Behaviour {
 }
 
 #[derive(Debug)]
-pub enum Update { Engine(Event), Peers(usize), Hello(Key), Listening(Multiaddr) }
+pub enum Update { Engine(Event), /// Everyone connected, and how many of them by Bluetooth.
+    Peers(usize, usize), Hello(Key), Listening(Multiaddr), Note(String) }
 
 struct Budget { left: f64, at: Instant }
+impl Budget {
+    fn spend(&mut self, cost: f64) -> bool {
+        self.left = (self.left + self.at.elapsed().as_secs_f64() * REFILL).min(BUDGET);
+        self.at = Instant::now();
+        self.left -= cost;
+        self.left >= 0.0
+    }
+}
 
 pub struct Session {
     pub engine: Engine,
@@ -58,6 +79,10 @@ pub struct Session {
     fixed: Vec<Multiaddr>,
     ticker: tokio::time::Interval,
     sync_in: u32,
+    crowd: Crowd,
+    radio: Option<Radio>,
+    links: HashMap<LinkId, Budget>,
+    bt_sync_in: u32,
 }
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
@@ -104,10 +129,48 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start })
     }
 
-    pub fn peer_count(&self) -> usize { self.peers.len() }
+    pub fn peer_count(&self) -> usize { self.peers.len() + self.links.len() }
+    fn count(&self) -> Update { Update::Peers(self.peer_count(), self.links.len()) }
+
+    /// Turn Bluetooth on or off.
+    pub fn bluetooth(&mut self, on: bool) {
+        match (&self.radio, on) {
+            (None, true) => { let r = bt::start(self.crowd.link_key()); self.attach(r); }
+            (Some(r), _) => { let _ = r.cmds.send(if on { BtCmd::On } else { BtCmd::Off }); }
+            (None, false) => {}
+        }
+    }
+    pub fn attach(&mut self, r: Radio) { self.radio = Some(r); }
+    fn small(&self, id: LinkId, m: &Small) {
+        if let (Some(r), Ok(b)) = (&self.radio, postcard::to_stdvec(m)) { let _ = r.cmds.send(BtCmd::Send(id, b)); }
+    }
+    fn small_sync(&self, id: LinkId) { self.small(id, &Small::Have(self.engine.have_short(BT_HAVE))); }
+    fn on_bt(&mut self, e: BtEvent) -> Vec<Update> {
+        match e {
+            BtEvent::Note(n) => vec![Update::Note(n)],
+            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); self.small_sync(id); vec![self.count()] }
+            BtEvent::Down(id) => { if self.links.remove(&id).is_none() { return vec![]; } vec![self.count()] }
+            BtEvent::Msg(id, b) => {
+                let cost = 1.0 + b.len() as f64 / 1000.0;
+                let ok = self.links.get_mut(&id).map_or(false, |l| l.spend(cost));
+                let Some(m) = postcard::from_bytes::<Small>(&b).ok().filter(|_| ok) else {
+                    if let Some(r) = &self.radio { let _ = r.cmds.send(BtCmd::Drop(id)); }
+                    return vec![];
+                };
+                match m {
+                    Small::Hello(k) => vec![Update::Hello(k)],
+                    Small::Item(env) => self.arrived(vec![env], Via::Bt(id)),
+                    Small::Have(ids) => {
+                        for env in self.engine.missing_short(&ids.into_iter().collect(), BT_ITEMS, now()) { self.small(id, &Small::Item(env)); }
+                        vec![]
+                    }
+                }
+            }
+        }
+    }
 
     pub fn listeners(&self) -> Vec<Multiaddr> { self.swarm.listeners().cloned().collect() }
 
@@ -126,20 +189,22 @@ impl Session {
     pub fn lock(&mut self) -> Private {
         // Reconnecting frees, and so erases, buffers that held our contact code.
         for p in self.peers.keys().copied().collect::<Vec<_>>() { let _ = self.swarm.disconnect_peer_id(p); }
+        if let Some(r) = &self.radio { let _ = r.cmds.send(BtCmd::Reset); }
         self.sync_in = 1;
         self.engine.lock()
     }
     pub fn unlock(&mut self, p: Private) -> Vec<Event> { let out = self.engine.unlock(p, now()); self.done(out) }
     fn done(&mut self, out: Out) -> Vec<Event> { self.spread(out.send, None); out.events }
     /// Show our contact code to directly connected peers.
-    pub fn hello(&mut self) { let k = self.engine.node.key(); self.to_all(Wire::Hello(k), None); }
+    pub fn hello(&mut self) { let k = self.engine.node.key(); self.to_all(Wire::Hello(k), None); for id in self.links.keys() { self.small(*id, &Small::Hello(k)); } }
 
-    fn to_all(&mut self, w: Wire, except: Option<PeerId>) {
-        for p in self.peers.keys().filter(|p| Some(**p) != except) {
+    fn to_all(&mut self, w: Wire, except: Option<Via>) {
+        for p in self.peers.keys().filter(|p| Some(Via::Net(**p)) != except) {
             self.swarm.behaviour_mut().rr.send_request(p, w.clone());
         }
     }
-    fn spread(&mut self, envs: Vec<Envelope>, except: Option<PeerId>) {
+    fn spread(&mut self, envs: Vec<Envelope>, except: Option<Via>) {
+        for id in self.links.keys().filter(|l| Some(Via::Bt(**l)) != except) { for e in &envs { self.small(*id, &Small::Item(e.clone())); } }
         for w in batches(envs) { self.to_all(w, except); }
     }
     fn sync(&mut self, p: &PeerId) {
@@ -149,10 +214,7 @@ impl Session {
 
     fn allowed(&mut self, p: &PeerId, cost: f64) -> bool {
         let Some(b) = self.peers.get_mut(p) else { return false };
-        b.left = (b.left + b.at.elapsed().as_secs_f64() * REFILL).min(BUDGET);
-        b.at = Instant::now();
-        b.left -= cost;
-        b.left >= 0.0
+        b.spend(cost)
     }
 
     fn on_wire(&mut self, from: PeerId, w: Wire) -> Vec<Update> {
@@ -169,24 +231,29 @@ impl Session {
                 for w in batches(want) { self.swarm.behaviour_mut().rr.send_request(&from, w); }
                 vec![]
             }
-            Wire::Items(envs) => {
-                let mut all = vec![];
-                for env in envs {
-                    let theirs = env.to_vec();
-                    let mut out = self.engine.take(theirs.clone(), now());
-                    // The sender has this one already, but not anything we made in reply.
-                    if out.send.first() == Some(&theirs) { let e = out.send.remove(0); self.spread(vec![e], Some(from)); }
-                    all.extend(self.done(out));
-                }
-                all.into_iter().map(Update::Engine).collect()
-            }
+            Wire::Items(envs) => self.arrived(envs.into_iter().map(|e| e.into_vec()).collect(), Via::Net(from)),
         }
+    }
+    fn arrived(&mut self, envs: Vec<Envelope>, via: Via) -> Vec<Update> {
+        let mut all = vec![];
+        for env in envs {
+            let mut out = self.engine.take(env.clone(), now());
+            // The sender has this one already, but not anything we made in reply.
+            if out.send.first() == Some(&env) { let e = out.send.remove(0); self.spread(vec![e], Some(via)); }
+            all.extend(self.done(out));
+        }
+        all.into_iter().map(Update::Engine).collect()
     }
 
     fn on_tick(&mut self) -> Vec<Update> {
         self.sync_in = self.sync_in.saturating_sub(1);
         let out = self.engine.tick(now());
         let events = self.done(out);
+        self.bt_sync_in = self.bt_sync_in.saturating_sub(1);
+        if self.bt_sync_in == 0 {
+            self.bt_sync_in = rand::thread_rng().gen_range(BT_SYNC_EVERY);
+            for id in self.links.keys() { self.small_sync(*id); }
+        }
         if self.sync_in == 0 {
             self.sync_in = rand::thread_rng().gen_range(SYNC_EVERY);
             // Repairs anything lost on the way, and reconnects.
@@ -210,6 +277,7 @@ impl Session {
         let me = self.port.map(|p| (*self.swarm.local_peer_id(), p));
         let peers = self.peers.len();
         let finder = &mut self.finder;
+        let radio = &mut self.radio;
         let ev = tokio::select! {
             _ = self.ticker.tick() => return self.on_tick(),
             heard = async { match finder { Some(f) => f.step(me, peers).await, None => std::future::pending().await } } => {
@@ -220,6 +288,7 @@ impl Session {
                 }
                 return vec![];
             }
+            e = async { match radio { Some(r) => match r.events.recv().await { Some(e) => e, None => std::future::pending().await }, None => std::future::pending().await } } => return self.on_bt(e),
             ev = self.swarm.select_next_some() => ev,
         };
         match ev {
@@ -230,12 +299,12 @@ impl Session {
             SwarmEvent::ConnectionEstablished { peer_id, num_established, .. } if num_established.get() == 1 => {
                 self.peers.insert(peer_id, Budget { left: BUDGET, at: Instant::now() });
                 self.sync(&peer_id);
-                vec![Update::Peers(self.peers.len())]
+                vec![self.count()]
             }
             SwarmEvent::ConnectionClosed { peer_id, num_established: 0, .. } => {
                 self.peers.remove(&peer_id);
                 if self.peers.is_empty() { if let Some(f) = &mut self.finder { f.hurry(); } }
-                vec![Update::Peers(self.peers.len())]
+                vec![self.count()]
             }
             SwarmEvent::Behaviour(BehaviourEvent::Rr(rr::Event::Message { peer, message: rr::Message::Request { request, channel, .. }, .. })) => {
                 let _ = self.swarm.behaviour_mut().rr.send_response(channel, ());

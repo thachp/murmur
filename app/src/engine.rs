@@ -242,6 +242,17 @@ impl Engine {
     }
 
     pub fn have(&self) -> Vec<Id> { self.carry.keys().copied().collect() }
+    /// Shortened, newest first, for slow links.
+    pub fn have_short(&self, most: usize) -> Vec<[u8; 8]> { self.newest().into_iter().take(most).map(|(id, _)| id[..8].try_into().expect("8 bytes")).collect() }
+    pub fn missing_short(&self, theirs: &HashSet<[u8; 8]>, most: usize, now: u64) -> Vec<Envelope> {
+        self.newest().into_iter().filter(|(id, c)| c.until > now && !theirs.contains(&id[..8])).take(most).map(|(_, c)| c.env.clone()).collect()
+    }
+    /// What we can read ourselves goes first.
+    fn newest(&self) -> Vec<(&Id, &Carried)> {
+        let mut v: Vec<_> = self.carry.iter().collect();
+        v.sort_by_key(|(_, c)| std::cmp::Reverse((c.until, c.read)));
+        v
+    }
     pub fn missing_from(&self, theirs: &HashSet<Id>, now: u64) -> Vec<Envelope> {
         self.carry.iter().filter(|(id, c)| c.until > now && !theirs.contains(*id)).map(|(_, c)| c.env.clone()).collect()
     }

@@ -165,13 +165,21 @@ Use the table to compare rules, not to predict a real protest.
 
 ## Bluetooth
 
-Not in murmur yet. In a first try, a Mac and a Windows laptop a few feet apart found
-each other and swapped messages in both directions. `bt-test` only checks whether two computers can find each other
-and swap messages over Bluetooth. Run it on both within two minutes:
+Mac and Windows only, and new. Type `/bluetooth on` on both computers. They then
+connect without any shared network, usually within 10 to 30 metres. The same
+crowd code and sealed messages apply. A computer with both Wi-Fi and Bluetooth on
+passes messages between the two, even ones it can't read.
 
-    cargo run --release -p bt-test
+- It's slow: a few messages a second at best. Warnings and chat are fine.
+- On a Mac, use the Terminal app and allow it to use Bluetooth when asked. Some
+  other terminals can't ask, and the Mac will close murmur instead.
+- Bluetooth names come from the crowd code and look random, but **anyone nearby can
+  still see that your computer has Bluetooth on, follow its signal, and maybe read the
+  computer's own name**, which often contains yours. Rename it first.
+- The open crowd always uses the same names, so anyone can recognise it.
 
-It isn't hidden or encrypted, and sends only test data.
+It was tested with a pretend radio. `cargo run --release -p bt-test` checks the
+real radios of two computers without murmur.
 
 ## Chat
 
@@ -189,7 +197,7 @@ person can still copy or photograph it.
   to each other. That pattern is unusual and could be singled out.
 - A leaked crowd code can't be changed. Start a new crowd.
 - Direct neighbours can often tell which messages started with you.
-- Same Wi-Fi or wired network only. No Bluetooth, no Tor, no phones.
+- Same network or Bluetooth range only. No Tor, no phones.
 - Someone can join under many network addresses to get around the flood limit.
 - Grey warnings can still steer people: fake "police" squares on three sides
   push a crowd towards the fourth. The app must make clear they may be false.
