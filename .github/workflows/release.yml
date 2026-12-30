@@ -69,6 +69,10 @@ jobs:
             echo quit | "out/${{ matrix.name }}" --need 2 | tee log.txt
             grep -q "murmur PROTOTYPE" log.txt
           fi
+      - name: Check that the panic key works in a real terminal
+        if: runner.os != 'Windows' && matrix.target != 'x86_64-apple-darwin'
+        timeout-minutes: 8
+        run: python3 app/tests/panic_key.py "out/${{ matrix.name }}"
       # Every build can be downloaded from its page under Actions (sign-in needed).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "${{ matrix.name }}", path: "out/${{ matrix.name }}", if-no-files-found: error, retention-days: 30 }
