@@ -147,6 +147,10 @@ impl App {
         if self.locked.is_some() { return; }
         match u {
             Update::Note(n) => self.watcher.note(n),
+            Update::Hello(k) if self.names.contains_key(&k) => {
+                let n = &self.names[&k];
+                self.watcher.note(format!("{n} is showing their code. You've already met."));
+            }
             Update::Hello(k) => if !self.node().trusts(&k) && k != self.node().key() && !self.nearby.contains(&k) && self.nearby.len() < MAX_NEARBY { self.nearby.push(k); },
             Update::Engine(Event::Confirmed(_) | Event::SpotOpen(_)) => self.watcher.buzz(),
             Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
@@ -307,7 +311,8 @@ impl Phone {
     #[uniffi::constructor]
     pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>) -> Result<Arc<Self>, Oops> { Self::open(crowd, need, watcher, None) }
     /// Show our contact code on screens next to us, now and for two minutes.
-    pub fn show_code(&self) { self.run(|a| if a.locked.is_none() { a.s.hello() }); }
+    /// Returns how many are connected right now.
+    pub fn show_code(&self) -> Result<u32, Oops> { self.act(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
     /// Trust someone. Only after checking their code face to face.
     pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name)) }
     /// Returns how many people can't get it yet. They will if they turn up within the hour.

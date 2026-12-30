@@ -680,8 +680,9 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     
     /**
      * Show our contact code on screens next to us, now and for two minutes.
+     * Returns how many are connected right now.
      */
-    func showCode() 
+    func showCode() throws  -> UInt32
     
     /**
      * How Bluetooth is doing; the answer arrives as a note.
@@ -867,13 +868,15 @@ open func setPassphrase(pass: String)throws   {try rustCallWithError(FfiConverte
     
     /**
      * Show our contact code on screens next to us, now and for two minutes.
+     * Returns how many are connected right now.
      */
-open func showCode()  {try! rustCall() {
+open func showCode()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_show_code(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
-}
+})
 }
     
     /**
@@ -2580,7 +2583,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_set_passphrase() != 10941) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_show_code() != 54205) {
+    if (uniffi_murmur_phone_checksum_method_phone_show_code() != 65224) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_status() != 22088) {

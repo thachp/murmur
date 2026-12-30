@@ -1,0 +1,3 @@
+// Your own signing team goes in Team.xcconfig, next to this file. Git ignores it.
+//   DEVELOPMENT_TEAM = ABCDE12345
+#include? "Team.xcconfig"

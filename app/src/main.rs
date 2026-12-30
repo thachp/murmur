@@ -67,7 +67,8 @@ fn until(t: u64) -> String {
 }
 
 struct App {
-    s: Session, names: HashMap<Key, String>, nearby: Vec<Key>, looked: HashSet<Id>, need: usize,
+    s: Session, names: HashMap<Key, String>, nearby: Vec<Key>, /// When each code was last put on screen.
+    shown: HashMap<Key, Instant>, looked: HashSet<Id>, need: usize,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, asking: Option<Asking>, idle: Option<Duration>,
     draft: Option<Draft>,
 }
@@ -184,10 +185,13 @@ impl App {
             Update::Note(n) => out!("{}", grey(&format!("* {n}"))),
             Update::Listening(a) => out!("{}", grey(&format!("* reachable at {a}"))),
             Update::Hello(k) => {
-                if self.node().trusts(&k) || self.nearby.contains(&k) { return; }
-                if self.nearby.len() >= 20 { return; }
-                self.nearby.push(k);
-                out!("Someone nearby shared a code. ONLY if every letter matches THEIR screen:\n  {}\n  type: /met {} <name>", code(&k), self.nearby.len());
+                // Shown again when asked again, but nobody can flood the screen with it.
+                if k == self.node().key() || self.shown.get(&k).map_or(false, |t| t.elapsed() < Duration::from_secs(5)) { return; }
+                if self.shown.len() >= 100 { self.shown.retain(|_, t| t.elapsed() < Duration::from_secs(60)); if self.shown.len() >= 100 { return; } }
+                self.shown.insert(k, Instant::now());
+                if let Some(n) = self.names.get(&k) { out!("{n} is showing their code. You've already met."); return; }
+                let i = match self.nearby.iter().position(|n| *n == k) { Some(i) => i, None if self.nearby.len() >= 20 => return, None => { self.nearby.push(k); self.nearby.len() - 1 } };
+                out!("Someone nearby shared a code. ONLY if every letter matches THEIR screen:\n  {}\n  type: /met {} <name>", code(&k), i + 1);
             }
             Update::Engine(Event::New(id)) => {
                 // Only show what the list would show, so spam can't scroll the screen away.
@@ -228,7 +232,7 @@ impl App {
         let Some(lock) = self.lock.clone() else { return false };
         self.draft = None;
         let all = Everything { private: self.s.lock(), names: std::mem::take(&mut self.names),
-            nearby: std::mem::take(&mut self.nearby), looked: std::mem::take(&mut self.looked) };
+            nearby: { self.shown = HashMap::new(); std::mem::take(&mut self.nearby) }, looked: std::mem::take(&mut self.looked) };
         let plain = postcard::to_stdvec(&all).expect("serialisable");
         self.locked = Some((lock.close(&plain), 0));
         drop((plain, all));
@@ -423,7 +427,7 @@ impl App {
             }
             "burn" => {
                 if rest != "yes" { return Err("This forgets everyone you've met and every message, and can't be undone. To do it: /burn yes".into()); }
-                self.names.clear(); self.nearby.clear(); self.looked.clear();
+                self.names.clear(); self.nearby.clear(); self.shown.clear(); self.looked.clear();
                 let done = self.s.burn().map_err(|e| e.to_string());
                 wipe::scrub_stack();
                 ui::wipe_screen();
@@ -505,7 +509,7 @@ async fn run() -> Result<bool, Box<dyn Error>> {
     };
     let node = Node::random(Policy { threshold: need, ..Policy::default() });
     let s = Session::start(Engine::new(node), format!("/ip4/0.0.0.0/tcp/{port}").parse()?, &crowd, true, dial)?;
-    let mut app = App { s, names: HashMap::new(), nearby: vec![], looked: HashSet::new(), need, lock: None, locked: None, asking: None, idle: None, draft: None };
+    let mut app = App { s, names: HashMap::new(), nearby: vec![], shown: HashMap::new(), looked: HashSet::new(), need, lock: None, locked: None, asking: None, idle: None, draft: None };
     let mut typed = Instant::now();
     if crowd.is_open() { out!("OPEN crowd: anyone running murmur on this network can see you."); }
     else { out!("Private crowd. Anyone who has the code can still see who else is in it."); }

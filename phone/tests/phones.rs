@@ -43,11 +43,13 @@ fn people_meet_chat_and_warn_each_other() {
     let (_rt, v) = room(3, 2);
     until("connected", || v.iter().all(|a| a.see().near == 2));
     // A shown code turns up on screens nearby, to be compared by eye.
-    v[0].p.show_code();
+    assert_eq!(v[0].p.show_code(), Ok(2));
     until("code seen", || v[1].see().nearby == vec![v[0].see().my_code]);
     assert!(v[0].p.chat("hello?".into(), None).is_err(), "nobody met yet");
     all_meet(&v, &["Ana", "Ben", "Cy"]);
     assert!(v[1].see().nearby.is_empty());
+    v[0].p.show_code().unwrap();
+    until("told they've met", || v[1].e.notes.lock().unwrap().iter().any(|n| n.starts_with("Ana is showing")));
 
     assert_eq!(v[0].p.chat("hi all".into(), None), Ok(0));
     assert_eq!(v[1].p.chat("just you".into(), Some(v[0].see().my_code)), Ok(0));

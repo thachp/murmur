@@ -26,7 +26,12 @@ struct People: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Ask them to type /share, then scan their screen. For their side, show your code on nearby screens. They must check that every letter matches:")
                             Text(spaced(now.myCode)).font(.callout.monospaced()).foregroundStyle(Color.paper)
-                            Button("Show my code on nearby screens") { Task { await model.act { $0.showCode() }; model.say("Shown for 2 minutes.") } }.buttonStyle(Small())
+                            Button("Show my code on nearby screens") {
+                                Task {
+                                    guard let n = await model.act({ try $0.showCode() }) else { return }
+                                    model.say(n == 0 ? "Nobody is connected yet. Your code goes to anyone who connects in the next 2 minutes." : "Sent to \(n == 1 ? "1 device" : "\(n) devices") nearby. Check that the letters match.")
+                                }
+                            }.buttonStyle(Small())
                         }
                         .font(.subheadline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                     }

@@ -8,10 +8,15 @@
 
 /* Begin PBXFileReference section */
 		A10000000000000000000001 /* murmur.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = murmur.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000011 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A10000000000000000000002 /* Murmur */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Murmur; sourceTree = "<group>"; };
+		A10000000000000000000002 /* Murmur */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Murmur;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -29,6 +34,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000002 /* Murmur */,
+				A10000000000000000000011 /* Signing.xcconfig */,
 				A10000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -46,7 +52,7 @@
 /* Begin PBXNativeTarget section */
 		A10000000000000000000006 /* Murmur */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A10000000000000000000007;
+			buildConfigurationList = A10000000000000000000007 /* Build configuration list for PBXNativeTarget "Murmur" */;
 			buildPhases = (
 				A10000000000000000000008 /* Build the shared core */,
 				A10000000000000000000009 /* Sources */,
@@ -75,7 +81,7 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 			};
-			buildConfigurationList = A1000000000000000000000C;
+			buildConfigurationList = A1000000000000000000000C /* Build configuration list for PBXProject "Murmur" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -111,6 +117,8 @@
 			buildActionMask = 2147483647;
 			files = (
 			);
+			inputPaths = (
+			);
 			name = "Build the shared core";
 			outputPaths = (
 				"$(SRCROOT)/../target/ios/$(PLATFORM_NAME)/libmurmur_phone.a",
@@ -138,17 +146,17 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				ONLY_ACTIVE_ARCH = YES;
-				ENABLE_TESTABILITY = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_OPTIMIZATION_LEVEL = 0;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
@@ -158,27 +166,27 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
 		A1000000000000000000000F /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000011 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = 0.1;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = murmur;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "murmur passes messages between phones by Bluetooth, without internet.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "murmur connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet. Nothing is recorded.";
@@ -187,13 +195,26 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../target/ios/$(PLATFORM_NAME)";
-				OTHER_LDFLAGS = "-lmurmur_phone -framework CoreBluetooth -framework Foundation -framework Security -framework SystemConfiguration";
-				PRODUCT_BUNDLE_IDENTIFIER = "io.github.thachp.murmur";
-				PRODUCT_NAME = murmur;
+				MARKETING_VERSION = 0.1;
+				OTHER_LDFLAGS = (
+					"-lmurmur_phone",
+					"-framework",
+					CoreBluetooth,
+					"-framework",
+					Foundation,
+					"-framework",
+					Security,
+					"-framework",
+					SystemConfiguration,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.thachp.murmur;
 				PRODUCT_MODULE_NAME = Murmur;
+				PRODUCT_NAME = murmur;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -204,14 +225,14 @@
 		};
 		A10000000000000000000010 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000011 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = 0.1;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = murmur;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "murmur passes messages between phones by Bluetooth, without internet.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "murmur connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet. Nothing is recorded.";
@@ -220,13 +241,26 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../target/ios/$(PLATFORM_NAME)";
-				OTHER_LDFLAGS = "-lmurmur_phone -framework CoreBluetooth -framework Foundation -framework Security -framework SystemConfiguration";
-				PRODUCT_BUNDLE_IDENTIFIER = "io.github.thachp.murmur";
-				PRODUCT_NAME = murmur;
+				MARKETING_VERSION = 0.1;
+				OTHER_LDFLAGS = (
+					"-lmurmur_phone",
+					"-framework",
+					CoreBluetooth,
+					"-framework",
+					Foundation,
+					"-framework",
+					Security,
+					"-framework",
+					SystemConfiguration,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.thachp.murmur;
 				PRODUCT_MODULE_NAME = Murmur;
+				PRODUCT_NAME = murmur;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -238,20 +272,20 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1000000000000000000000C = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				A1000000000000000000000D /* Debug */,
-				A1000000000000000000000E /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		A10000000000000000000007 = {
+		A10000000000000000000007 /* Build configuration list for PBXNativeTarget "Murmur" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1000000000000000000000F /* Debug */,
 				A10000000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000C /* Build configuration list for PBXProject "Murmur" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000000D /* Debug */,
+				A1000000000000000000000E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

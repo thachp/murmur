@@ -1,1 +1,5 @@
 target
+ios/Team.xcconfig
+.DS_Store
+xcuserdata/
+ios/Murmur.xcodeproj/project.xcworkspace/

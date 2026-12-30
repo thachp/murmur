@@ -337,7 +337,7 @@ void uniffi_murmur_phone_fn_method_phone_set_passphrase(uint64_t ptr, RustBuffer
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SHOW_CODE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SHOW_CODE
-void uniffi_murmur_phone_fn_method_phone_show_code(uint64_t ptr, RustCallStatus *_Nonnull out_status
+uint32_t uniffi_murmur_phone_fn_method_phone_show_code(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STATUS

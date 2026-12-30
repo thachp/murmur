@@ -66,6 +66,7 @@ def wait(app, text, at=0, within=15):
     while text not in app.out[at:]: assert time.time() < end, f"no {text!r} in {app.out[at:]!r}"; time.sleep(0.05)
 def features():
     a, b = pair()
+    time.sleep(5); n = len(a.out); b.type("/share\r", "Your code"); wait(a, "bea is showing their code. You've already met", n)
     a.type("see you at six\r"); wait(b, "abe:\x1b[0m see you at six")
     b.type("/ms", "message one person"); b.type("\t", "abe"); b.type("\t"); b.type("just us\r"); wait(a, "bea, just to you:\x1b[0m just us")
     n = len(b.out); a.type("warn police 3 4\r", "Not sent"); time.sleep(1); assert "warn police" not in b.out[n:], "a mistyped warning was sent as chat"
