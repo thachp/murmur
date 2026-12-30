@@ -42,7 +42,7 @@ included. Two computers need `--need 2`; the default is 3.
    `/back` plus the code shown. It turns confirmed on both.
 5. Type anything without a `/` to message everyone you've met, or `/msg Sam hello`
    for one person.
-6. Type `/` for a menu of commands. Arrow keys and Tab pick from it. `/help` lists the rest: "go here" messages, plans, and tickets for the split spot.
+6. Type `/` for a menu of commands. Arrow keys and Tab pick from it. `/help` lists them all.
 
 If they don't find each other, the Wi-Fi may block it (guest networks often do)
 or a firewall may. Start one with `--port 4001`, and the other with
