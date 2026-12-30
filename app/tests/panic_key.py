@@ -84,7 +84,8 @@ def features():
     b.type("/back ", "plan: silent vigil"); b.type("\r", "Backed"); wait(a, "MEET AT: courtyard steps"); wait(b, "MEET AT: courtyard steps")
     a.type("\x1b[A\x1b[A\x1b[A\x1b[A"); time.sleep(0.3); a.type("\x15")
     # Burning: a forgets everyone, and b is told once they reconnect.
-    a.type("/burn\r", "can't be undone"); a.type("\x15/burn yes\r", "You're someone new")
+    a.type("/burn\r", "can't be undone"); a.type("\x15/burn yes\r", "Quiet until")
+    a.type("\x15/shout gas 1 1\r", "Come back first"); time.sleep(9); a.type("\x15/burn back\r", "You're back")
     wait(b, "abe dropped their identity", within=60)
     a.type("/contacts\r", "0 people"); a.type("/list\r", "Nothing live"); a.type("/messages\r", "No messages")
     a.type("hello?\r", "haven't met anyone yet")

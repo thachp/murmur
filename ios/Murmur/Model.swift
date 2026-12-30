@@ -24,7 +24,7 @@ final class Model {
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
 
-    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, myCode: "", crowd: nil, contacts: [], nearby: [], chat: [], alerts: [], plans: [])
+    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", crowd: nil, contacts: [], nearby: [], chat: [], alerts: [], plans: [])
 
     init() {
         #if DEBUG
@@ -86,6 +86,28 @@ final class Model {
     func say(_ text: String) {
         note = text
         Task { try? await Task.sleep(for: .seconds(6)); if note == text { note = nil } }
+    }
+
+    /// Become someone new. `quiet`: off the air for about 20 minutes first.
+    func burn(quiet: Bool) async {
+        guard let told = await act({ try $0.burn(quiet: quiet) }) else { return }
+        say(told == 0 ? "You're someone new. Nobody was near to be told." : "You're someone new. The people near you are told to stop trusting the old you.")
+        guard quiet else { return }
+        // With Bluetooth off, iPhones pause the app, so it can only come back once opened.
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        // The core tells us when a moment later.
+        for _ in 0..<20 where now.quiet == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let until = now.quiet else { return }
+        let c = UNMutableNotificationContent()
+        c.body = "Open to continue"
+        c.sound = .default
+        let wait = max(1, Double(until) - Date.now.timeIntervalSince1970)
+        try? await center.add(UNNotificationRequest(identifier: "back", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
+    }
+    func comeBack() async {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["back"])
+        await act { try $0.comeBack() }
     }
 
     @ObservationIgnored private var away = false
@@ -160,7 +182,7 @@ extension Model {
         guard let show = args.string(forKey: "demo") else { return false }
         let t = UInt64(Date.now.timeIntervalSince1970)
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
-        now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: true, near: 4, need: 3, myCode: code, crowd: "K7QJ-2MBX-W4TN-6PZD",
+        now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: true, near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, crowd: "K7QJ-2MBX-W4TN-6PZD",
             contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code],
             chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the station?", at: t - 300), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets away. It's quiet here.", at: t - 240), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),

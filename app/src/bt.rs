@@ -6,7 +6,7 @@
 //! only random-looking ones.
 use crate::link::{Got, Link};
 use murmur::seal::hash;
-use std::{collections::HashMap, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}, time::{Duration, Instant}};
 use tokio::sync::{mpsc, Notify};
 
 pub type LinkId = u32;
@@ -33,11 +33,12 @@ struct Tally { seen: u32, called: u32, answered: u32, ups: u32, wrote: u64, read
 
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
-pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, events: mpsc::UnboundedSender<BtEvent> }
+pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, /// Not for now, whoever calls.
+    off: Arc<AtomicBool>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd, tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), events }
+        Links { all: Default::default(), crowd, tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), events }
     }
     fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
@@ -54,6 +55,7 @@ impl Links {
     }
     /// Start a link. None if there are too many.
     fn open(&self, client: Option<String>, size: usize) -> Option<(LinkId, Arc<Notify>)> {
+        if self.off.load(Ordering::Relaxed) { return None; }
         let wake = Arc::new(Notify::new());
         let one = One { link: Link::new(self.crowd, self.tag(), client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
         self.with(|a| {
@@ -99,10 +101,11 @@ impl Links {
             BtCmd::Send(id, m) => self.with(|a| if let Some(o) = a.get_mut(id) { o.link.send(m.clone()); o.wake.notify_one(); }),
             BtCmd::Drop(id) => self.close(*id),
             BtCmd::Reset | BtCmd::Renew | BtCmd::Off => {
+                if let BtCmd::Off = c { self.off.store(true, Ordering::Relaxed); }
                 if let BtCmd::Renew = c { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) = rand::random(); }
                 for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); }
             }
-            BtCmd::On => {}
+            BtCmd::On => self.off.store(false, Ordering::Relaxed),
             BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
         }
     }
@@ -241,6 +244,7 @@ mod radio {
             Slot { uuid: inn, properties: vec![Can::Write], permissions: vec![Allow::Writeable], ..Default::default() },
             Slot { uuid: out, properties: vec![Can::Read], permissions: vec![Allow::Readable], ..Default::default() },
         ] }).await?;
+        while !*on.borrow() { if on.changed().await.is_err() { return Ok(()); } }
         b.start_advertising("", &[service]).await?;
         sleep(Duration::from_secs(1)).await;
         if !b.is_advertising().await? { return Err("the Bluetooth chip refused".into()); }
@@ -280,7 +284,10 @@ mod radio {
         // Who we're talking to, and who to leave alone until when.
         let busy: Arc<Mutex<HashMap<PeripheralId, Option<Instant>>>> = Default::default();
         loop {
-            while !*on.borrow() { if on.changed().await.is_err() { return Ok(()); } }
+            while !*on.borrow() {
+                let _ = radio.stop_scan().await;
+                if on.changed().await.is_err() { return Ok(()); }
+            }
             let alone = links.with(|a| a.is_empty());
             // Forgetting old sightings also hangs up on them (on a Mac), so never during a call.
             let calling = busy.lock().unwrap_or_else(|e| e.into_inner()).values().any(|u| u.is_none());
@@ -346,7 +353,8 @@ pub mod pretend {
                 }
             }
             let l = links.clone();
-            tokio::spawn(async move { while let Some(c) = rx.recv().await { l.command(&c); } });
+            // The same clearing up of dead links as the real radio does.
+            tokio::spawn(async move { loop { match tokio::time::timeout(Duration::from_secs(1), rx.recv()).await { Ok(Some(c)) => l.command(&c), Ok(None) => return, Err(_) => l.close_silent() } } });
             Radio { cmds, events }
         }
     }

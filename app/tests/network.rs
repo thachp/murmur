@@ -337,7 +337,7 @@ async fn burning_makes_a_new_person_whom_nobody_trusts() {
     until(&mut all, "keys", |v| v[1].engine.node.reachable(&old, now())).await;
     all[0].chat("remember me?".into(), None);
     until(&mut all, "chat", |v| v[1].engine.node.chats().len() == 1).await;
-    all[0].burn().unwrap();
+    all[0].burn(None).unwrap();
     let node = &all[0].engine.node;
     assert!(node.key() != old && node.contacts().count() == 0 && node.chats().is_empty() && node.held() == 0);
     // The other side learns of it once they're connected again.
@@ -408,4 +408,40 @@ async fn bluetooth_introduces_people_on_the_same_wifi() {
     // A phone that was paused listens again and is still reachable.
     v[0].resumed();
     until(&mut v[..1], "listening again", |v| !v[0].listeners().is_empty()).await;
+}
+
+#[tokio::test]
+async fn a_quiet_burn_tells_people_vanishes_and_returns_unrecognisable() {
+    let room = Room::default();
+    let key = Crowd::open().link_key();
+    let n = friends(2);
+    let old = n[0].key();
+    let mut all = vec![];
+    for x in n { let (mut s, _) = start(x, vec![]).await; s.attach(room.enter(key)); all.push(s); }
+    until(&mut all, "keys", |v| v[1].engine.node.reachable(&old, now()) && v[0].peer_count() == 1).await;
+    all[0].chat("remember me?".into(), None);
+    until(&mut all, "chat", |v| v[1].engine.node.chats().len() == 1).await;
+    assert_eq!(all[0].burn(Some(Duration::from_secs(35))).unwrap(), 1);
+    let new = all[0].engine.node.key();
+    until(&mut all, "told", |v| !v[1].engine.node.trusts(&old)).await;
+    until(&mut all, "we've gone", |v| v[0].peer_count() == 0).await;
+    let t = std::time::Instant::now();
+    // The other side may only notice by the silence.
+    until(&mut all, "they see we've gone", |v| v[1].peer_count() == 0).await;
+    eprintln!("noticed after {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    while t.elapsed() < Duration::from_secs(4) {
+        for s in all.iter_mut() { let _ = tokio::time::timeout(Duration::from_millis(5), s.step()).await; }
+        assert!(all[1].peer_count() == 0 && all[0].quiet_until().is_some() && all[0].engine.have().is_empty());
+    }
+    until(&mut all, "back", |v| v[1].peer_count() == 1 && v[0].quiet_until().is_none()).await;
+    assert!(all[0].engine.node.key() == new && new != old);
+
+    // Or sooner, if asked.
+    all[0].burn(Some(Duration::from_secs(3600))).unwrap();
+    until(&mut all, "gone again", |v| v[1].peer_count() == 0).await;
+    all[0].bluetooth(true);
+    assert!(all[0].quiet_until().is_some(), "turning Bluetooth on doesn't break the silence");
+    all[0].come_back().unwrap();
+    until(&mut all, "back early", |v| v[1].peer_count() == 1).await;
 }

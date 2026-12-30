@@ -42,8 +42,9 @@ struct People: View {
             .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }
         .background(Color.ink)
-        .confirmationDialog("Forget everyone you've met and every message? People you've met are told to stop trusting the old you.", isPresented: $burning, titleVisibility: .visible) {
-            Button("Become someone new", role: .destructive) { Task { await model.act { try $0.burn() } } }
+        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
+            Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
+            Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
         }
         .fullScreenCover(isPresented: $meeting) { Meet() }
         #if DEBUG

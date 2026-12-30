@@ -38,6 +38,9 @@ With a free account the app stops opening after 7 days. Press Run again to renew
   Anyone with the map can pass the file on. Wiping deletes it too.
 - Warnings use squares of about 100 meters, worked out from the phone's own
   location. Laptops show the same squares as plain numbers.
+- **Become someone new** takes murmur off the air for about 20 minutes, by which time the iPhone
+  has a new Bluetooth address. No warnings reach you meanwhile. iOS pauses the app then, so a
+  notice reading "Open to continue" tells you when to open it. **Come back now** ends it early.
 - Hold to wipe ends the app. Text that was on screen may linger in the phone's
   memory for a while; that isn't in our hands.
 

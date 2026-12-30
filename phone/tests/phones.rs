@@ -110,7 +110,7 @@ fn burning_makes_someone_new_and_contacts_drop_the_old() {
     let (_rt, v) = room(2, 2);
     all_meet(&v, &["Ana", "Ben"]);
     let old = v[0].see().my_code;
-    v[0].p.burn().unwrap();
+    assert_eq!(v[0].p.burn(false), Ok(1));
     until("new code", || { let s = v[0].see(); s.my_code != old && s.contacts.is_empty() });
     until("dropped", || v[1].see().contacts.is_empty());
     assert!(v[1].e.notes.lock().unwrap().iter().any(|n| n.starts_with("Ana dropped")));
@@ -172,12 +172,16 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     until("still trusted", || b.see().chat.iter().any(|l| l.text == "back again" && l.from == "Ana"));
 
     // Burning also replaces what's on disk.
-    a.p.burn().unwrap();
+    a.p.burn_for(Some(Duration::from_secs(6))).unwrap();
     until("new", || a.see().my_code != me);
     drop(a.p);
     let e = eyes();
     let Resumed::Open { phone } = resume_with(keep.clone(), "three random words".into(), e.clone(), Some(radio())) else { panic!() };
+    until("still quiet after being closed", || e.now.lock().unwrap().quiet.is_some());
+    assert!(phone.show_code().is_err(), "nothing goes out while quiet");
     until("still new", || { let s = e.now.lock().unwrap().clone(); !s.my_code.is_empty() && s.my_code != me && s.contacts.is_empty() });
+    until("back by itself", || e.now.lock().unwrap().quiet.is_none());
+    until("found again", || e.now.lock().unwrap().near > 0);
     // Wrong tries count across the app being closed.
     phone.lock().unwrap();
     assert_eq!(phone.unlock("no".into()), Unlocked::Wrong { left: 4 });

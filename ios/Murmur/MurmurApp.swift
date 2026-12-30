@@ -81,6 +81,7 @@ struct Tabs: View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
         VStack(spacing: 0) {
+        if let until = model.now.quiet { Hushed(until: until) }
         TabView(selection: $model.tab) {
             Around(position: position, warning: $warning, streets: streets).toolbar(.hidden, for: .tabBar).tag(Tab.around)
             Chat(position: position).toolbar(.hidden, for: .tabBar).tag(Tab.chat)
@@ -105,7 +106,7 @@ struct Tabs: View {
         HStack(spacing: 0) {
             item(.around, "Map", "map")
             item(.chat, "Chat", "bubble.left")
-            Button { menu = true } label: {
+            Button { if model.now.quiet == nil { menu = true } else { model.say("You're off the air. Tap Come back now first.") } } label: {
                 Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(Color.onSky)
                     .frame(width: 66, height: 66).background(Color.sky, in: .circle).padding(5).background(Color.ink, in: .circle)
             }
@@ -151,6 +152,24 @@ struct Tabs: View {
                 .foregroundStyle(on ? Color.sky : Color.quiet).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+/// Impossible to miss, since no warnings get through.
+struct Hushed: View {
+    @Environment(Model.self) private var model
+    let until: UInt64
+    @State private var coming = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Quiet until \(Date(timeIntervalSince1970: Double(until)), style: .time)").font(.headline)
+            Text("No warnings or messages reach you. Open murmur then, and you're back as someone new.").font(.subheadline)
+            Button { coming = true; Task { await model.comeBack(); coming = false } } label: {
+                Text("Come back now").font(.headline).foregroundStyle(Color.paper).frame(maxWidth: .infinity, minHeight: 48).background(Color.ink, in: .rect(cornerRadius: 12))
+            }
+            .buttonStyle(.plain).disabled(coming)
+        }
+        .foregroundStyle(Color.onAmber).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background { Color.amber.ignoresSafeArea(edges: .top) }
     }
 }
 enum Tab: String { case around, chat, plans, people }

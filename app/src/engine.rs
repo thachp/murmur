@@ -106,14 +106,20 @@ impl Engine {
     }
     /// Become someone new: forget everyone and everything, after telling contacts to
     /// stop trusting the old identity. That note stays among the envelopes we carry.
-    pub fn burn(&mut self, now: u64) {
+    /// Returns that note, to pass on at once.
+    pub fn burn(&mut self, now: u64) -> Vec<Envelope> {
         let note = self.node.seal_for_contacts(&[self.node.sign(Body::Gone { at: now })], now);
         let mut new = Engine::new(Node::random(self.node.policy));
         new.carry = std::mem::take(&mut self.carry);
         for c in new.carry.values_mut() { c.read = false; }
-        if let Some(env) = note { new.launch(env, now, &mut Out::default()); }
+        let mut out = Out::default();
+        if let Some(env) = note { new.launch(env, now, &mut out); }
         *self = new;
+        out.send
     }
+
+    /// Forget what we carry for others.
+    pub fn drop_carried(&mut self) { self.carry.clear(); }
 
     /// An envelope arrived from a peer.
     pub fn take(&mut self, env: Envelope, now: u64) -> Out {

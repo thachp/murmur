@@ -5,7 +5,7 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, Private}, net::{now, Session, Update}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, Private}, net::{now, quiet_time, Session, Update}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
@@ -59,7 +59,8 @@ pub struct Plan { pub id: String, pub what: String, pub area: String, pub starts
 /// Everything the screens need. Nearly empty while locked.
 #[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
 pub struct Snapshot {
-    pub locked: bool, pub tries_left: u32, pub can_lock: bool, pub near: u32, pub need: u32,
+    pub locked: bool, pub tries_left: u32, pub can_lock: bool, pub near: u32, pub need: u32, /// We've gone quiet after becoming someone new, until then.
+    pub quiet: Option<u64>,
     pub my_code: String, /// None in the open crowd.
     pub crowd: Option<String>,
     pub contacts: Vec<Contact>, /// Codes shown by people next to us whom we haven't met.
@@ -136,13 +137,17 @@ pub fn kept(keep: Keep) -> Option<u32> { keep.read().map(|k| TRIES.saturating_su
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64> }
-/// How it was before `seen`. Files from then must still open.
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64> }
+/// How it was before `quiet`, and before `seen`. Files from then must still open.
+#[derive(Deserialize)]
+struct Everything2 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64> }
 #[derive(Deserialize)]
 struct Everything1 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
 impl Everything {
     fn read(b: &[u8]) -> Option<Self> {
-        postcard::from_bytes(b).ok().or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new() }))
+        postcard::from_bytes(b).ok()
+            .or_else(|| postcard::from_bytes::<Everything2>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: None }))
+            .or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new(), quiet: None }))
     }
 }
 
@@ -151,7 +156,7 @@ impl App {
     fn who(&self, k: &Key) -> String { if *k == self.node().key() { String::new() } else { self.names.get(k).cloned().unwrap_or("Someone you haven't met".into()) } }
 
     fn state(&mut self) -> Snapshot {
-        let mut st = Snapshot { can_lock: self.lock.is_some(), near: self.s.steady_count() as u32, need: self.node().policy.threshold as u32, ..Snapshot::default() };
+        let mut st = Snapshot { can_lock: self.lock.is_some(), near: self.s.steady_count() as u32, need: self.node().policy.threshold as u32, quiet: self.s.quiet_until(), ..Snapshot::default() };
         if let Some((_, tries)) = &self.locked { return Snapshot { locked: true, tries_left: TRIES - tries, ..st }; }
         let (me, t) = (self.node().key(), now());
         st.my_code = letters(&me);
@@ -284,7 +289,7 @@ impl App {
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone() }).expect("serialisable")
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Does nothing without one.
     fn save(&mut self) {
@@ -366,8 +371,13 @@ impl Phone {
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
                 let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
+                let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach(r), None => a.s.bluetooth(true) }
+                // Before anything else runs, so not a single signal goes out.
+                if let Some(t) = quiet {
+                    if let Err(e) = a.s.stay_quiet(t) { let _ = tell.send(Err(e.to_string())); return; }
+                }
                 let _ = tell.send(Ok(()));
                 a.tell();
                 while !a.over {
@@ -386,12 +396,27 @@ impl Phone {
         }).map_err(|e| Oops::Say { text: e.to_string() })?;
         match started.recv() { Ok(Ok(())) => Ok(Arc::new(Phone { jobs })), Ok(Err(text)) => oops(text), Err(_) => oops("murmur couldn't start.") }
     }
+    /// `burn`, with a chosen quiet time.
+    pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
+        self.act(move |a| {
+            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear();
+            let done = a.s.burn(quiet).map(|n| n as u32).map_err(|e| Oops::Say { text: e.to_string() });
+            // Straight away: the file still holds the old identity.
+            a.save();
+            wipe::scrub_stack();
+            done
+        })
+    }
     fn run<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> T + Send + 'static) -> Option<T> {
         let (tx, rx) = wait::channel();
         self.jobs.send(Box::new(move |a| { let _ = tx.send(f(a)); })).ok()?;
         rx.recv().ok()
     }
     /// For things that need everything unlocked.
+    /// `act`, for things that go out to others.
+    fn send<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> Result<T, Oops> + Send + 'static) -> Result<T, Oops> {
+        self.act(|a| match a.s.hushed() { Some(t) => oops(t), None => f(a) })
+    }
     fn act<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> Result<T, Oops> + Send + 'static) -> Result<T, Oops> {
         self.run(|a| if a.locked.is_some() { oops("Unlock first.") } else { f(a) }).unwrap_or_else(|| oops("Everything was wiped."))
     }
@@ -408,15 +433,15 @@ impl Phone {
     pub fn save(&self) { self.run(|a| a.save()); }
     /// Show our contact code on screens next to us, now and for two minutes.
     /// Returns how many are connected right now.
-    pub fn show_code(&self) -> Result<u32, Oops> { self.act(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
+    pub fn show_code(&self) -> Result<u32, Oops> { self.send(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
     /// Trust someone. Only after checking their code face to face.
     pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name)) }
     /// Returns how many people can't get it yet. They will if they turn up within the hour.
-    pub fn chat(&self, text: String, to: Option<String>) -> Result<u32, Oops> { self.act(move |a| a.chat(&text, to)) }
+    pub fn chat(&self, text: String, to: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.chat(&text, to)) }
     /// `everyone`: also to strangers in range, and not signed.
-    pub fn warn(&self, danger: Danger, at: Square, note: String, everyone: bool) -> Result<(), Oops> { self.act(move |a| a.warn(danger, at, &note, everyone)) }
-    pub fn back(&self, id: String) -> Result<(), Oops> { self.act(move |a| a.back(&id)) }
-    pub fn plan(&self, p: NewPlan) -> Result<(), Oops> { self.act(move |a| a.plan(p)) }
+    pub fn warn(&self, danger: Danger, at: Square, note: String, everyone: bool) -> Result<(), Oops> { self.send(move |a| a.warn(danger, at, &note, everyone)) }
+    pub fn back(&self, id: String) -> Result<(), Oops> { self.send(move |a| a.back(&id)) }
+    pub fn plan(&self, p: NewPlan) -> Result<(), Oops> { self.send(move |a| a.plan(p)) }
     /// Wipe our piece of a plan's meeting place.
     pub fn refuse(&self, id: String) -> Result<(), Oops> { self.act(move |a| { let id = a.item(&id)?; a.s.engine.node.withhold(&id); Ok(()) }) }
     pub fn set_passphrase(&self, pass: String) -> Result<(), Oops> {
@@ -426,17 +451,12 @@ impl Phone {
     }
     pub fn lock(&self) -> Result<(), Oops> { self.run(|a| a.lock_now()).unwrap_or(Ok(())) }
     pub fn unlock(&self, pass: String) -> Unlocked { self.run(move |a| a.unlock(&pass)).unwrap_or(Unlocked::Wiped) }
-    /// Become someone new: forget everyone and every message.
-    pub fn burn(&self) -> Result<(), Oops> {
-        self.act(|a| {
-            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear();
-            let done = a.s.burn().map_err(|e| Oops::Say { text: e.to_string() });
-            // Straight away: the file still holds the old identity.
-            a.save();
-            wipe::scrub_stack();
-            done
-        })
-    }
+    /// Become someone new: forget everyone and every message. `quiet`: vanish for
+    /// about 20 minutes first, so the old and new are hard to link.
+    /// Returns how many nearby were told to stop trusting the old one.
+    pub fn burn(&self, quiet: bool) -> Result<u32, Oops> { self.burn_for(quiet.then(quiet_time)) }
+    /// End the quiet time early.
+    pub fn come_back(&self) -> Result<(), Oops> { self.act(|a| a.s.come_back().map_err(|e| Oops::Say { text: e.to_string() })) }
     /// Erase everything and stop. Close the app afterwards.
     pub fn wipe(&self) { self.run(|a| a.over = true); }
     /// Call when the app is back on screen.
@@ -454,7 +474,7 @@ mod tests {
         struct Old { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
         let old = Old { private: vec![1, 2], crowd: Some("C".into()), names: HashMap::from([([3; 32], "Ben".into())]), nearby: vec![], backed: HashSet::from([[4; 32]]) };
         let e = Everything::read(&postcard::to_stdvec(&old).unwrap()).unwrap();
-        assert!(e.names[&[3; 32]] == "Ben" && e.backed.contains(&[4; 32]) && e.seen.is_empty() && e.private == [1, 2]);
+        assert!(e.names[&[3; 32]] == "Ben" && e.backed.contains(&[4; 32]) && e.seen.is_empty() && e.quiet.is_none() && e.private == [1, 2]);
         assert!(Everything::read(b"junk").is_none());
     }
 }

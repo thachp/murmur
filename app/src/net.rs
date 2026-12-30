@@ -96,6 +96,7 @@ pub struct Session {
     sync_in: u32,
     crowd: Crowd,
     radio: Option<Radio>,
+    radio_on: bool,
     links: HashMap<LinkId, Budget>,
     bt_sync_in: u32,
     /// Showing our contact code to newcomers until then.
@@ -110,7 +111,19 @@ pub struct Session {
     listener: ListenerId,
     /// Replaced in tests, which have only one machine.
     pub nets: Nets,
+    /// Gone quiet after a burn.
+    quiet: Option<Quiet>,
 }
+/// Times are seconds on the clock, since a phone's own timers stop while the app is paused.
+struct Quiet { until: u64, /// Still telling people that the old us is gone. Then everything goes off.
+    leaving: Option<u64>, /// To put back afterwards.
+    open: bool, find: bool, radio: bool, fixed: Vec<Multiaddr> }
+/// How long telling people may take. Bluetooth needs a few seconds.
+const GOODBYE: u64 = 8;
+
+/// How long to vanish after a burn. Phones change their Bluetooth address about every
+/// 15 minutes; a bit more than that, and never the same twice.
+pub fn quiet_time() -> Duration { Duration::from_secs(rand::thread_rng().gen_range(18 * 60..25 * 60)) }
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
 
@@ -157,7 +170,7 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None })
     }
 
     /// Different computers and phones connected right now.
@@ -168,24 +181,71 @@ impl Session {
     pub fn steady_count(&self) -> usize { self.told.0 }
 
     /// Become someone new, on the network too. The old connections are dropped.
-    pub fn burn(&mut self) -> Result<(), Box<dyn Error>> {
-        self.engine.burn(now());
+    ///
+    /// With `quiet`, vanish for that long first. By then a phone's Bluetooth has a
+    /// new address, and nobody sees one person leave as another arrives.
+    /// Returns how many people nearby can pass on that the old us is gone.
+    pub fn burn(&mut self, quiet: Option<Duration>) -> Result<usize, Box<dyn Error>> {
+        let told = self.peer_count();
+        let (note, was) = (self.engine.burn(now()), self.quiet.take());
+        let Some(d) = quiet else {
+            if was.is_some() { self.quiet = was; self.come_back()?; } else { self.renew(self.finder.is_some())?; }
+            return Ok(told);
+        };
+        self.spread(note, None);
+        self.showing = None;
+        let radio = was.as_ref().map_or(self.radio_on, |q| q.radio);
+        let (open, find, fixed) = was.map_or_else(|| (self.open, self.finder.is_some(), self.fixed.clone()), |q| (q.open, q.find, q.fixed));
+        let t = now();
+        self.quiet = Some(Quiet { until: t + GOODBYE + d.as_secs(), leaving: Some(t + if told > 0 { GOODBYE } else { 0 }), open, find, radio, fixed });
+        Ok(told)
+    }
+    /// When we'll be back, if we've gone quiet.
+    pub fn quiet_until(&self) -> Option<u64> { self.quiet.as_ref().map(|q| q.until) }
+    /// Why nothing can be sent now, if so. Without this it would be lost without a word.
+    pub fn hushed(&self) -> Option<&'static str> { self.quiet.is_some().then_some("Not sent. You're quiet after becoming someone new. Come back first.") }
+    /// Go quiet right from the start, because the app was closed in the middle of it.
+    pub fn stay_quiet(&mut self, until: u64) -> Result<(), Box<dyn Error>> {
+        self.quiet = Some(Quiet { until, leaving: None, open: self.open, find: self.finder.is_some(), radio: true, fixed: self.fixed.clone() });
+        self.vanish()
+    }
+    fn vanish(&mut self) -> Result<(), Box<dyn Error>> {
+        // What we carry for others would give us away: hardly anyone holds exactly the same.
+        self.engine.drop_carried();
+        if let Some(r) = &self.radio { let _ = r.cmds.send(BtCmd::Off); }
+        (self.open, self.finder, self.fixed) = (false, None, vec![]);
+        self.renew(false)
+    }
+    /// Come back, whether or not it's time.
+    pub fn come_back(&mut self) -> Result<(), Box<dyn Error>> {
+        let Some(q) = self.quiet.take() else { return Ok(()) };
+        if q.leaving.is_some() { self.engine.drop_carried(); }
+        (self.open, self.fixed) = (q.open, q.fixed);
+        self.renew(q.find)?;
+        if q.radio { self.bluetooth(true); }
+        Ok(())
+    }
+    /// Start the network part afresh, with the same people and messages.
+    fn renew(&mut self, find: bool) -> Result<(), Box<dyn Error>> {
         let blank = Engine::new(murmur::Node::random(self.engine.node.policy));
         let engine = std::mem::replace(&mut self.engine, blank);
-        let radio = self.radio.take();
+        let (radio, radio_on, quiet) = (self.radio.take(), self.radio_on, self.quiet.take());
         // Any free port; the old one could give us away.
         let nets = self.nets;
         let host = if self.open { "0.0.0.0" } else { "127.0.0.1" };
-        *self = Session::start(engine, format!("/ip4/{host}/tcp/0").parse()?, &self.crowd.clone(), self.finder.is_some(), self.fixed.clone())?;
+        *self = Session::start(engine, format!("/ip4/{host}/tcp/0").parse()?, &self.crowd.clone(), find, self.fixed.clone())?;
         if let Some(r) = &radio { let _ = r.cmds.send(BtCmd::Renew); }
         self.radio = radio;
         self.nets = nets;
+        (self.radio_on, self.quiet) = (radio_on, quiet);
         Ok(())
     }
     pub fn hand_out(&mut self, plan: Id, pieces: Vec<(Option<Key>, Vec<u8>)>) { let out = self.engine.hand_out(plan, pieces, now()); self.done(out); }
 
     /// Turn Bluetooth on or off.
     pub fn bluetooth(&mut self, on: bool) {
+        if let Some(q) = &mut self.quiet { q.radio = on; if on { return; } }
+        self.radio_on = on;
         match (&self.radio, on) {
             (None, true) => { let r = bt::start(self.crowd.link_key()); self.attach(r); }
             (Some(r), _) => { let _ = r.cmds.send(if on { BtCmd::On } else { BtCmd::Off }); }
@@ -220,7 +280,7 @@ impl Session {
         self.port = None;
         if let Ok(l) = self.swarm.listen_on(Multiaddr::empty().with(Protocol::Ip4(Ipv4Addr::UNSPECIFIED)).with(Protocol::Tcp(0))) { self.listener = l; }
     }
-    pub fn attach(&mut self, r: Radio) { self.radio = Some(r); }
+    pub fn attach(&mut self, r: Radio) { self.radio = Some(r); self.radio_on = true; }
     fn small(&self, id: LinkId, m: &Small) {
         if let (Some(r), Ok(b)) = (&self.radio, postcard::to_stdvec(m)) { let _ = r.cmds.send(BtCmd::Send(id, b)); }
     }
@@ -326,6 +386,13 @@ impl Session {
     }
 
     fn on_tick(&mut self) -> Vec<Update> {
+        if let Some(q) = &mut self.quiet {
+            let t = now();
+            let back = q.until <= t;
+            let done = if back { self.come_back() } else if q.leaving.is_some_and(|l| l <= t) { q.leaving = None; self.vanish() } else { Ok(()) };
+            if let Err(e) = done { return vec![Update::Note(format!("The network didn't restart: {e}. Close murmur and open it again."))]; }
+            if back { return vec![Update::Note("The quiet time is over. You're back.".into())]; }
+        }
         self.sync_in = self.sync_in.saturating_sub(1);
         let out = self.engine.tick(now());
         let events = self.done(out);

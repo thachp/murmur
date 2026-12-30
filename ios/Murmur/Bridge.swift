@@ -854,14 +854,21 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func back(id: String) throws 
     
     /**
-     * Become someone new: forget everyone and every message.
+     * Become someone new: forget everyone and every message. `quiet`: vanish for
+     * about 20 minutes first, so the old and new are hard to link.
+     * Returns how many nearby were told to stop trusting the old one.
      */
-    func burn() throws 
+    func burn(quiet: Bool) throws  -> UInt32
     
     /**
      * Returns how many people can't get it yet. They will if they turn up within the hour.
      */
     func chat(text: String, to: String?) throws  -> UInt32
+    
+    /**
+     * End the quiet time early.
+     */
+    func comeBack() throws 
     
     func lock() throws 
     
@@ -992,14 +999,18 @@ open func back(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_l
 }
     
     /**
-     * Become someone new: forget everyone and every message.
+     * Become someone new: forget everyone and every message. `quiet`: vanish for
+     * about 20 minutes first, so the old and new are hard to link.
+     * Returns how many nearby were told to stop trusting the old one.
      */
-open func burn()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+open func burn(quiet: Bool)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_burn(
-            self.uniffiCloneHandle(),uniffiCallStatus
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(quiet),uniffiCallStatus
     )
-}
+})
 }
     
     /**
@@ -1014,6 +1025,17 @@ open func chat(text: String, to: String?)throws  -> UInt32  {
         FfiConverterOptionString.lower(to),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * End the quiet time early.
+     */
+open func comeBack()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_come_back(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
 open func lock()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2181,6 +2203,10 @@ public struct Snapshot: Equatable, Hashable {
     public var canLock: Bool
     public var near: UInt32
     public var need: UInt32
+    /**
+     * We've gone quiet after becoming someone new, until then.
+     */
+    public var quiet: UInt64?
     public var myCode: String
     /**
      * None in the open crowd.
@@ -2197,7 +2223,10 @@ public struct Snapshot: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(locked: Bool, triesLeft: UInt32, canLock: Bool, near: UInt32, need: UInt32, myCode: String, 
+    public init(locked: Bool, triesLeft: UInt32, canLock: Bool, near: UInt32, need: UInt32, 
+        /**
+         * We've gone quiet after becoming someone new, until then.
+         */quiet: UInt64?, myCode: String, 
         /**
          * None in the open crowd.
          */crowd: String?, contacts: [Contact], 
@@ -2209,6 +2238,7 @@ public struct Snapshot: Equatable, Hashable {
         self.canLock = canLock
         self.near = near
         self.need = need
+        self.quiet = quiet
         self.myCode = myCode
         self.crowd = crowd
         self.contacts = contacts
@@ -2239,6 +2269,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 canLock: FfiConverterBool.read(from: &buf), 
                 near: FfiConverterUInt32.read(from: &buf), 
                 need: FfiConverterUInt32.read(from: &buf), 
+                quiet: FfiConverterOptionUInt64.read(from: &buf), 
                 myCode: FfiConverterString.read(from: &buf), 
                 crowd: FfiConverterOptionString.read(from: &buf), 
                 contacts: FfiConverterSequenceTypeContact.read(from: &buf), 
@@ -2255,6 +2286,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterBool.write(value.canLock, into: &buf)
         FfiConverterUInt32.write(value.near, into: &buf)
         FfiConverterUInt32.write(value.need, into: &buf)
+        FfiConverterOptionUInt64.write(value.quiet, into: &buf)
         FfiConverterString.write(value.myCode, into: &buf)
         FfiConverterOptionString.write(value.crowd, into: &buf)
         FfiConverterSequenceTypeContact.write(value.contacts, into: &buf)
@@ -2909,6 +2941,30 @@ fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -3337,10 +3393,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_back() != 65131) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_burn() != 62546) {
+    if (uniffi_murmur_phone_checksum_method_phone_burn() != 28205) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_chat() != 36245) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_come_back() != 37416) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_lock() != 19759) {

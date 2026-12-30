@@ -36,7 +36,7 @@ const COMMANDS: &[(&str, &str, &str, bool)] = &[
     ("lock", "", "encrypt everything until you type your passphrase", true),
     ("passphrase", "", "choose one, so you can lock", true),
     ("autolock", "<minutes>", "lock by itself when you stop typing; 0 = off", false),
-    ("burn", "yes", "become someone new: forget everyone and everything here", false),
+    ("burn", "<yes or now>", "become someone new: forget everyone and everything here", false),
     ("help", "", "all commands", true),
     ("panic", "", "wipe everything and leave at once, same as Ctrl+C", true),
     ("quit", "", "same as panic", true),
@@ -165,7 +165,10 @@ impl App {
                 "warn" | "shout" => for (w, h) in HAZARDS { add(w, h.to_string(), false); },
                 "msg" => { let mut n: Vec<_> = self.names.values().collect(); n.sort(); for n in n { add(n, String::new(), false); } }
                 "met" => for (i, k) in self.nearby.iter().enumerate() { if !self.names.contains_key(k) { add(&(i + 1).to_string(), format!("the screen showing {}...", &code(k)[..14]), false); } },
-                "burn" => add("yes", "can't be undone; contacts are told to stop trusting the old you".into(), true),
+                "burn" => if self.s.quiet_until().is_some() { add("back", "stop being quiet, come back now".into(), true) } else {
+                    add("yes", "can't be undone; tells contacts, goes quiet for about 20 minutes".into(), true);
+                    add("now", "can't be undone; no quiet time, so easier to link to the old you".into(), true);
+                },
                 "bluetooth" => { add("on", "look for others by Bluetooth".into(), true); add("off", "stop".into(), true); add("status", "how the connection is doing".into(), true); }
                 "autolock" => for m in ["5", "10", "30", "0"] { add(m, if m == "0" { "off".into() } else { "minutes".into() }, true); },
                 "back" => {
@@ -337,10 +340,12 @@ impl App {
             if COMMANDS.iter().any(|c| c.0 == first.to_lowercase()) {
                 return Err(format!("Not sent. Did you mean the command /{first}? To send it as a message, type: /say {}", clean(line)));
             }
+            if let Some(e) = self.s.hushed() { return Err(format!("{e} Type /burn back")); }
             return self.chat(line, None);
         };
         let (cmd, rest) = line.split_once(' ').unwrap_or((line, ""));
         let rest = rest.trim();
+        if let ("say" | "msg" | "warn" | "shout" | "go" | "back" | "plan" | "share", Some(e)) = (cmd, self.s.hushed()) { return Err(format!("{e} Type /burn back")); }
         match cmd {
             "" => {}
             "help" => out!("{}", help()),
@@ -429,14 +434,21 @@ impl App {
                 self.ask_draft();
             }
             "burn" => {
-                if rest != "yes" { return Err("This forgets everyone you've met and every message, and can't be undone. To do it: /burn yes".into()); }
+                if rest == "back" {
+                    if self.s.quiet_until().is_none() { return Err("You're not quiet.".into()); }
+                    self.s.come_back().map_err(|e| e.to_string())?;
+                    out!("You're back.");
+                    return Ok(true);
+                }
+                let quiet = match rest { "yes" => Some(murmur_app::net::quiet_time()), "now" => None, _ => return Err("This forgets everyone you've met and every message, and can't be undone. /burn yes also goes quiet for about 20 minutes, so nobody sees one person leave as another arrives. /burn now skips that.".into()) };
                 self.names.clear(); self.nearby.clear(); self.shown.clear(); self.looked.clear();
-                let done = self.s.burn().map_err(|e| e.to_string());
+                let done = self.s.burn(quiet).map_err(|e| e.to_string());
                 wipe::scrub_stack();
                 ui::wipe_screen();
                 ui::ask("> ", TALK, false);
-                if let Err(e) = done { return Err(format!("You're someone new, but the network didn't restart: {e}. Leave with Ctrl+C and start again.")); }
-                out!("You're someone new. Everyone you'd met is told to stop trusting the old you, as they come into range.");
+                let told = match done { Ok(n) => n, Err(e) => return Err(format!("You're someone new, but the network didn't restart: {e}. Leave with Ctrl+C and start again.")) };
+                out!("You're someone new. {}", if told > 0 || quiet.is_none() { "Everyone you'd met is told to stop trusting the old you." } else { "Nobody was near to be told, so people you'd met will just stop hearing from the old you." });
+                if let Some(t) = self.s.quiet_until() { out!("Quiet until {}: nothing goes in or out, so no warnings either. To come back sooner: /burn back", plan::clock(t, now())); }
                 out!("{}", grey("* Your computer still has the same network and Bluetooth address, so someone watching closely could link the two."));
             }
             "refuse" => { let id = self.find(rest)?; self.s.engine.node.withhold(&id); out!("Your piece is wiped, unless it already went out."); }

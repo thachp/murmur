@@ -196,6 +196,10 @@ Every time murmur starts, you're a new person. `/burn yes` does the same without
 leaving: it forgets everyone and everything, and tells the people you'd met to stop
 trusting the old you. Use one crowd, and one identity, per group.
 
+murmur then goes quiet for about 20 minutes, with the network and Bluetooth off, so
+nobody sees one person leave as another arrives. Until it's over **no warnings reach
+you**, and you can't send any. `/burn back` ends it early. `/burn now` skips it.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of
@@ -223,8 +227,10 @@ person can still copy or photograph it.
   find out by opening it early together.
 - Clocks: a phone set to the wrong time could release its piece too soon.
 - Within one identity, votes show who acts together. Burning it breaks the link, but costs
-  you your contacts, and your network and Bluetooth addresses stay the same.
-- Burning tells contacts, but not strangers who have seen the old identity.
+  you your contacts. A phone gives itself a new Bluetooth address during the quiet time;
+  a laptop may keep its own, and your network address usually stays the same.
+- Burning tells the contacts in range, but not those out of range, nor strangers who
+  have seen the old identity. Someone watching you in person still sees it's you.
 - An unlocked laptop shows everything. Locking only helps if you do it in time.
 - While locked, memory still holds the key that lets a computer into the crowd's
   network, any spot piece you hold (useless alone), and who you're connected to.
