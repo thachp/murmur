@@ -127,6 +127,8 @@ final class Streets {
 struct StreetMap: UIViewRepresentable {
     let here: CLLocationCoordinate2D
     let marks: [Spot: Alert]
+    /// The square being warned about, if choosing one.
+    var picked: Spot?
     /// Changing it brings the map back to where you are.
     let center: Int
     let tap: (Spot) -> Void
@@ -141,7 +143,8 @@ struct StreetMap: UIViewRepresentable {
         m.minimumZoomLevel = 10
         m.maximumZoomLevel = 18
         m.tintColor = UIColor(Color.sky)
-        m.setCenter(here, zoomLevel: 14.6, animated: false)
+        // While choosing, closer in and on the chosen square.
+        m.setCenter(picked.map(context.coordinator.middle) ?? here, zoomLevel: picked == nil ? 14.6 : 15.2, animated: false)
         let t = UITapGestureRecognizer(target: context.coordinator, action: #selector(Drawer.tapped))
         for g in m.gestureRecognizers ?? [] { if let g = g as? UITapGestureRecognizer, g.numberOfTapsRequired > 1 { t.require(toFail: g) } }
         m.addGestureRecognizer(t)
@@ -166,16 +169,23 @@ struct StreetMap: UIViewRepresentable {
 
     @MainActor final class Drawer: NSObject, @preconcurrency MLNMapViewDelegate {
         var map: StreetMap
-        private var squares: MLNShapeSource?, you: MLNShapeSource?, grid: MLNShapeSource?
+        private var squares: MLNShapeSource?, chosen: MLNShapeSource?, you: MLNShapeSource?, grid: MLNShapeSource?
         init(_ m: StreetMap) { map = m }
 
         private static func cell(_ v: Double) -> Int { Int((v * 1000).rounded(.down)) }
         private func corner(_ s: Spot) -> CLLocationCoordinate2D {
             .init(latitude: Double(Self.cell(map.here.latitude) + s.north) / 1000, longitude: Double(Self.cell(map.here.longitude) + s.east) / 1000)
         }
+        func middle(_ s: Spot) -> CLLocationCoordinate2D {
+            let c = corner(s)
+            return .init(latitude: c.latitude + 0.0005, longitude: c.longitude + 0.0005)
+        }
+        private func outline(_ s: Spot) -> [CLLocationCoordinate2D] {
+            [s, Spot(east: s.east + 1, north: s.north), Spot(east: s.east + 1, north: s.north + 1), Spot(east: s.east, north: s.north + 1), s].map(corner)
+        }
         func mapView(_ m: MLNMapView, didFinishLoading style: MLNStyle) {
-            let g = MLNShapeSource(identifier: "grid", shape: nil), q = MLNShapeSource(identifier: "squares", shape: nil), y = MLNShapeSource(identifier: "you", shape: nil)
-            for s in [g, q, y] { style.addSource(s) }
+            let g = MLNShapeSource(identifier: "grid", shape: nil), q = MLNShapeSource(identifier: "squares", shape: nil), y = MLNShapeSource(identifier: "you", shape: nil), k = MLNShapeSource(identifier: "chosen", shape: nil)
+            for s in [g, q, y, k] { style.addSource(s) }
             let lines = MLNLineStyleLayer(identifier: "grid", source: g)
             lines.lineColor = NSExpression(forConstantValue: UIColor(Color.quiet))
             lines.lineOpacity = NSExpression(forConstantValue: 0.22)
@@ -211,14 +221,21 @@ struct StreetMap: UIViewRepresentable {
             dot.circleColor = NSExpression(forConstantValue: UIColor(Color.sky))
             dot.circleStrokeColor = NSExpression(forConstantValue: UIColor(Color.ink))
             dot.circleStrokeWidth = NSExpression(forConstantValue: 3)
-            for l in [lines, sure, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
-            (grid, squares, you) = (g, q, y)
+            // A tint, so the streets under it stay readable.
+            let tint = MLNFillStyleLayer(identifier: "chosen", source: k), frame = MLNLineStyleLayer(identifier: "chosen-edge", source: k)
+            tint.fillColor = NSExpression(forConstantValue: UIColor(Color.amber))
+            tint.fillOpacity = NSExpression(forConstantValue: 0.3)
+            frame.lineColor = NSExpression(forConstantValue: UIColor(Color.amber))
+            frame.lineWidth = NSExpression(forConstantValue: 3)
+            for l in [lines, tint, frame, sure, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
+            (grid, squares, you, chosen) = (g, q, y, k)
             draw(m)
         }
         func draw(_ m: MLNMapView) {
-            guard let squares, let you, let grid else { return }
+            guard let squares, let you, let grid, let chosen else { return }
+            chosen.shape = map.picked.map { let c = outline($0); return MLNPolygonFeature(coordinates: c, count: UInt(c.count)) }
             squares.shape = MLNShapeCollectionFeature(shapes: map.marks.map { spot, a in
-                let c = [Spot(east: spot.east, north: spot.north), Spot(east: spot.east + 1, north: spot.north), Spot(east: spot.east + 1, north: spot.north + 1), Spot(east: spot.east, north: spot.north + 1), spot].map(corner)
+                let c = outline(spot)
                 let f = MLNPolygonFeature(coordinates: c, count: UInt(c.count))
                 f.attributes = ["sure": a.sure ? 1 : 0, "name": (a.danger?.name ?? "Go") + (a.sure ? "" : "?")]
                 return f

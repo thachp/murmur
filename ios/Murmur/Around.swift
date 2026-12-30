@@ -41,7 +41,7 @@ struct Around: View {
     @Environment(Model.self) private var model
     let position: Position
     @Binding var warning: Spot?
-    @State private var streets = Streets()
+    let streets: Streets
     @State private var center = 0
     @State private var opening = false
 
@@ -62,7 +62,7 @@ struct Around: View {
                             Spacer()
                             if streets.covers != nil { options(here) }
                         }
-                        if !streets.has(here) || streets.progress != nil { offer(here) }
+                        if !streets.has(here) || streets.progress != nil { SaveStreets(streets: streets, here: here) }
                     } else { place }
                     if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.alerts) { a in Row(a: a, away: a.square.flatMap(position.away)) }
@@ -77,23 +77,6 @@ struct Around: View {
             if UserDefaults.standard.string(forKey: "demo") == "streets", let here = position.here { streets.save(around: here, model) }
         }
         #endif
-    }
-    private func offer(_ here: CLLocationCoordinate2D) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let p = streets.progress {
-                Text(streets.megabytes == 0 ? "Finding your streets..." : "Saving the map, \(streets.megabytes) MB").font(.headline)
-                ProgressView(value: p).tint(.sky)
-                Button("Stop") { streets.stop() }.buttonStyle(Small())
-            } else {
-                Text("Save the streets here").font(.headline)
-                Text("Needs internet once. The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
-                HStack {
-                    Button("Save") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
-                    Button("I have the file") { opening = true }.buttonStyle(Small())
-                }
-            }
-        }
-        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }
     private func options(_ here: CLLocationCoordinate2D) -> some View {
         Menu {
@@ -143,6 +126,31 @@ struct Around: View {
     }
 }
 
+/// Offers to save the map of this area, and shows how far along it is.
+struct SaveStreets: View {
+    @Environment(Model.self) private var model
+    let streets: Streets, here: CLLocationCoordinate2D
+    @State private var opening = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let p = streets.progress {
+                Text(streets.megabytes == 0 ? "Finding your streets..." : "Saving the map, \(streets.megabytes) MB").font(.headline)
+                ProgressView(value: p).tint(.sky)
+                Button("Stop") { streets.stop() }.buttonStyle(Small())
+            } else {
+                Text("Save the streets here").font(.headline)
+                Text("Needs internet once. The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
+                HStack {
+                    Button("Save") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
+                    Button("I have the file") { opening = true }.buttonStyle(Small())
+                }
+            }
+        }
+        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+        .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
+    }
+}
+
 /// You in the middle, three squares each way.
 struct Grid7: View {
     let marks: [Spot: Alert], picked: Spot?
@@ -162,7 +170,7 @@ struct Grid7: View {
                 if let a, !a.sure { RoundedRectangle(cornerRadius: 6).stroke(Color.quiet, style: .init(lineWidth: 1.5, dash: [4, 3])) }
                 if picked == s { RoundedRectangle(cornerRadius: 6).stroke(Color.sky, lineWidth: 3) }
                 if let d = a?.danger { Image(systemName: d.icon).foregroundStyle(a?.sure == true ? Color.onAmber : Color.quiet) }
-                else if me { Circle().fill(Color.sky).padding(14) }
+                else if me { VStack(spacing: 2) { Circle().fill(Color.sky).frame(width: 12, height: 12); Text("You").font(.caption2.bold()).foregroundStyle(Color.sky) } }
             }
             .aspectRatio(1, contentMode: .fit)
         }
@@ -180,7 +188,7 @@ struct Warn: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State var spot: Spot
-    let position: Position
+    let position: Position, streets: Streets
     @State private var danger: Danger?
     @State private var everyone = false
     @State private var note = ""
@@ -204,8 +212,16 @@ struct Warn: View {
                         }
                         .font(.subheadline).foregroundStyle(Color.amber)
                     }
-                    Text("Where? \(words(spot).prefix(1).uppercased() + words(spot).dropFirst())").font(.headline).padding(.top, 8)
-                    Grid7(marks: [:], picked: spot) { spot = $0 }.frame(maxWidth: 300)
+                    Text(spot == Spot() ? "Where? Here, or tap another spot" : "Where? The marked spot").font(.headline).padding(.top, 8)
+                    if spot != Spot() { HStack { Text(words(spot) + " of you").font(.subheadline).foregroundStyle(Color.quiet); Spacer(); Button("Use where I am") { spot = Spot() }.font(.subheadline.weight(.semibold)) } }
+                    if let here = position.here, streets.has(here) {
+                        StreetMap(here: here, marks: [:], picked: spot, center: 0) { spot = $0 }
+                            .id(streets.version).frame(height: 300).clipShape(.rect(cornerRadius: 14))
+                            .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(6) }
+                    } else {
+                        Grid7(marks: [:], picked: spot) { spot = $0 }.frame(maxWidth: 300)
+                        if let here = position.here { SaveStreets(streets: streets, here: here) }
+                    }
                     Text("Who can read it?").font(.headline).padding(.top, 8)
                     choice("People you've met", "And people they know, once backed", !everyone) { everyone = false }
                     choice("Everyone nearby", "Strangers too. Not signed by you", everyone) { everyone = true }

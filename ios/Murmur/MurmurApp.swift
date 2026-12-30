@@ -72,13 +72,14 @@ struct Cover: View {
 struct Tabs: View {
     @Environment(Model.self) private var model
     @State private var position = Position()
+    @State private var streets = Streets()
     @State private var warning: Spot?
     var body: some View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
         VStack(spacing: 0) {
         TabView(selection: $model.tab) {
-            Around(position: position, warning: $warning).toolbar(.hidden, for: .tabBar).tag(Tab.around)
+            Around(position: position, streets: streets, warning: $warning).toolbar(.hidden, for: .tabBar).tag(Tab.around)
             Chat().toolbar(.hidden, for: .tabBar).tag(Tab.chat)
             Plans().toolbar(.hidden, for: .tabBar).tag(Tab.plans)
             People().toolbar(.hidden, for: .tabBar).tag(Tab.people)
@@ -86,7 +87,7 @@ struct Tabs: View {
         // Below the screens rather than over them, or it hides what's at their bottom.
         if !model.typing { bar.zIndex(1) }
         }
-        .sheet(item: $warning) { Warn(spot: $0, position: position) }
+        .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
