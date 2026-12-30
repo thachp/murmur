@@ -13,7 +13,11 @@ struct MurmurApp: App {
                 .tint(.sky)
                 .foregroundStyle(Color.paper)
                 .preferredColorScheme(.dark)
-                .onChange(of: phase) { _, now in if now == .background { model.left() } }
+                .onChange(of: phase) { _, now in
+                    if now == .background { model.left() }
+                    // Coming back passes through .inactive, so remember it in the model.
+                    if now == .active { model.returned() }
+                }
         }
     }
 }

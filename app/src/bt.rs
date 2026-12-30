@@ -177,7 +177,7 @@ pub async fn dialled(links: &Links, wire: &impl Wire, size: usize) -> Ended {
 /// Service and slot names for this crowd.
 pub fn names(crowd: &[u8; 32]) -> [u128; 3] {
     ["service", "in", "out"].map(|n| {
-        let mut b: [u8; 16] = hash("murmur/bt-name/v1", &[crowd, n.as_bytes()])[..16].try_into().expect("16 bytes");
+        let mut b: [u8; 16] = hash("murmur/bt-name/v2", &[crowd, n.as_bytes()])[..16].try_into().expect("16 bytes");
         b[6] = b[6] & 0x0f | 0x40; // shaped like any random identifier
         b[8] = b[8] & 0x3f | 0x80;
         u128::from_be_bytes(b)

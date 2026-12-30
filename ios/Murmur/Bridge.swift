@@ -671,6 +671,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func refuse(id: String) throws 
     
+    /**
+     * Call when the app is back on screen.
+     */
+    func resumed() 
+    
     func setPassphrase(pass: String) throws 
     
     /**
@@ -836,6 +841,17 @@ open func refuse(id: String)throws   {try rustCallWithError(FfiConverterTypeOops
     uniffi_murmur_phone_fn_method_phone_refuse(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Call when the app is back on screen.
+     */
+open func resumed()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_resumed(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -2556,6 +2572,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_refuse() != 10473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_resumed() != 62239) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_set_passphrase() != 10941) {

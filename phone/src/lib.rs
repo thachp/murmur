@@ -267,8 +267,8 @@ impl Phone {
         std::thread::Builder::new().name("murmur".into()).stack_size(4 << 20).spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
             rt.block_on(async move {
-                // No Wi-Fi on phones yet, so the network part only listens to itself.
-                let s = match Session::start(Engine::new(Node::random(policy)), "/ip4/127.0.0.1/tcp/0".parse().expect("valid"), &c, false, vec![]) {
+                // Phones may not search on Wi-Fi, so people met by Bluetooth are told where we are.
+                let s = match Session::start(Engine::new(Node::random(policy)), "/ip4/0.0.0.0/tcp/0".parse().expect("valid"), &c, false, vec![]) {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
@@ -336,6 +336,8 @@ impl Phone {
     }
     /// Erase everything and stop. Close the app afterwards.
     pub fn wipe(&self) { self.run(|a| a.over = true); }
+    /// Call when the app is back on screen.
+    pub fn resumed(&self) { self.run(|a| a.s.resumed()); }
     /// How Bluetooth is doing; the answer arrives as a note.
     pub fn status(&self) { self.run(|a| a.s.bluetooth_status()); }
 }

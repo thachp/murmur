@@ -22,8 +22,10 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 
 ## What's different from the laptop version
 
-- **Bluetooth only.** Finding people over Wi-Fi needs a permission Apple grants
-  case by case, to paid accounts. A laptop with both on bridges the two.
+- **Bluetooth introduces, Wi-Fi speeds up.** Searching on Wi-Fi needs a permission Apple
+  grants case by case. So devices first meet by Bluetooth, privately swap Wi-Fi addresses,
+  and connect directly if they're on the same network. The iPhone asks once to allow this.
+  Without it, Bluetooth still works.
 - **It has to be open on screen.** iPhones pause apps in the background, and iOS may
   close a paused app. Everything is kept in memory only, so your contacts and
   messages are gone then.

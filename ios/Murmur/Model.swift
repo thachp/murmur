@@ -55,7 +55,14 @@ final class Model {
         Task { try? await Task.sleep(for: .seconds(6)); if note == text { note = nil } }
     }
 
+    @ObservationIgnored private var away = false
+    func returned() {
+        guard away else { return }
+        away = false
+        Task { await act { $0.resumed() } }
+    }
     func left() {
+        away = true
         guard lockOnLeaving, now.canLock, !now.locked, let phone else { return }
         let app = UIApplication.shared
         var ticket = UIBackgroundTaskIdentifier.invalid

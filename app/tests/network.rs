@@ -384,3 +384,28 @@ async fn someone_reached_by_wifi_and_bluetooth_counts_once() {
     }
     assert!(said.contains(&(1, 1)) && said.iter().all(|c| c.0 <= 1), "{said:?}");
 }
+
+/// Phones can't search on Wi-Fi, so Bluetooth has to introduce them.
+#[tokio::test]
+async fn bluetooth_introduces_people_on_the_same_wifi() {
+    let room = Room::default();
+    let c = Crowd::open();
+    let mut v = vec![];
+    for i in 1..=3u8 {
+        let mut s = Session::start(Engine::new(node()), "/ip4/0.0.0.0/tcp/0".parse().unwrap(), &c, false, vec![]).unwrap();
+        // Two on one network, one on another.
+        s.nets = match i { 1 => || vec![("127.0.0.1".parse().unwrap(), "255.255.255.0".parse().unwrap())], 2 => || vec![("127.0.0.2".parse().unwrap(), "255.255.255.0".parse().unwrap())], _ => || vec![("127.0.9.1".parse().unwrap(), "255.255.255.0".parse().unwrap())] };
+        s.attach(room.enter(c.link_key()));
+        v.push(s);
+    }
+    until(&mut v, "introduced", |v| v[0].wifi_count() == 1 && v[1].wifi_count() == 1).await;
+    assert_eq!(v[2].wifi_count(), 0);
+    // Bluetooth goes away; the two keep talking.
+    for s in &mut v[..2] { s.bluetooth(false); }
+    let (id, _) = v[0].say(Body::Warning { hazard: Hazard::Gas, square: (1, 1), note: "x".into(), at: now() });
+    let _ = id;
+    until(&mut v[..2], "still connected", |v| v[0].peer_count() == 1 && v[1].peer_count() == 1).await;
+    // A phone that was paused listens again and is still reachable.
+    v[0].resumed();
+    until(&mut v[..1], "listening again", |v| !v[0].listeners().is_empty()).await;
+}

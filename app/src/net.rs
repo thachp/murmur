@@ -6,12 +6,12 @@ use crate::engine::{Engine, Envelope, Event, Out, Private};
 use crate::{bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
 use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
     request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
-    connection_limits, noise, tcp, yamux, Multiaddr, PeerId, StreamProtocol, Swarm};
+    connection_limits, noise, tcp, yamux, core::transport::ListenerId, Multiaddr, PeerId, StreamProtocol, Swarm};
 use murmur::{Body, Id, Key};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
-use std::{collections::HashMap, error::Error, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::HashMap, error::Error, net::Ipv4Addr, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 /// Bytes of envelopes per request; libp2p refuses requests over 1 MiB.
 const BATCH: usize = 500_000;
@@ -41,7 +41,19 @@ pub enum Wire {
 /// The same three messages, packed smaller for Bluetooth.
 #[derive(Serialize, Deserialize)]
 enum Small { Item(Envelope), Have(Vec<[u8; 8]>), Hello(Key), /// Our network name, so someone reached by Wi-Fi too isn't counted twice.
-    Me(Vec<u8>) }
+    Me(Vec<u8>), /// Where we can be reached on Wi-Fi, for those on the same network.
+    At(Vec<([u8; 4], u16)>) }
+/// Our own networks: address and mask.
+pub type Nets = fn() -> Vec<(Ipv4Addr, Ipv4Addr)>;
+/// Private networks only, like home Wi-Fi or a hotspot.
+fn private_nets() -> Vec<(Ipv4Addr, Ipv4Addr)> {
+    if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter_map(|i| match i.addr { if_addrs::IfAddr::V4(a) if a.ip.is_private() => Some((a.ip, a.netmask)), _ => None }).collect()
+}
+fn same_net(ip: Ipv4Addr, nets: &[(Ipv4Addr, Ipv4Addr)]) -> bool {
+    nets.iter().any(|(own, mask)| ip != *own && u32::from(ip) & u32::from(*mask) == u32::from(*own) & u32::from(*mask))
+}
+/// Most addresses read from one introduction.
+const MAX_AT: usize = 4;
 /// Limits per sync over Bluetooth, which moves only a few messages a second.
 const BT_HAVE: usize = 300;
 const BT_ITEMS: usize = 25;
@@ -93,6 +105,11 @@ pub struct Session {
     /// The count last reported, and the one waiting to prove it's steady.
     told: (usize, usize),
     maybe: (usize, usize),
+    /// Our listener takes connections from other devices, not just this one.
+    open: bool,
+    listener: ListenerId,
+    /// Replaced in tests, which have only one machine.
+    pub nets: Nets,
 }
 
 pub fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_secs() }
@@ -134,16 +151,19 @@ impl Session {
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(24 * 3600)))
             .build();
-        swarm.listen_on(listen)?;
+        let open = !listen.iter().any(|p| matches!(p, Protocol::Ip4(a) if a.is_loopback()));
+        let listener = swarm.listen_on(listen)?;
         for a in &fixed { let _ = swarm.dial(a.clone()); }
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0) })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets })
     }
 
     /// Different computers and phones connected right now.
     pub fn peer_count(&self) -> usize { self.peers.len() + self.links.keys().filter(|l| self.same.get(l).map_or(true, |p| !self.peers.contains_key(p))).count() }
+    /// Those reached over the network rather than Bluetooth.
+    pub fn wifi_count(&self) -> usize { self.peers.len() }
     /// The same, but only once it has held for a moment, so it doesn't jump about.
     pub fn steady_count(&self) -> usize { self.told.0 }
 
@@ -154,10 +174,12 @@ impl Session {
         let engine = std::mem::replace(&mut self.engine, blank);
         let radio = self.radio.take();
         // Any free port; the old one could give us away.
-        let host = if self.finder.is_some() { "0.0.0.0" } else { "127.0.0.1" };
+        let nets = self.nets;
+        let host = if self.open { "0.0.0.0" } else { "127.0.0.1" };
         *self = Session::start(engine, format!("/ip4/{host}/tcp/0").parse()?, &self.crowd.clone(), self.finder.is_some(), self.fixed.clone())?;
         if let Some(r) = &radio { let _ = r.cmds.send(BtCmd::Renew); }
         self.radio = radio;
+        self.nets = nets;
         Ok(())
     }
     pub fn hand_out(&mut self, plan: Id, pieces: Vec<(Option<Key>, Vec<u8>)>) { let out = self.engine.hand_out(plan, pieces, now()); self.done(out); }
@@ -173,6 +195,31 @@ impl Session {
     fn is_showing(&self) -> bool { self.showing.map_or(false, |t| t.elapsed() < SHOW_FOR) }
     /// Ask for a note on how the radio is doing. False if it was never on.
     pub fn bluetooth_status(&self) -> bool { self.radio.as_ref().map_or(false, |r| r.cmds.send(BtCmd::Status).is_ok()) }
+    /// Tell someone met by Bluetooth where to find us on Wi-Fi, which is much faster.
+    /// Sealed to them by the link; nothing about it is sent on the Wi-Fi itself.
+    fn introduce(&self, id: LinkId) {
+        let Some(port) = self.port.filter(|_| self.open) else { return };
+        let at: Vec<_> = (self.nets)().into_iter().take(MAX_AT).map(|(ip, _)| (ip.octets(), port)).collect();
+        if !at.is_empty() { self.small(id, &Small::At(at)); }
+    }
+    fn introduced(&mut self, id: LinkId, at: Vec<([u8; 4], u16)>) {
+        let Some(p) = self.same.get(&id).copied() else { return };
+        if !self.open || self.peers.contains_key(&p) || p == *self.swarm.local_peer_id() { return; }
+        // Only our own network, or a stranger could have us call anywhere they like.
+        let nets = (self.nets)();
+        let good: Vec<Multiaddr> = at.into_iter().take(MAX_AT).filter(|(ip, port)| *port != 0 && same_net((*ip).into(), &nets))
+            .map(|(ip, port)| Multiaddr::empty().with(Protocol::Ip4(ip.into())).with(Protocol::Tcp(port))).collect();
+        let Some(first) = good.first() else { return };
+        self.found.insert(p, (first.clone(), Instant::now()));
+        let _ = self.swarm.dial(libp2p::swarm::dial_opts::DialOpts::peer_id(p).addresses(good).build());
+    }
+    /// Phones close our listener while the app is paused. Call when it's back.
+    pub fn resumed(&mut self) {
+        if !self.open { return; }
+        self.swarm.remove_listener(self.listener);
+        self.port = None;
+        if let Ok(l) = self.swarm.listen_on(Multiaddr::empty().with(Protocol::Ip4(Ipv4Addr::UNSPECIFIED)).with(Protocol::Tcp(0))) { self.listener = l; }
+    }
     pub fn attach(&mut self, r: Radio) { self.radio = Some(r); }
     fn small(&self, id: LinkId, m: &Small) {
         if let (Some(r), Ok(b)) = (&self.radio, postcard::to_stdvec(m)) { let _ = r.cmds.send(BtCmd::Send(id, b)); }
@@ -181,7 +228,7 @@ impl Session {
     fn on_bt(&mut self, e: BtEvent) -> Vec<Update> {
         match e {
             BtEvent::Note(n) => vec![Update::Note(n)],
-            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.small_sync(id); vec![] }
+            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.introduce(id); self.small_sync(id); vec![] }
             BtEvent::Down(id) => { self.links.remove(&id); self.same.remove(&id); vec![] }
             BtEvent::Msg(id, b) => {
                 let cost = 1.0 + b.len() as f64 / 1000.0;
@@ -193,6 +240,7 @@ impl Session {
                 match m {
                     Small::Hello(k) => vec![Update::Hello(k)],
                     Small::Me(p) => { if let Ok(p) = PeerId::from_bytes(&p) { self.same.insert(id, p); } vec![] }
+                    Small::At(at) => { self.introduced(id, at); vec![] }
                     Small::Item(env) => self.arrived(vec![env], Via::Bt(id)),
                     Small::Have(ids) => {
                         for env in self.engine.missing_short(&ids.into_iter().collect(), BT_ITEMS, now()) { self.small(id, &Small::Item(env)); }
@@ -284,7 +332,7 @@ impl Session {
         self.bt_sync_in = self.bt_sync_in.saturating_sub(1);
         if self.bt_sync_in == 0 {
             self.bt_sync_in = rand::thread_rng().gen_range(BT_SYNC_EVERY);
-            for id in self.links.keys() { self.small_sync(*id); }
+            for id in self.links.keys() { self.introduce(*id); self.small_sync(*id); }
         }
         if self.sync_in == 0 {
             self.sync_in = rand::thread_rng().gen_range(SYNC_EVERY);
@@ -330,6 +378,7 @@ impl Session {
         match ev {
             SwarmEvent::NewListenAddr { address, .. } => {
                 self.port = address.iter().find_map(|p| if let Protocol::Tcp(p) = p { Some(p) } else { None }).or(self.port);
+                for id in self.links.keys() { self.introduce(*id); }
                 vec![Update::Listening(address)]
             }
             SwarmEvent::ConnectionEstablished { peer_id, num_established, .. } if num_established.get() == 1 => {
@@ -349,5 +398,19 @@ impl Session {
             }
             _ => vec![],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_addresses_on_our_own_network_are_called() {
+        let nets = [("192.168.1.20".parse().unwrap(), "255.255.255.0".parse().unwrap())];
+        let ok = |s: &str| same_net(s.parse().unwrap(), &nets);
+        assert!(ok("192.168.1.7"));
+        for bad in ["192.168.2.7", "8.8.8.8", "127.0.0.1", "10.0.0.1", "192.168.1.20"] { assert!(!ok(bad), "{bad}"); }
+        assert!(!same_net("192.168.1.7".parse().unwrap(), &[]));
+        assert!(private_nets().iter().all(|(ip, _)| ip.is_private()));
     }
 }

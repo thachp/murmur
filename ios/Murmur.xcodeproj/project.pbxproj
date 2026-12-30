@@ -180,6 +180,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = murmur;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "murmur passes messages between phones by Bluetooth, without internet.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "murmur connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet. Nothing is recorded.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show how far away a danger is. Your position is only sent if you send a warning, and then only as a square of about 100 meters.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -212,6 +213,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = murmur;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "murmur passes messages between phones by Bluetooth, without internet.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "murmur connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet. Nothing is recorded.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show how far away a danger is. Your position is only sent if you send a warning, and then only as a square of about 100 meters.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

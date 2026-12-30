@@ -325,6 +325,11 @@ void uniffi_murmur_phone_fn_method_phone_plan(uint64_t ptr, RustBuffer p, RustCa
 void uniffi_murmur_phone_fn_method_phone_refuse(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_RESUMED
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_RESUMED
+void uniffi_murmur_phone_fn_method_phone_resumed(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_PASSPHRASE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_PASSPHRASE
 void uniffi_murmur_phone_fn_method_phone_set_passphrase(uint64_t ptr, RustBuffer pass, RustCallStatus *_Nonnull out_status
@@ -751,6 +756,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_plan(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REFUSE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REFUSE
 uint16_t uniffi_murmur_phone_checksum_method_phone_refuse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_RESUMED
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_RESUMED
+uint16_t uniffi_murmur_phone_checksum_method_phone_resumed(void
     
 );
 #endif
