@@ -23,7 +23,7 @@ terminal in the download folder, and run:
 
 The files aren't signed, so Windows and Mac will warn you. On Windows choose
 "More info", then "Run anyway". On a Mac, allow it under System Settings,
-Privacy & Security. `SHA256SUMS.txt` lets you check a download arrived intact.
+Privacy & Security. The `.sha256` files let you check a download arrived intact.
 
 Or build it yourself with [Rust](https://rustup.rs):
 
