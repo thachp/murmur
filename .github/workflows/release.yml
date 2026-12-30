@@ -1,11 +1,16 @@
-# Tests every push. Pushing a tag like v0.2.0 also builds the app and
-# attaches it to a GitHub release.
+# Tests and builds every push. Creating a release on GitHub with a new tag
+# like v0.2.0 also attaches the files to it.
 name: build
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
+
+# A newer push replaces a build still waiting on the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
@@ -64,6 +69,9 @@ jobs:
             echo quit | "out/${{ matrix.name }}" --need 2 | tee log.txt
             grep -q "murmur PROTOTYPE" log.txt
           fi
+      # Every build can be downloaded from its page under Actions (sign-in needed).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ matrix.name }}", path: "out/${{ matrix.name }}", if-no-files-found: error, retention-days: 30 }
       # Each file goes up on its own, so a slow machine doesn't hold up the rest.
       - if: startsWith(github.ref, 'refs/tags/')
         env:
