@@ -39,8 +39,8 @@ struct Spot: Hashable, Identifiable { var east = 0, north = 0; var id: Self { se
 
 struct Around: View {
     @Environment(Model.self) private var model
-    @State private var position = Position()
-    @State private var warning: Spot?
+    let position: Position
+    @Binding var warning: Spot?
     @State private var streets = Streets()
     @State private var center = 0
     @State private var opening = false
@@ -69,7 +69,6 @@ struct Around: View {
                 }
                 .padding(16)
             }
-            Button("Send a warning") { warning = Spot() }.buttonStyle(Big()).disabled(position.here == nil).padding(.horizontal, 16).padding(.bottom, 24)
         }
         .background(Color.ink)
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
@@ -77,9 +76,7 @@ struct Around: View {
         .onAppear {
             if UserDefaults.standard.string(forKey: "demo") == "streets", let here = position.here { streets.save(around: here, model) }
         }
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
-        .sheet(item: $warning) { Warn(spot: $0, position: position) }
     }
     private func offer(_ here: CLLocationCoordinate2D) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -200,6 +197,13 @@ struct Warn: View {
                                 .accessibilityAddTraits(danger == d ? .isSelected : [])
                         }
                     }
+                    if position.here == nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(position.refused ? "Location is off. Turn it on in Settings, so others know where this is." : "Your location is needed, so others know where this is.")
+                            if !position.refused { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
+                        }
+                        .font(.subheadline).foregroundStyle(Color.amber)
+                    }
                     Text("Where? \(words(spot).prefix(1).uppercased() + words(spot).dropFirst())").font(.headline).padding(.top, 8)
                     Grid7(marks: [:], picked: spot) { spot = $0 }.frame(maxWidth: 300)
                     Text("Who can read it?").font(.headline).padding(.top, 8)
@@ -210,7 +214,7 @@ struct Warn: View {
                 }
                 .padding(16)
             }
-            .safeAreaInset(edge: .bottom) { Button("Send warning", action: send).buttonStyle(Big()).disabled(danger == nil).padding(16).background(Color.ink) }
+            .safeAreaInset(edge: .bottom) { Button("Send warning", action: send).buttonStyle(Big()).disabled(danger == nil || position.here == nil).padding(16).background(Color.ink) }
             .background(Color.ink)
             .navigationTitle("Send a warning").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

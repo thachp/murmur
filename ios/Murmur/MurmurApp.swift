@@ -71,34 +71,33 @@ struct Cover: View {
 
 struct Tabs: View {
     @Environment(Model.self) private var model
-    @State private var meeting = false
+    @State private var position = Position()
+    @State private var warning: Spot?
     var body: some View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
         TabView(selection: $model.tab) {
-            Around().toolbar(.hidden, for: .tabBar).tag(Tab.around)
+            Around(position: position, warning: $warning).toolbar(.hidden, for: .tabBar).tag(Tab.around)
             Chat().toolbar(.hidden, for: .tabBar).tag(Tab.chat)
             Plans().toolbar(.hidden, for: .tabBar).tag(Tab.plans)
             People().toolbar(.hidden, for: .tabBar).tag(Tab.people)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if !model.typing { bar } }
-        .fullScreenCover(isPresented: $meeting) { Meet() }
+        .sheet(item: $warning) { Warn(spot: $0, position: position) }
         #if DEBUG
-        .onAppear { if ["scan", "mycode"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
     }
     private var bar: some View {
         HStack(spacing: 0) {
             item(.around, "Map", "map")
             item(.chat, "Chat", "bubble.left")
-            Button { meeting = true } label: {
-                Image(systemName: "qrcode.viewfinder").font(.system(size: 30, weight: .medium)).foregroundStyle(Color.onSky)
-                    .frame(width: 66, height: 66).background(Color.sky, in: .circle)
-                    .overlay(alignment: .topTrailing) { if !model.now.nearby.isEmpty { Circle().fill(Color.amber).frame(width: 16, height: 16).overlay { Circle().stroke(Color.ink, lineWidth: 3) } } }
-                    .padding(5).background(Color.ink, in: .circle)
+            Button { warning = Spot() } label: {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 28)).foregroundStyle(Color.onAmber)
+                    .frame(width: 66, height: 66).background(Color.amber, in: .circle).padding(5).background(Color.ink, in: .circle)
             }
             .buttonStyle(.plain).offset(y: -18).padding(.bottom, -22).frame(width: 88)
-            .accessibilityLabel(model.now.nearby.isEmpty ? "Meet someone" : "Meet someone. A code is being shown nearby")
+            .accessibilityLabel("Send a warning")
             item(.plans, "Plans", "flag")
             item(.people, "People", "person.2")
         }
@@ -109,6 +108,7 @@ struct Tabs: View {
         let on = model.tab == t
         return Button { model.tab = t } label: {
             VStack(spacing: 3) { Image(systemName: icon).symbolVariant(on ? .fill : .none).font(.system(size: 21)).frame(height: 26); Text(name).font(.caption2.weight(.medium)) }
+                .overlay(alignment: .topTrailing) { if t == .people, !model.now.nearby.isEmpty { Circle().fill(Color.sky).frame(width: 9, height: 9).offset(x: 6) } }
                 .foregroundStyle(on ? Color.sky : Color.quiet).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])

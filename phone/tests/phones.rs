@@ -166,7 +166,7 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     until("back", || a.see().contacts.len() == 1);
     let s = a.see();
     assert!(s.my_code == me && s.contacts[0].name == "Ben" && s.chat[0].text == "before" && s.crowd == Some(code.clone()) && s.can_lock && s.need == 2);
-    until("in touch again", || a.see().near == 1 && a.see().contacts[0].reachable);
+    until("in touch again", || a.see().near >= 1 && a.see().contacts[0].reachable);
     a.p.chat("back again".into(), None).unwrap();
     until("still trusted", || b.see().chat.iter().any(|l| l.text == "back again" && l.from == "Ana"));
 

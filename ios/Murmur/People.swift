@@ -5,6 +5,7 @@ struct People: View {
     @Environment(Model.self) private var model
     @State private var sheet: Open?
     @State private var burning = false
+    @State private var meeting = false
     enum Open: String, Identifiable { case invite, passphrase; var id: Self { self } }
 
     var body: some View {
@@ -12,14 +13,14 @@ struct People: View {
         let now = model.now
         VStack(spacing: 0) {
             Header(title: "People", under: now.contacts.count == 1 ? "1 person you've met" : "\(now.contacts.count) people you've met")
+            Button { meeting = true } label: { Label(now.nearby.isEmpty ? "Meet someone" : "Meet someone: code shown nearby", systemImage: "qrcode.viewfinder") }.buttonStyle(Big(fill: .sky, text: .onSky)).padding(.horizontal, 16).padding(.bottom, 8)
             List {
                 if CBManager.authorization == .denied {
                     Section { Text("Bluetooth is off for murmur. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
                 }
-                Section {
-                    if now.contacts.isEmpty { Text("Nobody yet. The round button scans someone's code.").foregroundStyle(Color.quiet) }
+                if !now.contacts.isEmpty { Section {
                     ForEach(now.contacts) { c in LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } } }
-                }
+                } }
                 Section {
                     if now.crowd == nil { LabeledContent("Crowd", value: "Open") } else { Button("Invite to this crowd") { sheet = .invite } }
                 }
@@ -41,6 +42,10 @@ struct People: View {
         .confirmationDialog("Forget everyone you've met and every message? People you've met are told to stop trusting the old you.", isPresented: $burning, titleVisibility: .visible) {
             Button("Become someone new", role: .destructive) { Task { await model.act { try $0.burn() } } }
         }
+        .fullScreenCover(isPresented: $meeting) { Meet() }
+        #if DEBUG
+        .onAppear { if ["scan", "mycode"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
+        #endif
         .sheet(item: $sheet) { s in
             switch s {
             case .invite: Invite(crowd: now.crowd ?? "")

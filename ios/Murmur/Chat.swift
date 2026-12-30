@@ -52,7 +52,7 @@ struct Chat: View {
     }
     private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.now.contacts.isEmpty }
     private var empty: String {
-        if model.now.contacts.isEmpty { return "Meet someone first. The round button scans their code." }
+        if model.now.contacts.isEmpty { return "Meet someone first. Scan their code under People." }
         return to == nil ? "Only people you've met can read this." : "Only the two of you can read this."
     }
     private func chip(_ name: String, _ c: Contact?) -> some View {
