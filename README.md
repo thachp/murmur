@@ -165,7 +165,7 @@ Use the table to compare rules, not to predict a real protest.
 
 ## Bluetooth
 
-Mac and Windows only, and new. Type `/bluetooth on` on both computers. They then
+Mac, Windows and iPhone, and new. Type `/bluetooth on` on both computers. They then
 connect without any shared network, usually within 10 to 30 metres. The same
 crowd code and sealed messages apply. A computer with both Wi-Fi and Bluetooth on
 passes messages between the two, even ones it can't read.
@@ -178,8 +178,7 @@ passes messages between the two, even ones it can't read.
   computer's own name**, which often contains yours. Rename it first.
 - The open crowd always uses the same names, so anyone can recognise it.
 
-The link itself has connected a real Mac to a real Windows laptop, but keeping it up
-has so far only been tested with a pretend radio. If nothing gets through, `/bluetooth
+It has carried chat between a real Mac and a real Windows laptop. If nothing gets through, `/bluetooth
 status` says how it's doing. `cargo run --release -p bt-test` checks the
 real radios of two computers without murmur.
 
@@ -213,7 +212,8 @@ person can still copy or photograph it.
   to each other. That pattern is unusual and could be singled out.
 - A leaked crowd code can't be changed. Start a new crowd.
 - Direct neighbours can often tell which messages started with you.
-- Same network or Bluetooth range only. No Tor, no phones.
+- Same network or Bluetooth range only. No Tor. The [iPhone app](ios/README.md) is brand new and
+  Bluetooth only; there's no Android app yet.
 - Someone can join under many network addresses to get around the flood limit.
 - Grey warnings can still steer people: fake "police" squares on three sides
   push a crowd towards the fourth. The app must make clear they may be false.

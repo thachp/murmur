@@ -189,7 +189,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../target/ios/$(PLATFORM_NAME)";
-				OTHER_LDFLAGS = "-lmurmur_phone";
+				OTHER_LDFLAGS = "-lmurmur_phone -framework CoreBluetooth -framework Foundation -framework Security -framework SystemConfiguration";
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.thachp.murmur";
 				PRODUCT_NAME = murmur;
 				PRODUCT_MODULE_NAME = Murmur;
@@ -221,7 +221,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../target/ios/$(PLATFORM_NAME)";
-				OTHER_LDFLAGS = "-lmurmur_phone";
+				OTHER_LDFLAGS = "-lmurmur_phone -framework CoreBluetooth -framework Foundation -framework Security -framework SystemConfiguration";
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.thachp.murmur";
 				PRODUCT_NAME = murmur;
 				PRODUCT_MODULE_NAME = Murmur;

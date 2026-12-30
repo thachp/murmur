@@ -20,7 +20,7 @@ jobs:
         run: |
           xcodebuild -version
           set -o pipefail
-          xcodebuild -project ios/Murmur.xcodeproj -scheme Murmur -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error:|error\[|Compiling murmur|\*\* BUILD" 
+          xcodebuild -project ios/Murmur.xcodeproj -scheme Murmur -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee full.log | grep -E "error:|error\[|Compiling murmur|\*\* BUILD" || { grep -B2 -A40 -E 'Undefined symbols|duplicate symbol' full.log | cut -c1-300 | head -80; exit 1; } 
       - name: Build for the simulator
         run: |
           set -o pipefail
