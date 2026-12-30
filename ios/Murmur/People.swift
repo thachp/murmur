@@ -15,6 +15,7 @@ struct People: View {
             Header(title: "People", under: now.contacts.count == 1 ? "1 person you've met" : "\(now.contacts.count) people you've met")
             Button { meeting = true } label: { Label(now.nearby.isEmpty ? "Meet someone" : "Meet someone: code shown nearby", systemImage: "qrcode.viewfinder") }.buttonStyle(Big(fill: .sky, text: .onSky)).padding(.horizontal, 16).padding(.bottom, 8)
             List {
+                Group {
                 if CBManager.authorization == .denied {
                     Section { Text("Bluetooth is off for murmur. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
                 }
@@ -35,6 +36,8 @@ struct People: View {
                     Button("Bluetooth status") { Task { await model.act { $0.status() } } }
                     Button("Become someone new", role: .destructive) { burning = true }
                 }
+                }
+                .listRowBackground(Color.panel)
             }
             .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }

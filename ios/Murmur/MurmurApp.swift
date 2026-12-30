@@ -76,13 +76,16 @@ struct Tabs: View {
     var body: some View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
+        VStack(spacing: 0) {
         TabView(selection: $model.tab) {
             Around(position: position, warning: $warning).toolbar(.hidden, for: .tabBar).tag(Tab.around)
             Chat().toolbar(.hidden, for: .tabBar).tag(Tab.chat)
             Plans().toolbar(.hidden, for: .tabBar).tag(Tab.plans)
             People().toolbar(.hidden, for: .tabBar).tag(Tab.people)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !model.typing { bar } }
+        // Below the screens rather than over them, or it hides what's at their bottom.
+        if !model.typing { bar.zIndex(1) }
+        }
         .sheet(item: $warning) { Warn(spot: $0, position: position) }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
