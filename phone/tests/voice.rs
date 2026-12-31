@@ -2,8 +2,8 @@
 use murmur_phone::voice::Voice;
 #[test]
 fn speech_becomes_text() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../voice/");
-    let v = Voice::load(format!("{dir}words.tzf.gz"), format!("{dir}speech.onnx.gz")).unwrap();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../ios/Murmur/Voice/");
+    let v = Voice::load(format!("{dir}words.pack"), format!("{dir}speech.pack")).unwrap();
     // Skip the header of the sound file.
     let wav = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/speech.wav")).unwrap();
     let said = v.text(wav[78..].to_vec(), "en".into()).unwrap().to_lowercase();

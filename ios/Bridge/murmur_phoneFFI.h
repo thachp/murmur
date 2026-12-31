@@ -581,6 +581,26 @@ double uniffi_murmur_phone_fn_method_mapcutter_progress(uint64_t ptr, RustCallSt
 uint64_t uniffi_murmur_phone_fn_method_mapcutter_size(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_VOICE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_VOICE
+uint64_t uniffi_murmur_phone_fn_clone_voice(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FREE_VOICE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FREE_VOICE
+void uniffi_murmur_phone_fn_free_voice(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_VOICE_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_VOICE_LOAD
+uint64_t uniffi_murmur_phone_fn_constructor_voice_load(RustBuffer words, RustBuffer speech, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_VOICE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_VOICE_TEXT
+RustBuffer uniffi_murmur_phone_fn_method_voice_text(uint64_t ptr, RustBuffer sound, RustBuffer language, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_CROWD_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_CROWD_QR
 RustBuffer uniffi_murmur_phone_fn_func_crowd_qr(RustBuffer code, RustCallStatus *_Nonnull out_status
@@ -1139,6 +1159,12 @@ uint16_t uniffi_murmur_phone_checksum_method_mapcutter_size(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_VOICE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_VOICE_TEXT
+uint16_t uniffi_murmur_phone_checksum_method_voice_text(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_PHONE_START
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_PHONE_START
 uint16_t uniffi_murmur_phone_checksum_constructor_phone_start(void
@@ -1148,6 +1174,12 @@ uint16_t uniffi_murmur_phone_checksum_constructor_phone_start(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_MAPCUTTER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_MAPCUTTER_NEW
 uint16_t uniffi_murmur_phone_checksum_constructor_mapcutter_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_VOICE_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_VOICE_LOAD
+uint16_t uniffi_murmur_phone_checksum_constructor_voice_load(void
     
 );
 #endif

@@ -2,10 +2,12 @@ import SwiftUI
 
 struct Chat: View {
     @Environment(Model.self) private var model
+    @Environment(\.scenePhase) private var phase
     /// Nil: everyone we've met.
     @State private var to: Contact?
     @State private var text = ""
     @FocusState private var typing: Bool
+    @State private var ear = Ear()
 
     let position: Position
 
@@ -55,23 +57,35 @@ struct Chat: View {
             .defaultScrollAnchor(lines.isEmpty ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(to.map { "Message only \($0.name)" } ?? "Message \(model.now.contacts.count) people you've met", text: $text, axis: .vertical)
-                    // Off, so the phone doesn't learn words from here.
-                    .autocorrectionDisabled().lineLimit(1...5).focused($typing)
-                    .padding(.horizontal, 18).padding(.vertical, 12).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
-                Button(action: send) { Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 48, height: 48).foregroundStyle(Color.onSky).background(Color.sky, in: .circle) }
-                    .accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
+                if ear.doing == .nothing {
+                    TextField(to.map { "Message only \($0.name)" } ?? "Message \(model.now.contacts.count) people you've met", text: $text, axis: .vertical)
+                        // Off, so the phone doesn't learn words from here.
+                        .autocorrectionDisabled().lineLimit(1...5).focused($typing)
+                        .padding(.horizontal, 18).padding(.vertical, 12).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
+                } else {
+                    HStack {
+                        Text(ear.doing == .writing ? "Writing it down..." : "Listening, \(Ear.longest - ear.seconds) seconds left").monospacedDigit()
+                        Spacer(minLength: 0)
+                        if ear.doing == .listening { Button("Cancel") { ear.cancel() } }
+                    }
+                    .padding(.horizontal, 18).frame(minHeight: 48).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
+                }
+                if text.isEmpty { Mic(ear: ear, on: !model.now.contacts.isEmpty) { [was = to?.code] t in if was == nil || was == to?.code { text = t } } } else {
+                    Button(action: send) { Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 48, height: 48).foregroundStyle(Color.onSky).background(Color.sky, in: .circle) }
+                        .accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
+                }
             }
             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
         .onChange(of: typing) { _, on in model.typing = on }
-        .onDisappear { model.typing = false }
+        .onDisappear { model.typing = false; ear.cancel() }
+        .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
         .onChange(of: model.now.contacts) { _, all in 
             guard let t = to else { return }
             to = all.first { $0.code == t.code }
             // They're gone. What was meant for them alone must not go to everyone.
-            if to == nil { text = "" }
+            if to == nil { text = ""; ear.cancel() }
         }
     }
     private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.now.contacts.isEmpty }

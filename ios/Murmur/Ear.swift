@@ -1,0 +1,117 @@
+import AVFoundation
+import SwiftUI
+
+/// Typing by speaking. The sound stays in memory, becomes text on this phone, and is gone.
+@MainActor @Observable
+final class Ear {
+    enum Doing { case nothing, listening, writing }
+    private(set) var doing = Doing.nothing
+    private(set) var seconds = 0
+    static let longest = 60
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private var heard: Heard?
+    @ObservationIgnored private var voice: Task<Voice, Error>?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+
+    func start(_ model: Model, full: @escaping () -> Void) {
+        guard doing == .nothing else { return }
+        switch AVAudioApplication.shared.recordPermission {
+        case .undetermined: Task { _ = await AVAudioApplication.requestRecordPermission() }; return
+        case .denied: return model.say("Turn on the microphone for murmur in Settings to type by speaking.")
+        default: break
+        }
+        do {
+            let s = AVAudioSession.sharedInstance()
+            try s.setCategory(.record, mode: .measurement)
+            try s.setActive(true)
+            let from = engine.inputNode.outputFormat(forBus: 0)
+            guard from.sampleRate > 0, let h = Heard(from: from) else { return model.say("The microphone didn't start.") }
+            engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: from) { b, _ in h.take(b) }
+            heard = h
+            try engine.start()
+        } catch { end(); return model.say("The microphone didn't start.") }
+        doing = .listening
+        seconds = 0
+        // Ready by the time they've finished speaking.
+        voice = Task.detached(priority: .userInitiated) {
+            guard let w = Bundle.main.path(forResource: "words", ofType: "pack"), let s = Bundle.main.path(forResource: "speech", ofType: "pack") else { throw Oops.Say(text: "The files for voice typing are missing.") }
+            return try Voice.load(words: w, speech: s)
+        }
+        clock = Task {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; seconds += 1; if seconds >= Self.longest { return full() } }
+        }
+    }
+    /// Stop listening. The words, or nil if there weren't any.
+    func finish(_ model: Model) async -> String? {
+        guard doing == .listening, let voice, let sound = heard?.done() else { return nil }
+        end()
+        doing = .writing
+        defer { doing = .nothing }
+        do {
+            let v = try await voice.value
+            let t = try await Task.detached(priority: .userInitiated) { try v.text(sound: sound, language: "en") }.value
+            if t.isEmpty { model.say("No words heard. Hold the button while you speak.") }
+            return t.isEmpty ? nil : t
+        } catch { model.tell(error); return nil }
+    }
+    func cancel() { guard doing == .listening else { return }; end(); doing = .nothing }
+    private func end() {
+        clock?.cancel()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        heard = nil
+        voice = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+/// Collects sound in the form the core wants. Filled from the audio system's own thread.
+private final class Heard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data(capacity: 32_000 * (Ear.longest + 2))
+    private let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
+    private let change: AVAudioConverter
+    init?(from: AVAudioFormat) { guard let c = AVAudioConverter(from: from, to: to) else { return nil }; change = c }
+    func take(_ b: AVAudioPCMBuffer) {
+        guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * 16_000 / b.format.sampleRate) + 64) else { return }
+        var given = false
+        change.convert(to: out, error: nil) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return b
+        }
+        guard let p = out.int16ChannelData?[0], out.frameLength > 0 else { return }
+        lock.withLock { data.append(UnsafeBufferPointer(start: p, count: Int(out.frameLength))) }
+    }
+    func done() -> Data { lock.withLock { defer { data.resetBytes(in: 0..<data.count); data = Data() }; return Data(data) } }
+}
+
+/// Hold it while speaking, or tap once to start and once to stop.
+struct Mic: View {
+    @Environment(Model.self) private var model
+    let ear: Ear, on: Bool
+    let words: (String) -> Void
+    @State private var since: Date?
+    var body: some View {
+        let busy = ear.doing == .listening
+        ZStack {
+            if ear.doing == .writing { ProgressView() } else { Image(systemName: busy ? "stop.fill" : "mic.fill").font(.title3.bold()) }
+        }
+        .frame(width: 48, height: 48).foregroundStyle(busy ? Color.onCoral : Color.onSky).background(busy ? Color.coral : Color.sky, in: .circle).scaleEffect(busy && since != nil ? 1.25 : 1)
+        .animation(.snappy, value: since)
+        .opacity(on ? 1 : 0.4)
+        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+            guard on, since == nil else { return }
+            since = .now
+            if ear.doing == .nothing { ear.start(model, full: stop) } else { stop() }
+        }.onEnded { _ in
+            // A quick tap leaves it on.
+            if let s = since, s.timeIntervalSinceNow < -0.6 { stop() }
+            since = nil
+        })
+        .accessibilityElement().accessibilityLabel(busy ? "Stop and write it down" : "Type by speaking").accessibilityAddTraits(.isButton)
+        .accessibilityAction { if !on { return }; if busy { stop() } else { ear.start(model, full: stop) } }
+    }
+    private func stop() { Task { if let t = await ear.finish(model) { words(t) } } }
+}

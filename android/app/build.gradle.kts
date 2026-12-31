@@ -13,6 +13,8 @@ android {
         versionCode = 1
         versionName = "0.1"
     }
+    // Already packed as tightly as it gets.
+    androidResources { noCompress += "pack" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -25,8 +27,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
-    // The map's look and lettering, shared with the iPhone app.
-    sourceSets["main"].assets.srcDir("../../ios/Murmur/Map")
+    // The map's look and lettering, and the voice files, shared with the iPhone app.
+    sourceSets["main"].assets.srcDirs("../../ios/Murmur/Map", "../../ios/Murmur/Voice")
     // Google's encrypted list of libraries; nothing we want to add to a file people pass around.
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }

@@ -39,7 +39,7 @@ class Main : ComponentActivity() {
         if (BuildConfig.DEBUG) demo = intent.getStringExtra("demo")
         // No screenshots, and nothing to see in the list of recent apps.
         if (!BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        if (BuildConfig.DEBUG && saved == null) { demo?.let(Model::demo); if (intent.hasExtra("autostart")) Model.start(null, 2) }
+        if (BuildConfig.DEBUG && saved == null) { demo?.let(Model::demo); if (intent.hasExtra("autostart")) { Model.start(null, 2); tryVoice(this) } }
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(0), androidx.activity.SystemBarStyle.dark(0))
         setContent { Murmur { Root() } }
     }

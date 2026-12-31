@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import uniffi.murmur_phone.*
 
 /** Messages, with warnings and plans in between. Those are for everyone, so not in private chats. */
@@ -30,9 +33,13 @@ fun Chat() {
     // Null: everyone we've met.
     var toCode by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
+    val c = LocalContext.current
+    val ear = remember { Ear(c.applicationContext) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ear.cancel() }
+    DisposableEffect(Unit) { onDispose { ear.cancel() } }
     val to = now.contacts.find { it.code == toCode }
     // They're gone. What was meant for them alone must not go to everyone.
-    if (toCode != null && to == null) { toCode = null; text = "" }
+    if (toCode != null && to == null) { toCode = null; text = ""; ear.cancel() }
     val lines = remember(now, toCode) {
         val all = now.chat.filter { it.only == to?.name }.map { Entry("l" + it.id, it.at, it) }.toMutableList()
         if (to == null) {
@@ -71,8 +78,14 @@ fun Chat() {
             }
         }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-            Field(text, if (to != null) "Message only ${to.name}" else "Message ${now.contacts.size} people you've met", Modifier.weight(1f), one = false, round = 24) { text = it }
-            Box(Modifier.size(50.dp).alpha(if (ready) 1f else 0.4f).clip(CircleShape).background(Sky).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) { Icon(Icons.Filled.ArrowUpward, null, tint = OnSky) }
+            if (ear.doing == Ear.Doing.NOTHING) Field(text, if (to != null) "Message only ${to.name}" else "Message ${now.contacts.size} people you've met", Modifier.weight(1f), one = false, round = 24) { text = it }
+            else Row(Modifier.weight(1f).heightIn(min = 50.dp).background(Panel, RoundedCornerShape(24.dp)).border(1.dp, Edge, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
+                if (ear.doing == Ear.Doing.LISTENING) Link("Cancel") { ear.cancel() }
+            }
+            val was = toCode
+            if (text.isEmpty()) Microphone(ear, now.contacts.isNotEmpty()) { if (was == null || was == toCode) text = it }
+            else Box(Modifier.size(50.dp).alpha(if (ready) 1f else 0.4f).clip(CircleShape).background(Sky).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) { Icon(Icons.Filled.ArrowUpward, null, tint = OnSky) }
         }
     }
 }

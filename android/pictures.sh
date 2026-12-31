@@ -27,9 +27,11 @@ sleep 75
 shot streets --es demo around
 adb logcat -d | grep -iE "mbgl|maplibre" | cut -c1-300 | sort -u -k6 | head -30 || true
 shot warnmap --es demo warn
+adb shell mkdir -p /sdcard/Android/data/$id/files; adb push phone/tests/speech.wav /sdcard/Android/data/$id/files/ >/dev/null
 shot real --es autostart yes
 
 crashed
+adb logcat -d -s murmur | grep "said in" | grep "ask not what your country can do" -i && echo "voice typing works" || { echo "voice typing failed"; failed=yes; }
 # Two phones find each other over pretend Bluetooth. Only that: they aren't on the same network.
 adb -s $second install -r -g "$1" >/dev/null
 adb -s $second shell am start -W -n $id/.Main --es autostart yes >/dev/null

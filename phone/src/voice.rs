@@ -12,7 +12,7 @@ const RATE: usize = 16_000;
 pub struct Voice { models: Models }
 #[uniffi::export]
 impl Voice {
-    /// Paths of the two files in `voice/`. Takes a moment.
+    /// Paths of the two files in `ios/Murmur/Voice/`. Takes a moment.
     #[uniffi::constructor]
     pub fn load(words: String, speech: String) -> Result<Arc<Self>, Oops> {
         let read = |p: &str| -> std::io::Result<Vec<u8>> { let mut v = vec![]; flate2::read::GzDecoder::new(std::fs::File::open(p)?).read_to_end(&mut v)?; Ok(v) };
