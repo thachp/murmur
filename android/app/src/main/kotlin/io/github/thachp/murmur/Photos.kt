@@ -119,7 +119,7 @@ fun Attach(took: (Shot) -> Unit) {
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { at -> if (at != null) use { shrink(c.applicationContext, at) } }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) snapping = true else Model.say("Turn on the camera for Nearsay in Settings.") }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) snapping = true else Model.say("Turn on the camera for Crowdhum in Settings.") }
     val has = remember { c.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     Box(Modifier.size(width = 40.dp, height = 50.dp).clip(CircleShape).clickable(!busy, role = Role.Button) { asking = true }.semantics { contentDescription = "Send a photo" }, Alignment.Center) {
         if (busy) CircularProgressIndicator(Modifier.size(22.dp), Quiet) else Icon(Icons.Filled.PhotoIcon, null, Modifier.size(26.dp), Quiet)

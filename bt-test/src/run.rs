@@ -12,7 +12,7 @@ type Res<T> = Result<T, Box<dyn Error + Send + Sync>>;
 const SERVICE: Uuid = Uuid::from_u128(0x6d75726d_7572_4254_8e57_000000000001);
 const INBOX: Uuid = Uuid::from_u128(0x6d75726d_7572_4254_8e57_000000000002);
 const OUTBOX: Uuid = Uuid::from_u128(0x6d75726d_7572_4254_8e57_000000000003);
-/// What one sealed Nearsay message weighs for up to 16 readers.
+/// What one sealed Crowdhum message weighs for up to 16 readers.
 const MURMUR_SIZE: usize = 3131;
 /// Every Bluetooth LE device can carry pieces this small.
 const SMALLEST: usize = 20;
@@ -177,7 +177,7 @@ fn report(s: &Score) {
     line("The other computer reached us", &s.heard);
     line("Found the other computer", &s.found);
     line("Short message there and back", &s.short);
-    line("Full-size Nearsay message there and back", &s.long);
+    line("Full-size Crowdhum message there and back", &s.long);
     println!("====================================================");
 }
 

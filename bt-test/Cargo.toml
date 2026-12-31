@@ -2,7 +2,7 @@
 name = "bt-test"
 version = "0.1.0"
 edition = "2021"
-description = "Checks whether two computers can swap messages over Bluetooth. Not part of Nearsay itself."
+description = "Checks whether two computers can swap messages over Bluetooth. Not part of Crowdhum itself."
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 btleplug = "0.13.7"

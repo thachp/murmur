@@ -1,4 +1,4 @@
-# Nearsay
+# Crowdhum
 
 Called murmur until the end of 2026. The code, the project's address and what phones say to each other
 still use that name, so versions from before and after the change work together.
@@ -19,10 +19,10 @@ terminal in the download folder, and run:
 
 | Computer | Command |
 |---|---|
-| Windows (PowerShell) | `.\nearsay-windows.exe --need 2` |
-| Mac, Apple chip | `chmod +x nearsay-mac-apple-silicon && ./nearsay-mac-apple-silicon --need 2` |
-| Mac, Intel chip | `chmod +x nearsay-mac-intel && ./nearsay-mac-intel --need 2` |
-| Linux | `chmod +x nearsay-linux && ./nearsay-linux --need 2` |
+| Windows (PowerShell) | `.\crowdhum-windows.exe --need 2` |
+| Mac, Apple chip | `chmod +x crowdhum-mac-apple-silicon && ./crowdhum-mac-apple-silicon --need 2` |
+| Mac, Intel chip | `chmod +x crowdhum-mac-intel && ./crowdhum-mac-intel --need 2` |
+| Linux | `chmod +x crowdhum-linux && ./crowdhum-linux --need 2` |
 
 The files aren't signed, so Windows and Mac will warn you. On Windows choose
 "More info", then "Run anyway". On a Mac, allow it under System Settings,
@@ -73,11 +73,11 @@ People in the same crowd share a code, passed on in person. Everything on the ne
 
 - "I'm here" packets look random, vary in length, and use a port that differs per
   crowd. Once connected, a computer sends one only every minute or more.
-- Connections are scrambled from the first byte, so nothing names Nearsay or libp2p.
+- Connections are scrambled from the first byte, so nothing names Crowdhum or libp2p.
   Someone without the code can't connect or tell which crowd it is.
 
 In a test with four machines and all traffic recorded, the previous version showed
-`_p2p` and other telltale words. This one showed none, and a machine running Nearsay
+`_p2p` and other telltale words. This one showed none, and a machine running Crowdhum
 without the code found nobody.
 
 Messages hop from peer to peer, strangers included, but strangers can't read them:
@@ -181,7 +181,7 @@ passes messages between the two, even ones it can't read.
 
 - It's slow: a few messages a second at best. Warnings and chat are fine.
 - On a Mac, use the Terminal app and allow it to use Bluetooth when asked. Some
-  other terminals can't ask, and the Mac will close Nearsay instead.
+  other terminals can't ask, and the Mac will close Crowdhum instead.
 - Bluetooth names come from the crowd code and look random, but **anyone nearby can
   still see that your computer has Bluetooth on, follow its signal, and maybe read the
   computer's own name**, which often contains yours. Rename it first.
@@ -189,7 +189,7 @@ passes messages between the two, even ones it can't read.
 
 It has carried chat between a real Mac and a real Windows laptop. If nothing gets through, `/bluetooth
 status` says how it's doing. `cargo run --release -p bt-test` checks the
-real radios of two computers without Nearsay.
+real radios of two computers without Crowdhum.
 
 ## Plans
 
@@ -201,11 +201,11 @@ holds the exact place, except for any piece they kept.
 
 ## Starting over
 
-Every time Nearsay starts, you're a new person. `/burn yes` does the same without
+Every time Crowdhum starts, you're a new person. `/burn yes` does the same without
 leaving: it forgets everyone and everything, and tells the people you'd met to stop
 trusting the old you. Use one crowd, and one identity, per group.
 
-Nearsay then goes quiet for about 20 minutes, with the network and Bluetooth off, so
+Crowdhum then goes quiet for about 20 minutes, with the network and Bluetooth off, so
 nobody sees one person leave as another arrives. Until it's over **no warnings reach
 you**, and you can't send any. `/burn back` ends it early. `/burn now` skips it.
 
@@ -219,7 +219,7 @@ person can still copy or photograph it.
 The phone apps also have a **public chat**, for people you haven't met. "Chat with people nearby" on the
 first screen goes straight there, without a code:
 
-- Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with Nearsay.
+- Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with Crowdhum.
 - Your messages there aren't tied to you. They're signed with a passing key, shown to others as
   a name like "Guest K7QJ", that changes after 3 hours. Nobody can choose their name, so nobody can pose as a friend.
 - One name can write 5 messages a minute, and you can hide a name. When space runs out, the phone next to
@@ -238,7 +238,7 @@ knows them by. Versions from before replies don't show them.
 - Only the picture itself is sent. Where and when it was taken, the phone's model and any small preview
   are removed before sending, and again when it arrives. **What's in the picture still shows**: faces, street
   signs, the view from a window.
-- One taken with Nearsay isn't saved to your photos. Like messages, photos are erased after 3 hours, but the
+- One taken with Crowdhum isn't saved to your photos. Like messages, photos are erased after 3 hours, but the
   other person can still copy one.
 - Laptops and versions from before photos pass them on without showing them.
 
@@ -247,8 +247,8 @@ Hashtags like `#food` can be tapped to see only the messages with them. They're 
 ## Known gaps
 
 - **Hiding has limits.** Anyone with the crowd code, including a plant, can see the
-  network address of everyone in that crowd. The open crowd hides nothing from anyone running Nearsay.
-- Someone watching the whole network can't see it is Nearsay by name, but can still
+  network address of everyone in that crowd. The open crowd hides nothing from anyone running Crowdhum.
+- Someone watching the whole network can't see it is Crowdhum by name, but can still
   notice computers sending random-looking packets to everyone and talking directly
   to each other. That pattern is unusual and could be singled out.
 - A leaked crowd code can't be changed. Start a new crowd.
@@ -272,10 +272,10 @@ Hashtags like `#food` can be tapped to see only the messages with them. They're 
 - While locked, memory still holds the key that lets a computer into the crowd's
   network, any spot piece you hold (useless alone), and who you're connected to.
 - Text you paste, such as a contact code and name, can linger in memory after locking,
-  up to about 1,000 characters. Typed text doesn't. Leaving Nearsay clears it.
+  up to about 1,000 characters. Typed text doesn't. Leaving Crowdhum clears it.
 - Putting a computer to sleep or hibernating can write memory to disk. Use full-disk
-  encryption, and exit Nearsay first. Some terminals also save what they showed.
-- The download itself, and your terminal's command history, show that you have Nearsay.
+  encryption, and exit Crowdhum first. Some terminals also save what they showed.
+- The download itself, and your terminal's command history, show that you have Crowdhum.
 - Whoever holds a seized, unlocked computer can read what's on it, and open traffic
   recorded in about the last 3 hours. Older recordings can't be opened (see below).
   Key pieces for meeting spots are the exception: anyone who gets the plan can open those.

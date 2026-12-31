@@ -59,7 +59,7 @@ struct Modes: View {
             Image(systemName: "gearshape.fill").font(.system(size: 20)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(Color.raised, in: .circle)
         }
         .accessibilityLabel("Settings")
-        .confirmationDialog("Erase everything and close Nearsay? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Erase everything", role: .destructive) { model.wipe() } }
+        .confirmationDialog("Erase everything and close Crowdhum? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Erase everything", role: .destructive) { model.wipe() } }
     }
 }
 
@@ -77,7 +77,7 @@ struct HoldToWipe: View {
             .onLongPressGesture(minimumDuration: 1, maximumDistance: 60) { model.wipe() } onPressingChanged: { holding = $0 }
             .accessibilityElement().accessibilityLabel("Wipe everything").accessibilityAddTraits(.isButton)
             .accessibilityAction { asking = true }
-            .confirmationDialog("Erase everything and close Nearsay? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Wipe everything", role: .destructive) { model.wipe() } }
+            .confirmationDialog("Erase everything and close Crowdhum? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Wipe everything", role: .destructive) { model.wipe() } }
     }
 }
 

@@ -229,7 +229,7 @@ mod radio {
         tokio::spawn(async move { if let Err(x) = find(links, ids, on).await { let _ = ev.send(BtEvent::Note(format!("Can't look for others by Bluetooth: {x}."))); } });
         Radio { cmds, events }
     }
-    const OFF: &str = if PHONE { "Bluetooth is off, or Nearsay isn't allowed to use it" } else { "Bluetooth is off, or your terminal isn't allowed to use it" };
+    const OFF: &str = if PHONE { "Bluetooth is off, or Crowdhum isn't allowed to use it" } else { "Bluetooth is off, or your terminal isn't allowed to use it" };
     const PHONE: bool = cfg!(target_os = "ios");
     /// How long to wait for Bluetooth to come on. On a phone, someone may still be reading the question that asks for it.
     const PATIENCE: Duration = Duration::from_secs(if PHONE { 3600 } else { 30 });

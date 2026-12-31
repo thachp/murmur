@@ -12,7 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 
-/** Keeps Nearsay running with the screen off. Android insists on showing a notice for it. */
+/** Keeps Crowdhum running with the screen off. Android insists on showing a notice for it. */
 class Stay : Service() {
     private var awake: PowerManager.WakeLock? = null
     override fun onBind(i: Intent?): IBinder? = null
@@ -20,7 +20,7 @@ class Stay : Service() {
         // After a crash there's nothing left to keep running.
         if (!Model.running) { stopSelf(); return START_NOT_STICKY }
         channels(this)
-        val n = Notification.Builder(this, ON).setSmallIcon(R.drawable.bird).setContentTitle("Nearsay is on").setContentIntent(open(this)).setOngoing(true).build()
+        val n = Notification.Builder(this, ON).setSmallIcon(R.drawable.bird).setContentTitle("Crowdhum is on").setContentIntent(open(this)).setOngoing(true).build()
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) else startForeground(1, n) } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         // Links to others die within seconds if the processor sleeps.
         if (awake == null) awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "murmur:near").apply { acquire() }

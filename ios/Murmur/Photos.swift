@@ -56,7 +56,7 @@ struct Attach: View {
     }
     private func snap() {
         Task {
-            if await AVCaptureDevice.requestAccess(for: .video) { snapping = true } else { model.say("Turn on the camera for Nearsay in Settings.") }
+            if await AVCaptureDevice.requestAccess(for: .video) { snapping = true } else { model.say("Turn on the camera for Crowdhum in Settings.") }
         }
     }
     private func use(_ load: @escaping () async -> Data?) async {

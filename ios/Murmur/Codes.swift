@@ -25,7 +25,7 @@ struct Lens: View {
             if AVCaptureDevice.default(for: .video) == nil { Text("No camera here").foregroundStyle(Color.quiet) }
             else if allowed == .authorized { Camera(seen: seen) }
             else if allowed == .notDetermined { ProgressView().task { _ = await AVCaptureDevice.requestAccess(for: .video); allowed = AVCaptureDevice.authorizationStatus(for: .video) } }
-            else { Text("Turn on the camera for Nearsay in Settings.").padding(30) }
+            else { Text("Turn on the camera for Crowdhum in Settings.").padding(30) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.panel)
         .overlay { Corners().stroke(Color.sky, style: .init(lineWidth: 5, lineCap: .round, lineJoin: .round)).frame(width: 230, height: 230).accessibilityHidden(true) }

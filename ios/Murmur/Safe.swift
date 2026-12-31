@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// What Nearsay keeps between runs, once there's a passphrase: one encrypted file,
+/// What Crowdhum keeps between runs, once there's a passphrase: one encrypted file,
 /// and a secret in the phone's own safe without which the file is useless.
 enum Safe {
     private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "murmur", kSecAttrAccount: "file"]

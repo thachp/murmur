@@ -108,7 +108,7 @@ private fun Modes() = Box {
             Modifier.semantics { toggleableState = if (risk) ToggleableState.On else ToggleableState.Off }, trailingIcon = { Icon(if (risk) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = if (risk) Sky else Quiet) })
         DropdownMenuItem({ Say("Erase everything", 16, Coral, bold = true) }, { open = false; asking = true })
     }
-    if (asking) Ask("Erase everything and close Nearsay? It can't be undone.", "Erase everything" to { Model.wipe() }) { asking = false }
+    if (asking) Ask("Erase everything and close Crowdhum? It can't be undone.", "Erase everything" to { Model.wipe() }) { asking = false }
 }
 
 /** Needs a full second, so a pocket can't do it. */
@@ -121,7 +121,7 @@ fun HoldToWipe() {
         .pointerInput(Unit) { detectTapGestures(onPress = { holding = true; if (withTimeoutOrNull(1000) { tryAwaitRelease() } == null) Model.wipe(); holding = false }) }
         .clearAndSetSemantics { contentDescription = "Wipe everything"; role = Role.Button; onClick { asking = true; true } }
         .padding(horizontal = 16.dp), Alignment.Center) { Say("Hold to wipe", 15, OnCoral, bold = true) }
-    if (asking) Ask("Erase everything and close Nearsay? It can't be undone.", "Wipe everything" to { Model.wipe() }) { asking = false }
+    if (asking) Ask("Erase everything and close Crowdhum? It can't be undone.", "Wipe everything" to { Model.wipe() }) { asking = false }
 }
 
 /** A question with one or more dangerous answers. */

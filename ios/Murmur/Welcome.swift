@@ -10,7 +10,7 @@ struct Welcome: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                HStack(spacing: 14) { Flock().frame(width: 64, height: 64); Text("Nearsay").font(.system(size: 44, weight: .bold)).tracking(-1.5).accessibilityAddTraits(.isHeader) }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 60)
+                HStack(spacing: 14) { Flock().frame(width: 64, height: 64); Text("Crowdhum").font(.system(size: 44, weight: .bold)).tracking(-1.5).accessibilityAddTraits(.isHeader) }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 60)
                 Text("Chat and warnings without internet.").font(.title3).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 36)
                 if joining {
                     TextField("Crowd code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled().font(.title3.monospaced())
@@ -26,7 +26,7 @@ struct Welcome: View {
                     }
                     Button("Join with a crowd code") { joining = true }.buttonStyle(model.highRisk ? Big() : Big(fill: .raised, text: .paper))
                     Button("Start a new crowd") { go(newCrowdCode()) }.buttonStyle(Big(fill: .raised, text: .paper))
-                    if model.highRisk { Button("Open crowd, visible to anyone with Nearsay") { go(nil) }.font(.subheadline).frame(minHeight: 44) }
+                    if model.highRisk { Button("Open crowd, visible to anyone with Crowdhum") { go(nil) }.font(.subheadline).frame(minHeight: 44) }
                     Stepper(value: $need, in: 2...6) {
                         VStack(alignment: .leading) { Text("\(need) people to confirm a warning") }
                     }

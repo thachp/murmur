@@ -50,7 +50,7 @@ pub fn strip(b: &[u8]) -> Option<Vec<u8>> {
         }
     }
 }
-pub fn fingerprint(jpeg: &[u8]) -> [u8; 32] { hash("nearsay/photo/v0", &[jpeg]) }
+pub fn fingerprint(jpeg: &[u8]) -> [u8; 32] { hash("murmur/photo/v0", &[jpeg]) }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Shot { got: BTreeMap<u8, Vec<u8>>, since: u64, /// The message that goes with it has been here.
