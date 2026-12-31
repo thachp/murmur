@@ -1626,6 +1626,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func meetAgain(code: String, name: String) throws 
     
+    /**
+     * The photo in this message, or None while it isn't all here.
+     */
+    func photo(id: String) throws  -> Data?
+    
     func plan(p: NewPlan) throws 
     
     /**
@@ -1657,6 +1662,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * Save now. The app is about to go to the background.
      */
     func save() 
+    
+    /**
+     * Only to people we've met. `jpeg`: at most `max_photo()` bytes. Whatever else is in the file, such as
+     * where it was taken, is removed.
+     */
+    func sendPhoto(jpeg: Data, to: String?, re: String?) throws  -> UInt32
     
     func setPassphrase(pass: String) throws 
     
@@ -1863,6 +1874,19 @@ open func meetAgain(code: String, name: String)throws   {try rustCallWithError(F
 }
 }
     
+    /**
+     * The photo in this message, or None while it isn't all here.
+     */
+open func photo(id: String)throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
 open func plan(p: NewPlan)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_plan(
@@ -1941,6 +1965,22 @@ open func save()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Only to people we've met. `jpeg`: at most `max_photo()` bytes. Whatever else is in the file, such as
+     * where it was taken, is removed.
+     */
+open func sendPhoto(jpeg: Data, to: String?, re: String?)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_send_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(jpeg),
+        FfiConverterOptionString.lower(to),
+        FfiConverterOptionString.lower(re),uniffiCallStatus
+    )
+})
 }
     
 open func setPassphrase(pass: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2934,6 +2974,10 @@ public struct Line: Equatable, Hashable {
      * The message it answers.
      */
     public var re: Quote?
+    /**
+     * Set if it's a photo. `text` is empty then.
+     */
+    public var photo: Photo?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2946,7 +2990,10 @@ public struct Line: Equatable, Hashable {
          */only: String?, text: String, at: UInt64, 
         /**
          * The message it answers.
-         */re: Quote?) {
+         */re: Quote?, 
+        /**
+         * Set if it's a photo. `text` is empty then.
+         */photo: Photo?) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -2954,6 +3001,7 @@ public struct Line: Equatable, Hashable {
         self.text = text
         self.at = at
         self.re = re
+        self.photo = photo
     }
 
     
@@ -2978,7 +3026,8 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
                 only: FfiConverterOptionString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf), 
                 at: FfiConverterUInt64.read(from: &buf), 
-                re: FfiConverterOptionTypeQuote.read(from: &buf)
+                re: FfiConverterOptionTypeQuote.read(from: &buf), 
+                photo: FfiConverterOptionTypePhoto.read(from: &buf)
         )
     }
 
@@ -2990,6 +3039,7 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
         FfiConverterString.write(value.text, into: &buf)
         FfiConverterUInt64.write(value.at, into: &buf)
         FfiConverterOptionTypeQuote.write(value.re, into: &buf)
+        FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
     }
 }
 
@@ -3225,6 +3275,86 @@ public func FfiConverterTypePart_lift(_ buf: RustBuffer) throws -> Part {
 #endif
 @Sendable public func FfiConverterTypePart_lower(_ value: Part) -> RustBuffer {
     return FfiConverterTypePart.lower(value)
+}
+
+
+public struct Photo: Equatable, Hashable {
+    /**
+     * Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
+     */
+    public var have: UInt32
+    public var of: UInt32
+    /**
+     * Pieces of our own photo that still have to go out.
+     */
+    public var sending: UInt32
+    /**
+     * The rest won't come any more.
+     */
+    public var lost: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
+         */have: UInt32, of: UInt32, 
+        /**
+         * Pieces of our own photo that still have to go out.
+         */sending: UInt32, 
+        /**
+         * The rest won't come any more.
+         */lost: Bool) {
+        self.have = have
+        self.of = of
+        self.sending = sending
+        self.lost = lost
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Photo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePhoto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Photo {
+        return
+            try Photo(
+                have: FfiConverterUInt32.read(from: &buf), 
+                of: FfiConverterUInt32.read(from: &buf), 
+                sending: FfiConverterUInt32.read(from: &buf), 
+                lost: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Photo, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.have, into: &buf)
+        FfiConverterUInt32.write(value.of, into: &buf)
+        FfiConverterUInt32.write(value.sending, into: &buf)
+        FfiConverterBool.write(value.lost, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePhoto_lift(_ buf: RustBuffer) throws -> Photo {
+    return try FfiConverterTypePhoto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePhoto_lower(_ value: Photo) -> RustBuffer {
+    return FfiConverterTypePhoto.lower(value)
 }
 
 
@@ -4363,6 +4493,30 @@ fileprivate struct FfiConverterOptionTypePart: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePhoto: FfiConverterRustBuffer {
+    typealias SwiftType = Photo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePhoto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePhoto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeQuote: FfiConverterRustBuffer {
     typealias SwiftType = Quote?
 
@@ -4600,6 +4754,16 @@ public func kept(keep: Keep) -> UInt32?  {
     )
 })
 }
+/**
+ * The most bytes a photo may have.
+ */
+public func maxPhoto() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_max_photo(uniffiCallStatus
+    )
+})
+}
 public func newCrowdCode() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -4705,6 +4869,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_kept() != 39939) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_max_photo() != 38618) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_new_crowd_code() != 10613) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4756,6 +4923,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_meet_again() != 28422) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_photo() != 1887) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_plan() != 7763) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4775,6 +4945,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_save() != 18171) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_send_photo() != 58634) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_set_passphrase() != 10941) {

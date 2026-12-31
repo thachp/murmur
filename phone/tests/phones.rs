@@ -342,3 +342,55 @@ fn a_reply_shows_what_it_answers_but_nothing_private_elsewhere() {
     let l = v[2].see().posts.into_iter().find(|l| l.text == "yes").unwrap();
     assert_eq!(l.re.map(|q| (q.mine, q.text)), Some((true, Some("open?".into()))));
 }
+
+/// A JPEG as far as its structure goes, with a place hidden in it.
+fn jpeg(size: usize) -> Vec<u8> {
+    let part = |kind: u8, d: &[u8]| [&[0xff, kind], &((d.len() + 2) as u16).to_be_bytes()[..], d].concat();
+    [&[0xff, 0xd8][..], &part(0xe1, b"Exif GPS 35.68 51.38"), &part(0xc0, &[8, 2, 0, 2, 0, 1, 1, 0x11, 0]), &part(0xda, &[1, 1, 0, 0, 63, 0]), &(0..size).map(|i| (i % 251) as u8).collect::<Vec<_>>(), &[0xff, 0xd9]].concat()
+}
+#[test]
+fn photos_reach_only_whom_they_are_for_and_carry_no_place() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    assert!(v[0].p.send_photo(jpeg(5000), None, None).is_err(), "nobody met yet");
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let ben = v[1].see().my_code;
+    assert!(v[0].p.send_photo(b"not a photo".to_vec(), None, None).is_err() && v[0].p.send_photo(jpeg(max_photo() as usize), None, None).is_err());
+    let all_here = |a: &One, n: usize| a.see().chat.len() == n && a.see().chat.iter().all(|l| l.photo.as_ref().is_some_and(|p| p.have == p.of && p.sending == 0));
+    v[0].p.send_photo(jpeg(9000), Some(ben), None).unwrap();
+    until("on our screen", || v[0].see().chat.len() == 1);
+    let mine = v[0].see().chat[0].clone();
+    assert!(mine.photo.as_ref().unwrap().sending > 0 && mine.text.is_empty(), "goes out bit by bit");
+    until("Ben has it", || all_here(&v[1], 1));
+    let id = v[1].see().chat[0].id.clone();
+    let got = v[1].p.photo(id.clone()).unwrap().unwrap();
+    assert!(got.len() > 9000 && !got.windows(3).any(|w| w == b"GPS"));
+    assert_eq!(v[0].p.photo(id.clone()).unwrap(), Some(got));
+    // Nothing of it reaches Cy, who carried it all.
+    assert!(v[2].see().chat.is_empty() && v[2].p.photo(id.clone()).unwrap().is_none());
+    // To everyone, and an answer to it.
+    v[1].p.send_photo(jpeg(3000), None, None).unwrap();
+    until("Cy has the second", || all_here(&v[2], 1));
+    v[2].p.chat("nice".into(), None, Some(v[2].see().chat[0].id.clone())).unwrap();
+    until("answer", || v[0].see().chat.iter().any(|l| l.re.as_ref().is_some_and(|q| q.text.as_deref() == Some("Photo"))));
+    // Removing the person takes the photos along.
+    v[1].p.remove(v[0].see().my_code).unwrap();
+    assert!(v[1].p.photo(id).unwrap().is_none());
+}
+#[test]
+fn a_photo_reaches_someone_who_turns_up_later_and_survives_a_lock() {
+    let (_rt, v) = room(2, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 1));
+    // Ana has met Ben, but Ben hasn't met Ana yet, so nothing can be sealed for Ben.
+    v[0].p.meet(v[1].see().my_code, "Ben".into()).unwrap();
+    assert_eq!(v[0].p.send_photo(jpeg(9000), None, None), Ok(1));
+    std::thread::sleep(Duration::from_secs(5));
+    v[1].p.meet(v[0].see().my_code, "Ana".into()).unwrap();
+    until("Ben has it after all", || v[1].see().chat.iter().any(|l| l.photo.as_ref().is_some_and(|p| p.have == p.of)));
+    let id = v[1].see().chat[0].id.clone();
+    v[1].p.set_passphrase("correct horse battery".into()).unwrap();
+    v[1].p.lock().unwrap();
+    assert!(v[1].p.photo(id.clone()).ok().flatten().is_none());
+    v[1].p.unlock("correct horse battery".into());
+    assert!(v[1].p.photo(id).unwrap().is_some());
+}

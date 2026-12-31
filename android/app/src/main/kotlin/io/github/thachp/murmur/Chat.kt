@@ -1,5 +1,6 @@
 package io.github.thachp.murmur
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -57,6 +58,8 @@ fun Chat() {
     // Only messages with this hashtag.
     var tag by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
+    // About to be sent, to whoever is in front. Never kept for later.
+    var shot by remember { mutableStateOf<Shot?>(null) }
     // The message being answered, by id.
     var answering by remember { mutableStateOf<String?>(null) }
     val typing = remember { FocusRequester() }
@@ -68,12 +71,12 @@ fun Chat() {
     DisposableEffect(Unit) { onDispose { ear.cancel() } }
     val person = (to as? To.One)?.let { t -> now.contacts.find { it.code == t.code } }
     fun go(next: To) {
-        if (next != to) { ear.cancel(); answering = null; drafts[to] = text; text = drafts[next] ?: ""; to = next }
+        if (next != to) { ear.cancel(); answering = null; shot = null; drafts[to] = text; text = drafts[next] ?: ""; to = next }
         tag = null
     }
     // They're gone. What was meant for them alone must not go to everyone. And in high-risk mode there's no
     // public chat: strangers could use it to send people into a trap.
-    if (to is To.One && person == null || to == To.Anyone && still) { text = ""; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
+    if (to is To.One && person == null || to == To.Anyone && still) { text = ""; shot = null; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
     if (still) drafts.remove(To.Anyone)
     val said = if (to == To.Anyone) now.posts else now.chat.filter { it.only == person?.name }
     val lines = remember(now, to, tag) {
@@ -100,13 +103,18 @@ fun Chat() {
     val answered = said.find { it.id == answering }
     // Is there anyone it could go to?
     val heard = to == To.Anyone || now.contacts.isNotEmpty()
-    val ready = text.isNotBlank() && heard
+    val ready = (text.isNotBlank() || shot != null) && heard
     fun send() {
         if (!ready) return
         val (t, whom) = text to to
         val re = answered?.id
+        val pic = shot
+        // Taken away first, so a second tap can't send it twice.
+        shot = null
         Model.go {
-            val away = if (whom == To.Anyone) { act { it.post(t, re) } ?: return@go; 0u } else act { it.chat(t, (whom as? To.One)?.code, re) } ?: return@go
+            var away = 0u
+            if (pic != null && whom != To.Anyone) away = act { it.sendPhoto(pic.jpeg, (whom as? To.One)?.code, re) } ?: run { if (to == whom) shot = pic; return@go }
+            if (t.isNotBlank()) away = if (whom == To.Anyone) { act { it.post(t, re) } ?: return@go; 0u } else act { it.chat(t, (whom as? To.One)?.code, if (pic == null) re else null) } ?: return@go
             if (answering == re) answering = null
             if (to == whom) text = "" else drafts.remove(whom)
             // Or it would look as if it wasn't sent.
@@ -147,17 +155,20 @@ fun Chat() {
             Say(if (now.crowd == null) "Anyone nearby can read and write here" else "Anyone in your crowd can read and write here", 13, Amber, bold = true)
         }
         if (answered != null) Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Quoted(Quote(answered.from, answered.mine, answered.text), Paper, Sky, Modifier.weight(1f))
+            Quoted(Quote(answered.from, answered.mine, if (answered.photo == null) answered.text else "Photo"), Paper, Sky, Modifier.weight(1f))
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { answering = null }.semantics { contentDescription = "Don't reply to this" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
         }
+        shot?.let { Waiting(it, if (person != null) "Only for ${person.name}" else "For everyone you've met") { shot = null } }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+            // Strangers can't be sent pictures, or send them.
+            if (to != To.Anyone && heard && ear.doing == Ear.Doing.NOTHING) { val whom = to; Attach { if (whom == to) shot = it } }
             if (ear.doing == Ear.Doing.NOTHING) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, round = 24, edge = if (to == To.Anyone) Amber else Edge) { text = it }
             else Row(Modifier.weight(1f).heightIn(min = 50.dp).background(Panel, RoundedCornerShape(24.dp)).border(1.dp, Edge, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
                 if (ear.doing == Ear.Doing.LISTENING) Link("Cancel") { ear.cancel() }
             }
             val was = to
-            if (text.isEmpty()) Microphone(ear, heard) { if (was == to) text = it }
+            if (text.isEmpty() && shot == null) Microphone(ear, heard) { if (was == to) text = it }
             else Box(Modifier.size(50.dp).alpha(if (ready) 1f else 0.4f).clip(CircleShape).background(Sky).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) { Icon(Icons.Filled.ArrowUpward, null, tint = OnSky) }
         }
     }
@@ -192,10 +203,15 @@ private fun Quoted(q: Quote, ink: Color, name: Color, modifier: Modifier = Modif
 @Composable
 private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
     var asking by remember { mutableStateOf(false) }
+    var image by remember { mutableStateOf<Bitmap?>(null) }
+    var large by remember { mutableStateOf(false) }
     val find by rememberUpdatedState(tag)
     if (!l.mine) Say(l.from, 13, if (hide == null) Sky else Quiet, bold = true, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
-    val held = Modifier.pointerInput(l.id) { detectTapGestures(onLongPress = { asking = true }) }.semantics { onLongClick("Reply and more") { asking = true; true } }
-    Box(Modifier.background(if (l.mine) Sky else Raised, RoundedCornerShape(18.dp)).then(held).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    val held = Modifier.pointerInput(l.id) { detectTapGestures(onTap = { if (image != null) large = true }, onLongPress = { asking = true }) }.semantics {
+        onLongClick("Reply and more") { asking = true; true }
+        if (image != null) onClick("Make it large") { large = true; true }
+    }
+    Box(Modifier.background(if (l.mine) Sky else Raised, RoundedCornerShape(18.dp)).then(held).padding(horizontal = if (l.photo == null) 14.dp else 8.dp, vertical = if (l.photo == null) 10.dp else 8.dp)) {
         val words = remember(l.text, l.mine) {
             buildAnnotatedString {
                 for (b in splitTags(l.text)) {
@@ -207,13 +223,17 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, tag: (Strin
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             l.re?.let { Quoted(it, if (l.mine) OnSky else Paper, if (l.mine) OnSky else if (hide == null) Sky else Quiet) }
-            Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
+            val p = l.photo
+            if (p != null) Picture(l, p) { image = it }
+            else Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
         }
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
             DropdownMenuItem({ Say("Reply", 16, Paper, bold = true) }, { asking = false; answer() })
             if (hide != null) DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide() })
         }
     }
+    val i = image
+    if (large && i != null) Large(i) { large = false }
 }
 
 @Composable

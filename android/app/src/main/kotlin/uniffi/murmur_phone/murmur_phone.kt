@@ -833,6 +833,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_kept(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_max_photo(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_new_crowd_code(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_person_qr(
@@ -867,6 +869,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet_again(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_photo(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_plan(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_post(
@@ -880,6 +884,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_resumed(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_save(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_send_photo(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_set_passphrase(
     ): Int
@@ -983,6 +989,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet_again(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_photo(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_post(`ptr`: Long,`text`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -997,6 +1005,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_save(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_send_photo(`ptr`: Long,`jpeg`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_method_phone_set_passphrase(`ptr`: Long,`pass`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_show_code(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1083,6 +1093,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_kept(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_max_photo(uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_func_new_crowd_code(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_person_qr(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1224,6 +1236,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_kept() and 0xFFFF) != 39939) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_max_photo() and 0xFFFF) != 38618) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_new_crowd_code() and 0xFFFF) != 10613) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1275,6 +1290,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_again() and 0xFFFF) != 28422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 1887) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_plan() and 0xFFFF) != 7763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1294,6 +1312,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_save() and 0xFFFF) != 18171) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_send_photo() and 0xFFFF) != 58634) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_set_passphrase() and 0xFFFF) != 10941) {
@@ -3366,6 +3387,11 @@ public interface PhoneInterface {
      */
     fun `meetAgain`(`code`: kotlin.String, `name`: kotlin.String)
     
+    /**
+     * The photo in this message, or None while it isn't all here.
+     */
+    fun `photo`(`id`: kotlin.String): kotlin.ByteArray?
+    
     fun `plan`(`p`: NewPlan)
     
     /**
@@ -3397,6 +3423,12 @@ public interface PhoneInterface {
      * Save now. The app is about to go to the background.
      */
     fun `save`()
+    
+    /**
+     * Only to people we've met. `jpeg`: at most `max_photo()` bytes. Whatever else is in the file, such as
+     * where it was taken, is removed.
+     */
+    fun `sendPhoto`(`jpeg`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt
     
     fun `setPassphrase`(`pass`: kotlin.String)
     
@@ -3687,6 +3719,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     
 
     
+    /**
+     * The photo in this message, or None while it isn't all here.
+     */
+    @Throws(Oops::class)override fun `photo`(`id`: kotlin.String): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_photo(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(Oops::class)override fun `plan`(`p`: NewPlan)
         = 
     callWithHandle {
@@ -3797,6 +3847,27 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 }
     }
     
+    
+
+    
+    /**
+     * Only to people we've met. `jpeg`: at most `max_photo()` bytes. Whatever else is in the file, such as
+     * where it was taken, is removed.
+     */
+    @Throws(Oops::class)override fun `sendPhoto`(`jpeg`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_send_photo(
+        it,
+        
+        FfiConverterByteArray.lower(`jpeg`),
+        FfiConverterOptionalString.lower(`to`),
+        FfiConverterOptionalString.lower(`re`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -4972,6 +5043,11 @@ data class Line (
      * The message it answers.
      */
     var `re`: Quote?
+    , 
+    /**
+     * Set if it's a photo. `text` is empty then.
+     */
+    var `photo`: Photo?
     
 ){
     
@@ -4995,6 +5071,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalTypeQuote.read(buf),
+            FfiConverterOptionalTypePhoto.read(buf),
         )
     }
 
@@ -5005,7 +5082,8 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalString.allocationSize(value.`only`) +
             FfiConverterString.allocationSize(value.`text`) +
             FfiConverterULong.allocationSize(value.`at`) +
-            FfiConverterOptionalTypeQuote.allocationSize(value.`re`)
+            FfiConverterOptionalTypeQuote.allocationSize(value.`re`) +
+            FfiConverterOptionalTypePhoto.allocationSize(value.`photo`)
     )
 
     override fun write(value: Line, buf: ByteBuffer) {
@@ -5016,6 +5094,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterULong.write(value.`at`, buf)
             FfiConverterOptionalTypeQuote.write(value.`re`, buf)
+            FfiConverterOptionalTypePhoto.write(value.`photo`, buf)
     }
 }
 
@@ -5178,6 +5257,63 @@ public object FfiConverterTypePart: FfiConverterRustBuffer<Part> {
     override fun write(value: Part, buf: ByteBuffer) {
             FfiConverterULong.write(value.`from`, buf)
             FfiConverterULong.write(value.`length`, buf)
+    }
+}
+
+
+
+data class Photo (
+    /**
+     * Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
+     */
+    var `have`: kotlin.UInt
+    , 
+    var `of`: kotlin.UInt
+    , 
+    /**
+     * Pieces of our own photo that still have to go out.
+     */
+    var `sending`: kotlin.UInt
+    , 
+    /**
+     * The rest won't come any more.
+     */
+    var `lost`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhoto: FfiConverterRustBuffer<Photo> {
+    override fun read(buf: ByteBuffer): Photo {
+        return Photo(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Photo) = (
+            FfiConverterUInt.allocationSize(value.`have`) +
+            FfiConverterUInt.allocationSize(value.`of`) +
+            FfiConverterUInt.allocationSize(value.`sending`) +
+            FfiConverterBoolean.allocationSize(value.`lost`)
+    )
+
+    override fun write(value: Photo, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`have`, buf)
+            FfiConverterUInt.write(value.`of`, buf)
+            FfiConverterUInt.write(value.`sending`, buf)
+            FfiConverterBoolean.write(value.`lost`, buf)
     }
 }
 
@@ -6327,6 +6463,38 @@ public object FfiConverterOptionalTypePart: FfiConverterRustBuffer<Part?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePhoto: FfiConverterRustBuffer<Photo?> {
+    override fun read(buf: ByteBuffer): Photo? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePhoto.read(buf)
+    }
+
+    override fun allocationSize(value: Photo?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePhoto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Photo?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePhoto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeQuote: FfiConverterRustBuffer<Quote?> {
     override fun read(buf: ByteBuffer): Quote? {
         if (buf.get().toInt() == 0) {
@@ -6604,6 +6772,19 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     
         
         FfiConverterTypeKeep.lower(`keep`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The most bytes a photo may have.
+         */ fun `maxPhoto`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_max_photo(
+    
+        _status)
 }
     )
     }

@@ -12,6 +12,8 @@ struct Chat: View {
     /// The message being answered, by id.
     @State private var answering: String?
     @State private var text = ""
+    /// About to be sent, to whoever is in front. Never kept for later.
+    @State private var shot: Shot?
     /// What's typed stays with whom it was for, so it can't go to strangers by mistake.
     @State private var drafts: [To: String] = [:]
     @FocusState private var typing: Bool
@@ -90,12 +92,23 @@ struct Chat: View {
             }
             if let l = answered {
                 HStack(spacing: 8) {
-                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.text), ink: .paper, name: .sky)
+                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.photo == nil ? l.text : "Photo"), ink: .paper, name: .sky)
                     Button { answering = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't reply to this")
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
+            if let shot {
+                HStack(spacing: 12) {
+                    Image(uiImage: shot.image).resizable().scaledToFill().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 12)).accessibilityLabel("Photo to send")
+                    Text(to == .met ? "For everyone you've met" : "Only for \(person?.name ?? "")").font(.subheadline).foregroundStyle(Color.quiet)
+                    Spacer(minLength: 0)
+                    Button { self.shot = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't send this photo")
+                }
+                .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
+            }
             HStack(alignment: .bottom, spacing: 8) {
+                // Strangers can't be sent pictures, or send them.
+                if to != .anyone && heard && ear.doing == .nothing { Attach { [was = to] s in if was == to { shot = s } }.padding(.trailing, -6) }
                 if ear.doing == .nothing {
                     TextField(hint, text: $text, axis: .vertical)
                         // Off, so the phone doesn't learn words from here.
@@ -109,7 +122,7 @@ struct Chat: View {
                     }
                     .padding(.horizontal, 18).frame(minHeight: 48).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
                 }
-                if text.isEmpty { Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } } } else {
+                if text.isEmpty && shot == nil { Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } } } else {
                     Button(action: send) { Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 48, height: 48).foregroundStyle(Color.onSky).background(Color.sky, in: .circle) }
                         .accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
                 }
@@ -123,7 +136,7 @@ struct Chat: View {
         .onDisappear { model.typing = false; ear.cancel() }
         .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
         .onChange(of: model.highRisk) { _, on in if on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
-        .onChange(of: model.now.locked) { _, on in if on { drafts = [:] } }
+        .onChange(of: model.now.locked) { _, on in if on { (drafts, shot) = ([:], nil) } }
         .onChange(of: model.now.contacts) { _, all in
             drafts = drafts.filter { d in if case .one(let c) = d.key { all.contains { $0.code == c } } else { true } }
             // They're gone. What was meant for them alone must not go to everyone.
@@ -144,7 +157,7 @@ struct Chat: View {
     private var answered: Line? { answering.flatMap { id in said.first { $0.id == id } } }
     private func go(_ next: To) {
         guard next != to else { tag = nil; return }
-        answering = nil
+        (answering, shot) = (nil, nil)
         ear.cancel()
         drafts[to] = text.isEmpty ? nil : text
         text = drafts[next] ?? ""
@@ -152,7 +165,7 @@ struct Chat: View {
     }
     /// Is there anyone it could go to?
     private var heard: Bool { to == .anyone || !model.now.contacts.isEmpty }
-    private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && heard }
+    private var ready: Bool { (shot != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && heard }
     private var hint: String {
         switch to {
         case .anyone: "Message everyone nearby"
@@ -186,13 +199,20 @@ struct Chat: View {
         .accessibilityLabel("Hashtag \(t)").accessibilityAddTraits(on ? .isSelected : [])
     }
     private func send() {
-        let (t, whom, code, re) = (text, to, person?.code, answered?.id)
+        let (t, whom, code, re, pic) = (text, to, person?.code, answered?.id, shot)
         // Whoever it was for just left.
         if case .one = whom, code == nil { return }
         Task {
             var away: UInt32 = 0
+            if let pic, whom != .anyone {
+                // Taken away first, so a second tap can't send it twice.
+                shot = nil
+                guard let n = await model.act({ try $0.sendPhoto(jpeg: pic.jpeg, to: code, re: re) }) else { if to == whom { shot = pic }; return }
+                away = n
+            }
+            let words = !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if whom == .anyone { guard await model.act({ try $0.post(text: t, re: re) }) != nil else { return } }
-            else { guard let n = await model.act({ try $0.chat(text: t, to: code, re: re) }) else { return }; away = n }
+            else if words { guard let n = await model.act({ try $0.chat(text: t, to: code, re: pic == nil ? re : nil) }) else { return }; away = n }
             if answering == re { answering = nil }
             if to == whom { text = "" } else { drafts[whom] = nil }
             // Or it would look as if it wasn't sent.
@@ -249,16 +269,16 @@ private struct Bubble: View {
             if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(hide == nil ? Color.sky : .quiet).padding(.leading, 14) }
             VStack(alignment: .leading, spacing: 6) {
                 if let q = line.re { Quoted(q: q, ink: line.mine ? .onSky : .paper, name: line.mine ? .onSky : hide == nil ? .sky : .quiet) }
-                Text(words)
+                if let p = line.photo { Picture(line: line, photo: p) } else { Text(words) }
             }
-                .padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
+                .padding(.horizontal, line.photo == nil ? 14 : 8).padding(.vertical, line.photo == nil ? 10 : 8).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
                 .background(line.mine ? Color.sky : Color.raised, in: .rect(cornerRadius: 18))
                 .contextMenu {
                     Button("Reply", systemImage: "arrowshape.turn.up.left", action: answer)
                     if let hide { Button("Hide \(line.from)", systemImage: "eye.slash", role: .destructive, action: hide) } }
         }
         .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading).padding(line.mine ? .leading : .trailing, 50)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: line.photo == nil ? .combine : .contain)
         // The only links in here are the hashtags made below; nothing is ever opened.
         .environment(\.openURL, OpenURLAction { u in
             if let t = u.absoluteString.dropFirst(4).removingPercentEncoding { tag(t) }

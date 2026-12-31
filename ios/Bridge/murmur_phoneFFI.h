@@ -391,6 +391,11 @@ void uniffi_murmur_phone_fn_method_phone_meet(uint64_t ptr, RustBuffer code, Rus
 void uniffi_murmur_phone_fn_method_phone_meet_again(uint64_t ptr, RustBuffer code, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PHOTO
+RustBuffer uniffi_murmur_phone_fn_method_phone_photo(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
 void uniffi_murmur_phone_fn_method_phone_plan(uint64_t ptr, RustBuffer p, RustCallStatus *_Nonnull out_status
@@ -424,6 +429,11 @@ void uniffi_murmur_phone_fn_method_phone_resumed(uint64_t ptr, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAVE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAVE
 void uniffi_murmur_phone_fn_method_phone_save(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SEND_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SEND_PHOTO
+uint32_t uniffi_murmur_phone_fn_method_phone_send_photo(uint64_t ptr, RustBuffer jpeg, RustBuffer to, RustBuffer re, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_PASSPHRASE
@@ -639,6 +649,12 @@ RustBuffer uniffi_murmur_phone_fn_func_crowd_qr(RustBuffer code, RustCallStatus 
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
 RustBuffer uniffi_murmur_phone_fn_func_kept(RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
+uint32_t uniffi_murmur_phone_fn_func_max_photo(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_NEW_CROWD_CODE
@@ -954,6 +970,12 @@ uint16_t uniffi_murmur_phone_checksum_func_kept(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PHOTO
+uint16_t uniffi_murmur_phone_checksum_func_max_photo(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_NEW_CROWD_CODE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_NEW_CROWD_CODE
 uint16_t uniffi_murmur_phone_checksum_func_new_crowd_code(void
@@ -1056,6 +1078,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_meet_again(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PHOTO
+uint16_t uniffi_murmur_phone_checksum_method_phone_photo(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PLAN
 uint16_t uniffi_murmur_phone_checksum_method_phone_plan(void
@@ -1095,6 +1123,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_resumed(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAVE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAVE
 uint16_t uniffi_murmur_phone_checksum_method_phone_save(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_PHOTO
+uint16_t uniffi_murmur_phone_checksum_method_phone_send_photo(void
     
 );
 #endif

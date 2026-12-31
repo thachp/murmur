@@ -116,6 +116,8 @@ object Model {
         val p = phone ?: return null
         return try { withContext(work) { f(p) } } catch (e: Exception) { tell(e); null }
     }
+    /** The photo in this message, once all of it is here. */
+    suspend fun photo(id: String): ByteArray? = if (phone == null && BuildConfig.DEBUG) sunset() else act { it.photo(id) }
     fun go(f: suspend Model.() -> Unit) { main.launch { f() } }
     private fun tell(e: Exception) = say((e as? Oops.Say)?.text ?: e.message ?: "Something went wrong.")
     fun say(text: String) {
@@ -177,6 +179,16 @@ object Model {
         override fun note(text: String) = later { if (BuildConfig.DEBUG) Log.i("murmur", text); say(text) }
     }
 
+    private fun sunset(): ByteArray {
+        val b = android.graphics.Bitmap.createBitmap(640, 440, android.graphics.Bitmap.Config.ARGB_8888)
+        val p = android.graphics.Paint()
+        android.graphics.Canvas(b).apply {
+            drawColor(0xFFB0705A.toInt())
+            p.color = 0xFFFFD000.toInt(); drawCircle(320f, 290f, 60f, p)
+            p.color = 0xFF000000.toInt(); drawRect(0f, 330f, 640f, 440f, p)
+        }
+        return java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
+    }
     /** Made-up content for pictures: `--es demo chat`. */
     fun demo(show: String) {
         val t = System.currentTimeMillis() / 1000
@@ -186,8 +198,8 @@ object Model {
         fun sq(e: Int, n: Int) = squareAt(35.6892, 51.389, e, n)
         now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "K7QJ-2MBX-W4TN-6PZD",
             listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code),
-            listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null)),
-            listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."))),
+            listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null, null), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null, null), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null, null), Line("7", "Leila", false, null, "", at(-20), null, Photo(15u, 15u, 0u, false)), Line("8", "Omid", false, "Omid", "", at(-15), null, Photo(6u, 15u, 0u, false))),
+            listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null)),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
             listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))), listOf("Omid"))
         tab = when (show) { "chat", "public" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }

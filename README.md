@@ -231,6 +231,17 @@ first screen goes straight there, without a code:
 Hold a message to reply to it; your answer shows who and what it's about, under the name each person
 knows them by. Versions from before replies don't show them.
 
+**Photos** can be sent from the phone apps to people you've met, never in the public chat:
+
+- They're made small, about 25 KB, and cut into pieces that look like any other message to whoever carries them.
+  Next to each other that takes about 15 seconds; in a crowd it can take longer. Warnings go first.
+- Only the picture itself is sent. Where and when it was taken, the phone's model and any small preview
+  are removed before sending, and again when it arrives. **What's in the picture still shows**: faces, street
+  signs, the view from a window.
+- One taken with Nearsay isn't saved to your photos. Like messages, photos are erased after 3 hours, but the
+  other person can still copy one.
+- Laptops and versions from before photos pass them on without showing them.
+
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
 ## Known gaps

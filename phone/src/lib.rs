@@ -50,7 +50,13 @@ pub struct Contact { /// Their code, as letters.
 pub struct Line { pub id: String, /// Empty if it's ours.
     pub from: String, pub mine: bool, /// The other person, if it's between two people.
     pub only: Option<String>, pub text: String, pub at: u64, /// The message it answers.
-    pub re: Option<Quote> }
+    pub re: Option<Quote>, /// Set if it's a photo. `text` is empty then.
+    pub photo: Option<Photo> }
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Photo { /// Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
+    pub have: u32, pub of: u32, /// Pieces of our own photo that still have to go out.
+    pub sending: u32, /// The rest won't come any more.
+    pub lost: bool }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Quote { /// Empty if it's ours, or if we can't see it.
     pub from: String, pub mine: bool, /// The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
@@ -119,6 +125,9 @@ pub fn read_qr(text: String) -> Scanned {
 pub fn person_qr(code: String) -> String { format!("MURMUR:MET:{code}") }
 #[uniffi::export]
 pub fn crowd_qr(code: String) -> String { format!("MURMUR:CROWD:{}", code.replace('-', "").to_uppercase()) }
+/// The most bytes a photo may have.
+#[uniffi::export]
+pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
 #[uniffi::export]
 pub fn new_crowd_code() -> String { Crowd::new_code() }
 
@@ -201,8 +210,13 @@ impl App {
             let mine = m.author == me;
             // Only from the same conversation, so nothing private can be made to turn up elsewhere.
             let between = |m: &Msg| m.body.chat().and_then(|c| c.1).map(|to| if m.author == me { to } else { m.author });
-            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, o.body.chat()?.0)))));
-            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re })
+            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else { o.body.chat()?.0 })))));
+            let photo = if let Body::Photo { pieces, .. } = m.body {
+                let (e, id) = (&self.s.engine, m.id());
+                let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
+                Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR) })
+            } else { None };
+            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re, photo })
         }).collect();
         st.chat.sort_by_key(|l| l.at);
         let chats = self.s.engine.node.chats();
@@ -216,7 +230,7 @@ impl App {
             let Body::Post { text, at, re } = &m.body else { return None };
             let mine = board.is_mine(m);
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re })
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let gone = &mut self.cleared;
         gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());
@@ -303,6 +317,7 @@ impl App {
     fn remove(&mut self, k: &Key) {
         self.s.engine.node.forget(k);
         self.s.engine.node.drop_chats(k);
+        self.s.engine.stop_sending();
         self.names.remove(k);
         self.changed = true;
     }
@@ -312,6 +327,20 @@ impl App {
         if text.len() > MAX_CHAT { return oops("That's too long for one message. Split it up."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
         match self.s.answer(text.into(), to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+    }
+    /// The photo in a message, once all of it is here.
+    fn photo(&self, id: &str) -> Option<Vec<u8>> {
+        let id = key(id)?;
+        let m = self.node().chats().iter().find(|m| m.id() == id)?;
+        let Body::Photo { pieces, print, .. } = &m.body else { return None };
+        self.s.engine.album.whole(&m.author, &id, *pieces, print)
+    }
+    fn send_photo(&mut self, jpeg: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
+        let Some(jpeg) = photo::strip(jpeg) else { return oops("That photo can't be used. Try another.") };
+        if jpeg.len() > photo::MAX_PHOTO { return oops("That photo is too big to send."); }
+        if self.s.engine.busy() { return oops("Your last photo is still on its way. Try again in a few seconds."); }
+        let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
+        match self.s.photo(&jpeg, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
     fn post(&mut self, text: &str, re: Option<Id>) -> Result<(), Oops> {
         let text = text.trim();
@@ -537,6 +566,11 @@ impl Phone {
     pub fn chat(&self, text: String, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.chat(&text, to, re.as_deref().and_then(key))) }
     /// These messages are on screen now: from one person to us alone, or, with None, those to everyone.
     pub fn read(&self, from: Option<String>) -> Result<(), Oops> { self.act(move |a| { match from { None => a.seen(None), Some(c) => if let Some(k) = key(&c) { a.seen(Some(k)); } } Ok(()) }) }
+    /// Only to people we've met. `jpeg`: at most `max_photo()` bytes. Whatever else is in the file, such as
+    /// where it was taken, is removed.
+    pub fn send_photo(&self, jpeg: Vec<u8>, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_photo(&jpeg, to, re.as_deref().and_then(key))) }
+    /// The photo in this message, or None while it isn't all here.
+    pub fn photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.send(move |a| Ok(a.photo(&id))) }
     /// To anyone in the crowd, met or not. Not signed by us.
     pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> { self.send(move |a| a.post(&text, re.as_deref().and_then(key))) }
     /// Stop showing public messages from whoever wrote this one.

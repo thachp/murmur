@@ -94,6 +94,13 @@ final class Model {
         #endif
         await act { try $0.read(from: from.isEmpty ? nil : from) }
     }
+    /// The photo in this message, once all of it is here.
+    func photo(_ id: String) async -> Data? {
+        #if DEBUG
+        if phone == nil { return Model.sunset }
+        #endif
+        return await act { try $0.photo(id: id) } ?? nil
+    }
     /// Off this phone only. It comes back if it's confirmed later.
     func clear(_ a: Alert) async {
         #if DEBUG
@@ -203,6 +210,14 @@ private final class Eyes: Watcher, @unchecked Sendable {
 
 #if DEBUG
 extension Model {
+    static var sunset: Data? {
+        UIGraphicsImageRenderer(size: CGSize(width: 640, height: 440)).image { c in
+            let g = CGGradient(colorsSpace: nil, colors: [UIColor.systemIndigo.cgColor, UIColor.systemOrange.cgColor] as CFArray, locations: nil)!
+            c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: 440), options: [])
+            UIColor.systemYellow.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 260, y: 230, width: 120, height: 120))
+            UIColor.black.setFill(); c.cgContext.fill(CGRect(x: 0, y: 330, width: 640, height: 110))
+        }.jpegData(compressionQuality: 0.6)
+    }
     /// Made-up content for pictures: `-demo chat`. Or the real thing at once: `-autostart yes`.
     func demo() -> Bool {
         let args = UserDefaults.standard
@@ -216,8 +231,8 @@ extension Model {
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, crowd: "K7QJ-2MBX-W4TN-6PZD",
             contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code],
-            chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil)],
-            posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."))],
+            chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil, photo: nil), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil, photo: nil), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil, photo: nil), Line(id: "7", from: "Leila", mine: false, only: nil, text: "", at: t - 20, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false)), Line(id: "8", from: "Omid", mine: false, only: "Omid", text: "", at: t - 15, re: nil, photo: Photo(have: 6, of: 15, sending: 0, lost: false))],
+            posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil, photo: nil), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil, photo: nil), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."), photo: nil)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),
                      Alert(id: "c", danger: .safe, square: squareAt(lat: 35.6892, lon: 51.389, east: -2, north: -1), sure: true, text: "metro gate open", from: "Sara", at: t - 90, backed: true),
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
@@ -230,7 +245,7 @@ extension Model {
             for i in 0..<20 {
                 try? await Task.sleep(for: .seconds(4))
                 let at = UInt64(Date.now.timeIntervalSince1970)
-                now.chat.append(Line(id: "live\(i)", from: i % 2 == 0 ? "Leila" : "", mine: i % 2 == 1, only: nil, text: i % 2 == 0 ? "On my way" : "See you at the #station", at: at, re: nil))
+                now.chat.append(Line(id: "live\(i)", from: i % 2 == 0 ? "Leila" : "", mine: i % 2 == 1, only: nil, text: i % 2 == 0 ? "On my way" : "See you at the #station", at: at, re: nil, photo: nil))
                 if i % 2 == 1 { now.alerts.append(Alert(id: "live\(i)", danger: .fire, square: squareAt(lat: 35.6892, lon: 51.389, east: -1, north: 1), sure: true, text: "", from: "Omid", at: at, backed: true)) }
             }
         } }

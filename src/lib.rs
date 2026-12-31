@@ -1,6 +1,7 @@
 //! Coordination layer prototype. No networking: a transport (libp2p, Bluetooth)
 //! hands messages to `Node::receive` and sends out whatever `Received` says to.
 pub mod board;
+pub mod photo;
 pub mod seal;
 use seal::Reader;
 
@@ -97,6 +98,10 @@ pub enum Body {
     Post { text: String, at: u64, re: Option<Id> },
     /// `Chat` in answer to message `re`. Apart, so older versions still read ordinary chat.
     Reply { text: String, to: Option<Key>, at: u64, re: Id },
+    /// Chat too: a photo is on its way, in this many pieces. See `photo`.
+    Photo { to: Option<Key>, at: u64, re: Option<Id>, pieces: u8, print: [u8; 32] },
+    /// Piece number `n` of the photo announced by the same author in message `photo`.
+    Part { photo: Id, n: u8, data: Vec<u8> },
 }
 
 impl Body {
@@ -105,6 +110,7 @@ impl Body {
         match self {
             Body::Chat { text, to, at } => Some((text, *to, *at, None)),
             Body::Reply { text, to, at, re } => Some((text, *to, *at, Some(*re))),
+            Body::Photo { to, at, re, .. } => Some(("", *to, *at, *re)),
             _ => None,
         }
     }
@@ -602,7 +608,8 @@ impl Node {
                 self.seen.insert(id, now + DAY);
                 return Ok(Received { gone: Some(m.author), ..Received::default() });
             }
-            Body::Chat { to, at, .. } | Body::Reply { to, at, .. } => {
+            Body::Photo { pieces, .. } if !(1..=photo::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
+            Body::Chat { to, at, .. } | Body::Reply { to, at, .. } | Body::Photo { to, at, .. } => {
                 let me = self.key();
                 if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
                 // So a private message can't be passed off as one to everybody else.
@@ -618,6 +625,8 @@ impl Node {
                 self.seen.insert(id, e);
                 return Ok(Received { chat: true, ..Received::default() });
             }
+            // Kept in the album.
+            Body::Part { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
             Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {

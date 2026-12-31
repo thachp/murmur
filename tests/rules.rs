@@ -481,3 +481,53 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     for x in &f[1..] { me.receive(&x.sign(Body::Support { target: a.id(), at: T }), T).unwrap(); }
     assert!(!me.is_confirmed(&a.id()) && !me.trusts(&f[0].key()));
 }
+
+/// A JPEG as far as its structure goes, of about `size` bytes.
+fn jpeg(size: usize, side: u16, extra: &[u8]) -> Vec<u8> {
+    let part = |kind: u8, d: &[u8]| [&[0xff, kind], &((d.len() + 2) as u16).to_be_bytes()[..], d].concat();
+    let s = side.to_be_bytes();
+    let frame = [8, s[0], s[1], s[0], s[1], 1, 1, 0x11, 0];
+    [&[0xff, 0xd8][..], extra, &part(0xdb, &[1; 65]), &part(0xc0, &frame), &part(0xc4, &[0; 20]), &part(0xda, &[1, 1, 0, 0, 63, 0]),
+        &(0..size).map(|i| (i % 251) as u8).collect::<Vec<_>>(), &[0xff, 0, 7, 0xff, 0xd0, 9], &[0xff, 0xd9]].concat()
+}
+#[test] fn photos_lose_everything_but_the_picture() {
+    use murmur::photo::*;
+    let note = |kind: u8, d: &[u8]| [&[0xff, kind], &((d.len() + 2) as u16).to_be_bytes()[..], d].concat();
+    let hidden = [note(0xe0, b"JFXX small preview"), note(0xe1, b"Exif GPS 35.68 51.38"), note(0xe2, b"maker"), note(0xfe, b"a comment")].concat();
+    let out = strip(&[jpeg(500, 800, &hidden), b"after the end".to_vec()].concat()).unwrap();
+    for w in [&b"preview"[..], b"GPS", b"maker", b"comment", b"after"] { assert!(!out.windows(w.len()).any(|x| x == w)); }
+    assert_eq!(out, strip(&jpeg(500, 800, &[])).unwrap(), "the same picture gives the same file");
+    assert_eq!(strip(&out).unwrap(), out);
+    assert!(strip(&jpeg(9, 60000, &[])).is_none(), "a small file that opens huge");
+    assert!(strip(b"\x89PNG....").is_none() && strip(&[]).is_none());
+    // Cut short or damaged anywhere, it's refused or still sound, and never crashes.
+    let whole = jpeg(60, 80, &hidden);
+    for i in 0..whole.len() {
+        assert!(strip(&whole[..i]).is_none());
+        for b in [0, 0xff, 0xd9] { let mut x = whole.clone(); x[i] = b; if let Some(y) = strip(&x) { assert_eq!(strip(&y), Some(y.clone())); } }
+    }
+}
+#[test] fn an_album_wants_all_the_right_pieces_and_has_limits() {
+    use murmur::photo::*;
+    let pic = strip(&jpeg(4000, 640, &[])).unwrap();
+    let (a, b, id) = ([1; 32], [2; 32], [9; 32]);
+    let n = pic.chunks(PIECE).count() as u8;
+    let mut al = Album::default();
+    for (i, d) in pic.chunks(PIECE).enumerate().skip(1) { al.add(a, id, i as u8, d.to_vec(), T); al.add(b, id, i as u8, d.to_vec(), T); }
+    assert!(al.whole(&a, &id, n, &fingerprint(&pic)).is_none(), "one is missing");
+    al.add(a, id, 0, pic[..PIECE].to_vec(), T);
+    al.add(a, id, 0, vec![0; 5], T);
+    assert_eq!(al.whole(&a, &id, n, &fingerprint(&pic)), Some(pic.clone()));
+    assert!(al.whole(&b, &id, n, &fingerprint(&pic)).is_none(), "nobody can fill in someone else's photo");
+    assert!(al.whole(&a, &id, n, &[0; 32]).is_none(), "not what was announced");
+    al.add(a, [8; 32], MAX_PIECES as u8, vec![1], T);
+    al.add(a, [8; 32], 0, vec![1; PIECE + 1], T);
+    assert_eq!(al.have(&a, &[8; 32]), 0);
+    for i in 0..200u8 { al.add(b, [i; 32], 0, vec![1], T + 1); }
+    assert!(al.len() <= 11 && al.have(&a, &id) == n as usize, "one contact can't push out another");
+    al.purge(|_, i| *i == id, |_| true, T + 1);
+    al.purge(|_, _| false, |_| true, T + 1);
+    assert_eq!(al.have(&a, &id), 0, "gone with its message");
+    al.purge(|_, _| false, |_| false, T + 1);
+    assert!(al.is_empty());
+}
