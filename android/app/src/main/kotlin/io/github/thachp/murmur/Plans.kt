@@ -24,7 +24,7 @@ import java.util.Calendar
 fun Plans() {
     val now = Model.now
     Column {
-        Header("Plans", if (now.plans.isEmpty()) "None yet" else if (now.plans.size == 1) "1 plan" else "${now.plans.size} plans")
+        Header("Plans")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
             if (now.plans.isEmpty()) Say((if (now.contacts.isEmpty()) "Meet someone first, then tap + to propose a plan. " else "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.", color = Quiet)
             now.plans.forEachIndexed { i, p -> if (i > 0) HorizontalDivider(); key(p.id) { Card(p) } }

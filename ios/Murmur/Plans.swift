@@ -4,7 +4,7 @@ struct Plans: View {
     @Environment(Model.self) private var model
     var body: some View {
         VStack(spacing: 0) {
-            Header(title: "Plans", under: model.now.plans.isEmpty ? "None yet" : model.now.plans.count == 1 ? "1 plan" : "\(model.now.plans.count) plans")
+            Header(title: "Plans")
             ScrollView {
                 VStack(spacing: 14) {
                     if model.now.plans.isEmpty { Text((model.now.contacts.isEmpty ? "Meet someone first, then tap + to propose a plan. " : "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }

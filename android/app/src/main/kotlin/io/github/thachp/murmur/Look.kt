@@ -90,9 +90,11 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Bo
 
 /** Title, a quiet line under it, and the way out. */
 @Composable
-fun Header(title: String, under: String) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
-    Column(Modifier.weight(1f)) { Say(title, 32, bold = true, modifier = Modifier.semantics { heading() }); Say(under, 15, Quiet) }
-    Modes()
+fun Header(title: String, under: String? = null) = Row(
+    // The cog stays in the same place as in Chat.
+    Modifier.fillMaxWidth().padding(start = 20.dp, end = if (Model.highRisk) 20.dp else 8.dp, top = 10.dp, bottom = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Say(title, 22, bold = true, modifier = Modifier.semantics { heading() }); if (under != null) Say(under, 13, Quiet) }
+    Modes(plain = !Model.highRisk)
     if (Model.highRisk) { Spacer(Modifier.width(8.dp)); HoldToWipe() }
 }
 

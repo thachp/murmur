@@ -30,19 +30,22 @@ struct Small: ButtonStyle {
 /// Title, a quiet line under it, and the way out.
 struct Header: View {
     @Environment(Model.self) private var model
-    let title: String, under: String
+    let title: String
+    var under: String?
     var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text(under).font(.subheadline).foregroundStyle(Color.quiet)
+        HStack {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                if let under { Text(under).font(.footnote).foregroundStyle(Color.quiet) }
             }
             Spacer(minLength: 12)
-            Modes()
+            Modes(plain: !model.highRisk)
             if model.highRisk { HoldToWipe() }
         }
+        .frame(minHeight: 48)
         .animation(.snappy, value: model.highRisk)
-        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+        // The cog stays in the same place as in Chat.
+        .padding(.leading, 20).padding(.trailing, model.highRisk ? 20 : 8).padding(.top, 10).padding(.bottom, 6)
     }
 }
 
