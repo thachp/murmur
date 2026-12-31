@@ -34,7 +34,7 @@ struct Chat: View {
             Header(title: "Chat", under: "Erased after 3 hours")
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
-                    chip("Everyone I've met", nil)
+                    chip("Everyone you've met", nil, icon: "person.3.fill")
                     ForEach(model.now.contacts) { chip($0.name, $0) }
                 }
                 .padding(.horizontal, 16)
@@ -93,13 +93,13 @@ struct Chat: View {
         if model.now.contacts.isEmpty { return "Meet someone first: tap +, then Meet someone." }
         return to == nil ? "Only people you've met can read this." : "Only the two of you can read this."
     }
-    private func chip(_ name: String, _ c: Contact?) -> some View {
+    private func chip(_ name: String, _ c: Contact?, icon: String? = nil) -> some View {
         let on = to?.code == c?.code
         return Button { to = c } label: {
-            Text(name).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.ink : Color.paper)
+            Group { if let icon { Image(systemName: icon) } else { Text(name) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.ink : Color.paper)
                 .background(on ? Color.paper : .clear, in: .capsule).overlay { if !on { Capsule().stroke(Color.edge) } }
         }
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func send() {
         let (t, code) = (text, to?.code)

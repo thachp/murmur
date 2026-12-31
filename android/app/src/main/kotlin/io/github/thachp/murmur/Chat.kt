@@ -10,12 +10,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
@@ -64,7 +66,7 @@ fun Chat() {
     Column {
         Header("Chat", "Erased after 3 hours")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-            Chip("Everyone I've met", toCode == null) { toCode = null }
+            Chip("Everyone you've met", toCode == null, Icons.Filled.Groups) { toCode = null }
             now.contacts.forEach { c -> Chip(c.name, toCode == c.code) { toCode = c.code } }
         }
         HorizontalDivider()
@@ -91,7 +93,9 @@ fun Chat() {
 }
 
 @Composable
-private fun Chip(name: String, on: Boolean, tap: () -> Unit) = Box(Modifier.heightIn(min = 46.dp).clip(CircleShape).then(if (on) Modifier.background(Paper) else Modifier.border(1.dp, Edge, CircleShape)).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) { Say(name, 15, if (on) Ink else Paper, bold = true, lines = 1) }
+private fun Chip(name: String, on: Boolean, icon: ImageVector? = null, tap: () -> Unit) = Box(Modifier.heightIn(min = 46.dp).clip(CircleShape).then(if (on) Modifier.background(Paper) else Modifier.border(1.dp, Edge, CircleShape)).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) {
+    if (icon != null) Icon(icon, name, Modifier.size(26.dp), if (on) Ink else Paper) else Say(name, 15, if (on) Ink else Paper, bold = true, lines = 1)
+}
 
 @Composable
 private fun Bubble(l: Line) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
