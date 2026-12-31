@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -164,18 +163,23 @@ fun Chat() {
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { answering = null }.semantics { contentDescription = "Don't reply to this" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
         }
         shot?.let { Waiting(it, if (person != null) "Only for ${person.name}" else "For everyone you've met") { shot = null } }
-        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-            if (keyboardUp() && ear.doing == Ear.Doing.NOTHING) Box(Modifier.size(44.dp, 50.dp).clip(CircleShape).clickable(role = Role.Button) { focus.clearFocus() }.semantics { contentDescription = "Put the keyboard away" }, Alignment.Center) { Icon(Icons.Filled.KeyboardHide, null, Modifier.size(24.dp), Quiet) }
-            // Strangers can't be sent pictures, or send them.
-            if (to != To.Anyone && heard && ear.doing == Ear.Doing.NOTHING) { val whom = to; Attach { if (whom == to) shot = it } }
-            if (ear.doing == Ear.Doing.NOTHING) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, round = 24, edge = if (to == To.Anyone) Amber else Edge) { text = it }
-            else Row(Modifier.weight(1f).heightIn(min = 50.dp).background(Panel, RoundedCornerShape(24.dp)).border(1.dp, Edge, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
+        val shape = RoundedCornerShape(24.dp)
+        val quiet = ear.doing == Ear.Doing.NOTHING
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (keyboardUp()) 8.dp else 26.dp).fillMaxWidth().background(Panel, shape).border(1.dp, if (to == To.Anyone && quiet) Amber else Edge, shape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
+            if (quiet) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, bare = true) { text = it }
+            else Row(Modifier.weight(1f).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
                 if (ear.doing == Ear.Doing.LISTENING) Link("Cancel") { ear.cancel() }
             }
             val was = to
-            if (text.isEmpty() && shot == null) Microphone(ear, heard) { if (was == to) text = it }
-            else Box(Modifier.size(50.dp).alpha(if (ready) 1f else 0.4f).clip(CircleShape).background(Sky).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) { Icon(Icons.Filled.ArrowUpward, null, tint = OnSky) }
+            if (text.isEmpty() && shot == null) {
+                // Strangers can't be sent pictures, or send them.
+                if (to != To.Anyone && heard && quiet) Attach { if (was == to) shot = it }
+                Microphone(ear, heard) { if (was == to) text = it }
+            } else Box(Modifier.size(44.dp, 50.dp).alpha(if (ready) 1f else 0.4f).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) {
+                Box(Modifier.size(32.dp).background(Sky, CircleShape), Alignment.Center) { Icon(Icons.Filled.ArrowUpward, null, Modifier.size(20.dp), OnSky) }
+            }
         }
     }
 }

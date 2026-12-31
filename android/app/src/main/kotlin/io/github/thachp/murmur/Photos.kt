@@ -101,7 +101,7 @@ private fun shrink(c: Context, at: Uri): Shot? {
     return shrink(image, turn)
 }
 
-/** The button next to the text box. */
+/** The button in the text box. */
 @Composable
 fun Attach(took: (Shot) -> Unit) {
     val c = LocalContext.current

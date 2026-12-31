@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
@@ -114,7 +115,7 @@ fun Microphone(ear: Ear, on: Boolean, words: (String) -> Unit) {
     // Outlives this button, which goes away once there are words.
     fun stop() { val to = now; Model.go { ear.finish()?.let(to) } }
     fun start() { if (c.may(Manifest.permission.RECORD_AUDIO)) ear.start(::stop) else ask.launch(Manifest.permission.RECORD_AUDIO) }
-    Box(Modifier.size(50.dp).scale(big).alpha(if (on) 1f else 0.4f).background(if (busy) Coral else Sky, CircleShape)
+    Box(Modifier.size(44.dp, 50.dp).alpha(if (on) 1f else 0.4f)
         .pointerInput(Unit) { awaitEachGesture {
             awaitFirstDown().consume()
             if (!can) return@awaitEachGesture
@@ -128,7 +129,8 @@ fun Microphone(ear: Ear, on: Boolean, words: (String) -> Unit) {
             if (!stopping && System.currentTimeMillis() - since > 600) stop()
         } }
         .semantics { role = Role.Button; contentDescription = if (busy) "Stop and write it down" else "Type by speaking"; onClick { if (can) { if (ear.doing == Ear.Doing.LISTENING) stop() else start() }; true } }, Alignment.Center) {
-        if (ear.doing == Ear.Doing.WRITING) CircularProgressIndicator(Modifier.size(24.dp), OnSky) else Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, null, tint = if (busy) OnCoral else OnSky)
+        if (ear.doing == Ear.Doing.WRITING) CircularProgressIndicator(Modifier.size(22.dp), Quiet)
+        else Box(Modifier.size(32.dp).scale(big).background(if (busy) Coral else Color.Transparent, CircleShape), Alignment.Center) { Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, null, Modifier.size(if (busy) 20.dp else 24.dp), if (busy) OnCoral else Quiet) }
     }
 }
 

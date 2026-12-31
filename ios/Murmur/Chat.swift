@@ -83,9 +83,10 @@ struct Chat: View {
                 .animation(still ? nil : .spring(duration: 0.35, bounce: 0.2), value: lines.last?.id)
             }
             .defaultScrollAnchor(lines.isEmpty ? .top : .bottom)
-            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.always).scrollDismissesKeyboard(.interactively)
             // With few messages there's nothing to drag, and the tabs are hidden while typing.
             .contentShape(.rect).onTapGesture { typing = false }
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if lines.isEmpty, $0.translation.height > 24 { typing = false } })
             // Another chat is another list, not lots of messages coming in.
             .id("\(to)\(tag ?? "")")
             if to == .anyone {
@@ -108,31 +109,31 @@ struct Chat: View {
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                if typing && ear.doing == .nothing {
-                    Button { typing = false } label: { Image(systemName: "keyboard.chevron.compact.down").font(.title3).frame(width: 44, height: 48).foregroundStyle(Color.quiet).contentShape(.rect) }
-                        .buttonStyle(.plain).accessibilityLabel("Put the keyboard away").padding(.trailing, -6)
-                }
-                // Strangers can't be sent pictures, or send them.
-                if to != .anyone && heard && ear.doing == .nothing { Attach { [was = to] s in if was == to { shot = s } }.padding(.trailing, -6) }
+            // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
+            HStack(alignment: .bottom, spacing: 0) {
                 if ear.doing == .nothing {
                     TextField(hint, text: $text, axis: .vertical)
                         // Off, so the phone doesn't learn words from here.
-                        .autocorrectionDisabled().lineLimit(1...5).focused($typing)
-                        .padding(.horizontal, 18).padding(.vertical, 12).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(to == .anyone ? Color.amber : .edge) }
+                        .autocorrectionDisabled().lineLimit(1...5).focused($typing).padding(.vertical, 12)
                 } else {
                     HStack {
                         Text(ear.doing == .writing ? "Writing it down..." : "Listening, \(Ear.longest - ear.seconds) seconds left").monospacedDigit()
                         Spacer(minLength: 0)
-                        if ear.doing == .listening { Button("Cancel") { ear.cancel() } }
+                        if ear.doing == .listening { Button("Cancel") { ear.cancel() }.padding(.trailing, 8) }
                     }
-                    .padding(.horizontal, 18).frame(minHeight: 48).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
+                    .frame(minHeight: 48)
                 }
-                if text.isEmpty && shot == nil { Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } } } else {
-                    Button(action: send) { Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 48, height: 48).foregroundStyle(Color.onSky).background(Color.sky, in: .circle) }
-                        .accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
+                if text.isEmpty && shot == nil {
+                    // Strangers can't be sent pictures, or send them.
+                    if to != .anyone && heard && ear.doing == .nothing { Attach { [was = to] s in if was == to { shot = s } } }
+                    Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } }
+                } else {
+                    Button(action: send) { Image(systemName: "arrow.up").font(.subheadline.bold()).frame(width: 32, height: 32).foregroundStyle(Color.onSky).background(Color.sky, in: .circle).frame(width: 44, height: 48).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
                 }
             }
+            .padding(.leading, 18).padding(.trailing, 4)
+            .background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(to == .anyone && ear.doing == .nothing ? Color.amber : .edge).allowsHitTesting(false) }
             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)

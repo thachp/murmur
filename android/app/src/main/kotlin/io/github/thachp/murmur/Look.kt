@@ -78,14 +78,14 @@ fun Small(text: String, fill: Color = Raised, ink: Color = Paper, on: Boolean = 
 @Composable
 fun Link(text: String, color: Color = Sky, tap: () -> Unit) = TextButton(tap, Modifier.heightIn(min = 48.dp)) { Say(text, 16, color, bold = true) }
 
-/** Text that others may see gets no suggestions, so the phone doesn't learn it. */
+/** Text that others may see gets no suggestions, so the phone doesn't learn it. `bare`: whatever it's in draws the box. */
 @Composable
-fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Boolean = false, one: Boolean = true, capitals: Boolean = false, round: Int = 14, edge: Color = Edge, done: () -> Unit = {}, change: (String) -> Unit) {
+fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Boolean = false, one: Boolean = true, capitals: Boolean = false, bare: Boolean = false, done: () -> Unit = {}, change: (String) -> Unit) {
     BasicTextField(value, change, modifier.fillMaxWidth(), textStyle = TextStyle(Paper, 17.sp), cursorBrush = SolidColor(Sky), singleLine = one, maxLines = if (one) 1 else 5,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text, capitalization = when { capitals -> KeyboardCapitalization.Characters; secret -> KeyboardCapitalization.None; else -> KeyboardCapitalization.Sentences }, imeAction = if (one) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { done(); defaultKeyboardAction(ImeAction.Done) }),
-        decorationBox = { inner -> Box(Modifier.background(Panel, RoundedCornerShape(round.dp)).border(1.dp, edge, RoundedCornerShape(round.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) { if (value.isEmpty()) Say(hint, 17, Quiet, lines = 1); inner() } })
+        decorationBox = { inner -> Box(if (bare) Modifier.padding(vertical = 14.dp) else Modifier.background(Panel, RoundedCornerShape(14.dp)).border(1.dp, Edge, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) { if (value.isEmpty()) Say(hint, 17, Quiet, lines = 1); inner() } })
 }
 
 /** Title, a quiet line under it, and the way out. */

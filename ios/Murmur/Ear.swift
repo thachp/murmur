@@ -108,9 +108,10 @@ struct Mic: View {
     var body: some View {
         let busy = ear.doing == .listening
         ZStack {
-            if ear.doing == .writing { ProgressView() } else { Image(systemName: busy ? "stop.fill" : "mic.fill").font(.title3.bold()) }
+            if ear.doing == .writing { ProgressView() } else { Image(systemName: busy ? "stop.fill" : "mic").font(busy ? .subheadline.bold() : .title3) }
         }
-        .frame(width: 48, height: 48).foregroundStyle(busy ? Color.onCoral : Color.onSky).background(busy ? Color.coral : Color.sky, in: .circle).scaleEffect(busy && since != nil ? 1.25 : 1)
+        .frame(width: 32, height: 32).foregroundStyle(busy ? Color.onCoral : Color.quiet).background(busy ? Color.coral : Color.clear, in: .circle).scaleEffect(busy && since != nil ? 1.25 : 1)
+        .frame(width: 44, height: 48).contentShape(.rect)
         .animation(.snappy, value: since)
         .opacity(on ? 1 : 0.4)
         .gesture(DragGesture(minimumDistance: 0).onChanged { _ in

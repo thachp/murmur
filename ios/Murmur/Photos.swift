@@ -24,7 +24,7 @@ private func thumbnail(_ from: CGImageSource, _ side: Int) -> CGImage? {
     CGImageSourceCreateThumbnailAtIndex(from, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary)
 }
 
-/// The button next to the text box.
+/// The button in the text box.
 struct Attach: View {
     @Environment(Model.self) private var model
     let took: (Shot) -> Void
