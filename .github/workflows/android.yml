@@ -29,6 +29,26 @@ jobs:
           ls -l app/build/outputs/apk/release
           unzip -v app/build/outputs/apk/release/app-release.apk | sort -k3 -n -r | head -12
           mv app/build/outputs/apk/release/app-release.apk ../murmur.apk
+      # Always the same key, so phones take a new version over the old one and keep what's in it.
+      # In a step of its own: nothing that was downloaded for the build gets to see the key.
+      - name: Sign it
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # The public half's fingerprint. Not a secret.
+          EXPECTED: ed590ebe8aab730a977a9c0970cebae7170333d2be5236e79018669f140f800c
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ]; then
+            [ "$GITHUB_REPOSITORY" != thachp/murmur ] || { echo "::error::The signing key is missing from the project's secrets"; exit 1; }
+            echo "::warning::No signing key here, so this keeps a throwaway one"; exit 0
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          file=$(mktemp); trap 'rm -f "$file"' EXIT
+          printf %s "$KEY" | base64 -d > "$file"
+          "$tools/apksigner" sign --ks "$file" --ks-type PKCS12 --ks-key-alias murmur --ks-pass env:KEY_PASSWORD murmur.apk
+          "$tools/apksigner" verify --print-certs murmur.apk | tee signed.txt
+          grep -q "certificate SHA-256 digest: $EXPECTED" signed.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: murmur-android, path: murmur.apk, retention-days: 30 }
       - name: Build for the pretend phone

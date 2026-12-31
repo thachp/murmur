@@ -12,8 +12,9 @@ Needs Android 8 or newer.
    It may also warn that it doesn't know the developer.
 3. Allow **Nearby devices** (Bluetooth) when murmur asks. On Android 11 and older that's called Location.
 
-Each test build is signed with a throwaway key, so Android refuses to put a new one over the old one.
-Remove the old app first. That erases what's in it.
+New versions install over the old one and keep what's in it, if you set a passphrase. Versions from before
+January 2027 were each signed with a throwaway key. Android refuses to update those: remove the old app first,
+which erases what's in it.
 
 ## What's different from the iPhone version
 
@@ -33,6 +34,7 @@ Remove the old app first. That erases what's in it.
 - `android/app/src/main/kotlin/io/github/thachp/murmur/`: the screens, and `Chip.kt` for the Bluetooth.
   `kotlin/uniffi/` is generated; run `android/make-bridge.sh` after changing `phone/src`.
 - To build it yourself: Android Studio with the NDK, Rust, and `cargo install cargo-ndk`. Run
-  `android/build-core.sh`, then `./gradlew assembleRelease` in `android/`.
+  `android/build-core.sh`, then `./gradlew assembleRelease` in `android/`. Your own build has your own key, so it
+  can't replace one from GitHub, or the other way around.
 - `android/pictures.sh`: opens every screen on a pretend phone, and checks that two of them find each other
   by Bluetooth. GitHub runs it on each push.
