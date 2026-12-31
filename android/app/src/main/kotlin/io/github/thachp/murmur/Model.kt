@@ -45,7 +45,7 @@ object Model {
     fun risk(on: Boolean) {
         highRisk = on
         settings.edit().putBoolean("highRisk", on).apply()
-        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase under People." else "") else "Everyday mode. Erasing everything is behind the cog now.")
+        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") else "Everyday mode. Erasing everything is behind the cog now.")
     }
     /** Whether we've asked about a passphrase. */
     var offered = false

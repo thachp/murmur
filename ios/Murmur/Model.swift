@@ -24,7 +24,7 @@ final class Model {
     var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
         didSet {
             UserDefaults.standard.set(highRisk, forKey: "highRisk")
-            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase under People." : "") : "Everyday mode. Erasing everything is behind the cog now.")
+            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") : "Everyday mode. Erasing everything is behind the cog now.")
         }
     }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }

@@ -3,12 +3,9 @@ import SwiftUI
 
 struct People: View {
     @Environment(Model.self) private var model
-    @State private var locking = false
-    @State private var burning = false
     @State private var removing: Contact?
 
     var body: some View {
-        @Bindable var model = model
         let now = model.now
         VStack(spacing: 0) {
             Header(title: "People", under: now.contacts.count == 1 ? "1 person you've met" : "\(now.contacts.count) people you've met")
@@ -28,34 +25,72 @@ struct People: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                     }
                 } }
-                Section {
-                    if now.canLock {
-                        Button("Lock now") { Task { await model.act { try $0.lock() } } }
-                        Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
-                    }
-                    // Someone can hold a phone up to your face, so not offered in high-risk mode.
-                    if let l = Safe.phoneLock, !model.highRisk, !(now.canLock && model.phoneLocked) { Button(now.canLock ? "Unlock with \(l) instead" : "Lock Crowdhum with \(l)") { Task { await model.lockWithPhone() } } }
-                    if !now.canLock || model.phoneLocked { Button(now.canLock ? "Use a passphrase instead" : "Lock Crowdhum with a passphrase") { locking = true } }
-                    Toggle("Keep the screen on", isOn: $model.stayAwake)
-                } footer: { Text(!now.canLock ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }
-                Section {
-                    Button("Bluetooth status") { Task { await model.act { $0.status() } } }
-                    Button("Become someone new", role: .destructive) { burning = true }
-                }
                 }
                 .listRowBackground(Color.panel)
             }
             .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }
         .background(Color.ink)
-        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Crowdhum goes quiet for about 20 minutes, so it's harder to link the new you to the old. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
-            Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
-            Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
-        }
         .confirmationDialog(removing.map { "Remove \($0.name)? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again." } ?? "", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, titleVisibility: .visible, presenting: removing) { c in
             Button("Remove \(c.name)", role: .destructive) { Task { if await model.act({ try $0.remove(code: c.code) }) != nil { model.say("\(c.name) is removed.") } } }
         }
+    }
+}
+
+/// Behind the cog: everything about the app itself.
+struct Options: View {
+    @Environment(Model.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var locking = false
+    @State private var burning = false
+    @State private var erasing = false
+
+    var body: some View {
+        @Bindable var model = model
+        let now = model.now
+        NavigationStack {
+            List {
+                Group {
+                Section { Toggle("High-risk mode", isOn: $model.highRisk) } footer: { Text("Hold to wipe on every screen, no public chat.").foregroundStyle(Color.quiet) }
+                Section {
+                    if now.canLock {
+                        Button("Lock now") { Task { await model.act { try $0.lock() } } }.foregroundStyle(Color.sky)
+                        Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
+                    }
+                    // Someone can hold a phone up to your face, so not offered in high-risk mode.
+                    if let l = Safe.phoneLock, !model.highRisk, !(now.canLock && model.phoneLocked) { Button(now.canLock ? "Unlock with \(l) instead" : "Lock Crowdhum with \(l)") { Task { await model.lockWithPhone() } }.foregroundStyle(Color.sky) }
+                    if !now.canLock || model.phoneLocked { Button(now.canLock ? "Use a passphrase instead" : "Lock Crowdhum with a passphrase") { locking = true }.foregroundStyle(Color.sky) }
+                } footer: { Group { Text(!now.canLock ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }.foregroundStyle(Color.quiet) }
+                Section {
+                    Toggle("Keep the screen on", isOn: $model.stayAwake)
+                    Button("Bluetooth status") { Task { await model.act { $0.status() } } }.foregroundStyle(Color.sky)
+                } footer: { Text("Crowdhum finds new people much faster while it's on the screen.").foregroundStyle(Color.quiet) }
+                Section {
+                    Button("Become someone new", role: .destructive) { burning = true }.foregroundStyle(Color.coral)
+                    Button("Erase everything", role: .destructive) { erasing = true }.foregroundStyle(Color.coral)
+                }
+                }
+                .listRowBackground(Color.panel)
+            }
+            .scrollContentBackground(.hidden).background(Color.ink)
+            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            // The usual place for it is behind this sheet.
+            .safeAreaInset(edge: .bottom) {
+                if let note = model.note {
+                    Text(note).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.raised, in: .rect(cornerRadius: 14)).padding(12)
+                        .onTapGesture { model.note = nil }
+                }
+            }
+            .animation(.default, value: model.note)
+        }
+        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Crowdhum goes quiet for about 20 minutes, so it's harder to link the new you to the old. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
+            Button("Become someone new", role: .destructive) { dismiss(); Task { await model.burn(quiet: true) } }
+            Button("Skip the quiet time", role: .destructive) { dismiss(); Task { await model.burn(quiet: false) } }
+        }
+        .confirmationDialog("Erase everything and close Crowdhum? It can't be undone.", isPresented: $erasing, titleVisibility: .visible) { Button("Erase everything", role: .destructive) { model.wipe() } }
         .sheet(isPresented: $locking) { Passphrase() }
+        .onChange(of: now.locked) { _, l in if l { dismiss() } }
     }
 }
 

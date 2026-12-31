@@ -233,7 +233,7 @@ fun MapOptions(here: Location, on: Area?) = Box {
 
 /** The saved maps, and where each one is. */
 @Composable
-private fun YourMaps(here: Location, close: () -> Unit) = Over("Your maps", close) {
+private fun YourMaps(here: Location, close: () -> Unit) = Over("Your maps", close, leave = "Done") {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(10.dp)) {
         for (a in Streets.areas) key(a.id) {
             val title = mapPlace(a.bounds, here.latitude, here.longitude)

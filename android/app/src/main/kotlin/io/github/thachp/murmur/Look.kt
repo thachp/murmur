@@ -96,19 +96,12 @@ fun Header(title: String, under: String) = Row(Modifier.fillMaxWidth().padding(s
     if (Model.highRisk) { Spacer(Modifier.width(8.dp)); HoldToWipe() }
 }
 
-/** Calm for a party, or ready for the worst. Two taps to switch. */
+/** The cog. */
 @Composable
-private fun Modes() = Box {
-    var open by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
-    val risk = Model.highRisk
+private fun Modes() {
+    var open by remember { mutableStateOf(Main.demo == "settings") }
     Box(Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Settings" }, Alignment.Center) { Icon(Icons.Filled.Settings, null, tint = Paper) }
-    DropdownMenu(open, { open = false }, containerColor = Raised) {
-        DropdownMenuItem({ Column(Modifier.padding(vertical = 8.dp)) { Say("High-risk mode", 16, Paper, bold = true); Say("Hold to wipe on every screen, no public chat", 14, Quiet) } }, { open = false; Model.risk(!risk) },
-            Modifier.semantics { toggleableState = if (risk) ToggleableState.On else ToggleableState.Off }, trailingIcon = { Icon(if (risk) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = if (risk) Sky else Quiet) })
-        DropdownMenuItem({ Say("Erase everything", 16, Coral, bold = true) }, { open = false; asking = true })
-    }
-    if (asking) Ask("Erase everything and close Crowdhum? It can't be undone.", "Erase everything" to { Model.wipe() }) { asking = false }
+    if (open) Options { open = false }
 }
 
 /** Needs a full second, so a pocket can't do it. */

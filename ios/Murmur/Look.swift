@@ -46,20 +46,18 @@ struct Header: View {
     }
 }
 
-/// Calm for a party, or ready for the worst. Two taps to switch.
+/// The cog.
 struct Modes: View {
-    @Environment(Model.self) private var model
-    @State private var asking = false
+    @State private var open = false
     var body: some View {
-        @Bindable var model = model
-        Menu {
-            Section("Hold to wipe on every screen, no public chat") { Toggle("High-risk mode", systemImage: "exclamationmark.shield", isOn: $model.highRisk) }
-            Button("Erase everything", systemImage: "trash", role: .destructive) { asking = true }
-        } label: {
+        Button { open = true } label: {
             Image(systemName: "gearshape.fill").font(.system(size: 20)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(Color.raised, in: .circle)
         }
         .accessibilityLabel("Settings")
-        .confirmationDialog("Erase everything and close Crowdhum? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Erase everything", role: .destructive) { model.wipe() } }
+        .sheet(isPresented: $open) { Options() }
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "settings" { open = true } }
+        #endif
     }
 }
 

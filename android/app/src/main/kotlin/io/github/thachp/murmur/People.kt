@@ -44,10 +44,7 @@ fun People() {
     val m = Model
     val now = m.now
     val c = LocalContext.current
-    var burning by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Contact?>(null) }
-    val canPhone = remember(m.permissions) { m.canPhoneLock }
-    var locking by remember { mutableStateOf(false) }
     val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
     Column {
         Header("People", if (now.contacts.size == 1) "1 person you've met" else "${now.contacts.size} people you've met")
@@ -66,6 +63,27 @@ fun People() {
                     }
                 }
             }
+        }
+    }
+    removing?.let { p ->
+        Ask("Remove ${p.name}? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again.",
+            "Remove ${p.name}" to { m.go { if (act { it.remove(p.code) } != null) say("${p.name} is removed.") } }) { removing = null }
+    }
+}
+
+/** Behind the cog: everything about the app itself. */
+@Composable
+fun Options(close: () -> Unit) {
+    val m = Model
+    val now = m.now
+    val canPhone = remember(m.permissions) { m.canPhoneLock }
+    var locking by remember { mutableStateOf(false) }
+    var burning by remember { mutableStateOf(false) }
+    var erasing by remember { mutableStateOf(false) }
+    Over("Settings", close, leave = "Done") {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
+            Section { Toggle("High-risk mode", m.highRisk) { m.risk(it) } }
+            Say("Hold to wipe on every screen, no public chat.", 14, Quiet)
             Section {
                 if (now.canLock) {
                     Act("Lock now") { m.byHand = true; m.go { act { it.lock() } } }
@@ -74,22 +92,22 @@ fun People() {
                 // Someone can hold a phone up to your face or finger, so not offered in high-risk mode.
                 if (canPhone && !m.highRisk && !(now.canLock && m.phoneLocked)) Act(if (now.canLock) "Unlock with fingerprint, face or PIN instead" else "Lock with fingerprint, face or PIN") { m.go { lockWithPhone() } }
                 if (!now.canLock || m.phoneLocked) Act(if (now.canLock) "Use a passphrase instead" else "Lock with a passphrase") { locking = true }
-                Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
             }
             Say(if (!now.canLock) "Without a lock, everything is gone when Crowdhum closes." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
                 (if (!m.phoneLocked) "" else if (m.highRisk) " Someone could make you unlock with your face or finger. A passphrase is safer." else " If you turn off your phone's lock, what's saved can't be opened again."), 14, Quiet)
             Section {
+                Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
                 Act("Bluetooth status") { m.go { act { it.status() } } }
+            }
+            Section {
                 Act("Become someone new", Coral) { burning = true }
+                Act("Erase everything", Coral) { erasing = true }
             }
         }
     }
     if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Crowdhum goes quiet for about 20 minutes, so it's harder to link the new you to the old. No warnings reach you in that time.",
-        "Become someone new" to { m.go { burn(true) } }, "Skip the quiet time" to { m.go { burn(false) } }) { burning = false }
-    removing?.let { p ->
-        Ask("Remove ${p.name}? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again.",
-            "Remove ${p.name}" to { m.go { if (act { it.remove(p.code) } != null) say("${p.name} is removed.") } }) { removing = null }
-    }
+        "Become someone new" to { close(); m.go { burn(true) } }, "Skip the quiet time" to { close(); m.go { burn(false) } }) { burning = false }
+    if (erasing) Ask("Erase everything and close Crowdhum? It can't be undone.", "Erase everything" to { m.wipe() }) { erasing = false }
     if (locking) Passphrase { locking = false }
 }
 @Composable

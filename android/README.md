@@ -23,7 +23,7 @@ which erases what's in it.
   Samsung) still stop apps to save power; allow Crowdhum to run unrestricted in the battery settings.
 - **It finds laptops on the same Wi-Fi by itself**, without Bluetooth.
 - **Danger buzzes differently**: three long, two short when a meeting place opens, one for anything else.
-- **Everyday or high-risk**, as on the iPhone: the cog at the top switches, and high-risk mode keeps
+- **Everyday or high-risk**, as on the iPhone: the cog at the top opens Settings, and high-risk mode keeps
   **Hold to wipe** on every screen. The choice is remembered without encryption until you wipe.
 - **Unlocking** can use the phone's own fingerprint, face or PIN from Android 11 on, or a passphrase. High-risk mode
   only offers the passphrase. If the phone's lock is turned off, what was saved can't be opened again.

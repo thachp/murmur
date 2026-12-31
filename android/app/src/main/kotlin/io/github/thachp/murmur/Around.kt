@@ -195,9 +195,9 @@ fun Full(close: () -> Unit, content: @Composable () -> Unit) {
 
 /** A screen of its own over the others, with a way back. */
 @Composable
-fun Over(title: String, close: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Full(close) {
+fun Over(title: String, close: () -> Unit, action: @Composable () -> Unit = {}, leave: String = "Cancel", content: @Composable ColumnScope.() -> Unit) = Full(close) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Link("Cancel", tap = close); Box(Modifier.weight(1f), Alignment.Center) { Say(title, 17, Paper, bold = true, lines = 1) }; Box(Modifier.widthIn(min = 72.dp), Alignment.CenterEnd) { action() } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Link(leave, tap = close); Box(Modifier.weight(1f), Alignment.Center) { Say(title, 17, Paper, bold = true, lines = 1) }; Box(Modifier.widthIn(min = 72.dp), Alignment.CenterEnd) { action() } }
         content()
     }
 }
