@@ -31,7 +31,6 @@ fun People() {
     val now = m.now
     val c = LocalContext.current
     var burning by remember { mutableStateOf(false) }
-    var inviting by remember { mutableStateOf(false) }
     var locking by remember { mutableStateOf(false) }
     val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
     Column {
@@ -43,7 +42,7 @@ fun People() {
             }
             if (now.contacts.isEmpty()) Section { Say("Tap + to meet someone. You scan each other's codes, face to face.", 16, Quiet, modifier = Modifier.padding(16.dp)) }
             if (now.contacts.isNotEmpty()) Section { now.contacts.forEach { Fact(it.name, if (it.reachable) "" else "Hasn't added you yet") } }
-            Section { if (now.crowd == null) Fact("Crowd", "Open") else Act("Invite to this crowd") { inviting = true } }
+            if (now.crowd == null) Section { Fact("Crowd", "Open") }
             Section {
                 if (now.canLock) {
                     Act("Lock now") { m.go { act { it.lock() } } }
@@ -60,7 +59,6 @@ fun People() {
     }
     if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.",
         "Become someone new" to { m.go { burn(true) } }, "Skip the quiet time" to { m.go { burn(false) } }) { burning = false }
-    if (inviting) Invite { inviting = false }
     if (locking) Passphrase { locking = false }
 }
 @Composable

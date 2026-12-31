@@ -3,9 +3,8 @@ import SwiftUI
 
 struct People: View {
     @Environment(Model.self) private var model
-    @State private var sheet: Open?
+    @State private var locking = false
     @State private var burning = false
-    enum Open: String, Identifiable { case invite, passphrase; var id: Self { self } }
 
     var body: some View {
         @Bindable var model = model
@@ -21,14 +20,12 @@ struct People: View {
                 if !now.contacts.isEmpty { Section {
                     ForEach(now.contacts) { c in LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } } }
                 } }
-                Section {
-                    if now.crowd == nil { LabeledContent("Crowd", value: "Open") } else { Button("Invite to this crowd") { sheet = .invite } }
-                }
+                if now.crowd == nil { Section { LabeledContent("Crowd", value: "Open") } }
                 Section {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }
                         Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
-                    } else { Button("Set a passphrase to lock murmur") { sheet = .passphrase } }
+                    } else { Button("Set a passphrase to lock murmur") { locking = true } }
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
                 } footer: { Text(now.canLock ? "Saved encrypted, so your people are still here if the phone closes murmur. In the background it stays with people nearby, but finds new ones slowly." : "Without a passphrase nothing is saved. If the phone closes murmur, everything in it is gone.") }
                 Section {
@@ -45,12 +42,7 @@ struct People: View {
             Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
             Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
         }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .invite: Invite(crowd: now.crowd ?? "")
-            case .passphrase: Passphrase()
-            }
-        }
+        .sheet(isPresented: $locking) { Passphrase() }
     }
 }
 
