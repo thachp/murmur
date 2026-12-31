@@ -9,8 +9,8 @@ struct Plans: View {
                 VStack(spacing: 14) {
                     if model.now.plans.isEmpty { Text((model.now.contacts.isEmpty ? "Meet someone first, then tap + to propose a plan. " : "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.plans) { p in Card(p: p); if p.id != model.now.plans.last?.id { Divider() } }
-                    // The same for every plan, so only once.
-                    if !model.now.plans.isEmpty {
+                    // The same for every plan, so only once. At a party or a conference there's nothing to explain.
+                    if model.highRisk && !model.now.plans.isEmpty {
                         Divider()
                         DisclosureGroup("How plans work") {
                             Text("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.")
@@ -46,12 +46,13 @@ struct Plans: View {
                     else { Text("Waiting for more phones to unlock the place.") }
                 }
                 if !p.backed && p.trouble == nil { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
-                if p.holding {
+                if p.holding && !model.highRisk {
+                    if p.spot == nil { Text("Your phone helps show the place when it's time, so keep Crowdhum open.").font(.subheadline).foregroundStyle(Color.quiet) }
+                } else if p.holding {
                     HStack {
                         Text("Your phone holds a piece of the key.").foregroundStyle(Color.quiet)
                         Spacer(minLength: 8)
-                        // Only where someone may take the phone.
-                        if model.highRisk { Button("Wipe my piece") { wiping = true }.bold().foregroundStyle(Color.coral).frame(minHeight: 44) }
+                        Button("Wipe my piece") { wiping = true }.bold().foregroundStyle(Color.coral).frame(minHeight: 44)
                     }
                     .font(.subheadline)
                     .confirmationDialog("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", isPresented: $wiping, titleVisibility: .visible) {
@@ -79,19 +80,19 @@ struct NewPlanSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField("What, e.g. silent vigil", text: $what); TextField("Roughly where, e.g. old bazaar", text: $area) } footer: { Text("Everyone who gets the plan can read this, so keep the place vague.") }
+                Section { TextField(model.highRisk ? "What, e.g. silent vigil" : "What, e.g. watch the fireworks", text: $what); TextField(model.highRisk ? "Roughly where, e.g. old bazaar" : "Roughly where, e.g. by the river", text: $area) } footer: { Text("Everyone who gets the plan can read this, so keep the place vague.") }
                 Section {
                     DatePicker("Starts", selection: $starts, in: Date.now.addingTimeInterval(120)...Date.now.addingTimeInterval(14 * 86400))
                     Picker("Show the exact place", selection: $before) { ForEach([1, 10, 20, 30, 60, 120], id: \.self) { Text($0 == 120 ? "2 hours before" : $0 == 60 ? "1 hour before" : "\($0) min before").tag($0) } }
                 }
-                Section { TextField("Exact place, e.g. courtyard steps", text: $spot) } footer: { Text("Locked as soon as you send it. Nobody can see it early, not even you.") }
+                Section { TextField(model.highRisk ? "Exact place, e.g. courtyard steps" : "Exact place, e.g. under the clock tower", text: $spot) } footer: { Text("Locked as soon as you send it. Nobody can see it early, not even you.") }
                 Section {
                     Toggle("Me", isOn: $me)
                     ForEach(model.now.contacts) { c in
                         Toggle(c.reachable ? c.name : "\(c.name) (can't be reached now)", isOn: .init(get: { holders.contains(c.code) }, set: { if $0 { holders.insert(c.code) } else { holders.remove(c.code) } })).disabled(!c.reachable)
                     }
-                } header: { Text("Who holds a piece of the key?") } footer: {
-                    Text(count < 2 ? "Pick at least 2, you included." : count == 2 ? "Both are needed. If one is arrested or away, the place never appears. 3 or more is safer." : "Any \(count / 2 + 1) of these \(count) are enough to show the place.")
+                } header: { Text(model.highRisk ? "Who holds a piece of the key?" : "Whose phones help show the place?") } footer: {
+                    Text(count < 2 ? "Pick at least 2, you included." : count == 2 ? "Both are needed. If one is \(model.highRisk ? "arrested" : "off") or away, the place never appears. 3 or more is safer." : "Any \(count / 2 + 1) of these \(count) are enough to show the place.")
                 }
             }
             .autocorrectionDisabled().scrollContentBackground(.hidden).background(Color.ink)

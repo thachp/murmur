@@ -28,8 +28,8 @@ fun Plans() {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
             if (now.plans.isEmpty()) Say((if (now.contacts.isEmpty()) "Meet someone first, then tap + to propose a plan. " else "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.", color = Quiet)
             now.plans.forEachIndexed { i, p -> if (i > 0) HorizontalDivider(); key(p.id) { Card(p) } }
-            // The same for every plan, so only once.
-            if (now.plans.isNotEmpty()) {
+            // The same for every plan, so only once. At a party or a conference there's nothing to explain.
+            if (Model.highRisk && now.plans.isNotEmpty()) {
                 var how by remember { mutableStateOf(false) }
                 HorizontalDivider()
                 Box(Modifier.fillMaxWidth().clickable { how = !how }.padding(vertical = 10.dp)) { Say(if (how) "How plans work  \u2212" else "How plans work  +", 15, Sky, bold = true) }
@@ -54,10 +54,11 @@ private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.
     else if (p.opens.toLong() > System.currentTimeMillis() / 1000) Say("Place appears ${clock(p.opens)}", bold = true)
     else Say("Waiting for more phones to unlock the place.")
     if (!p.backed && p.trouble == null) Small("Back this plan", Paper, Ink) { Model.go { act { it.back(p.id) } } }
-    if (p.holding) Row(verticalAlignment = Alignment.CenterVertically) {
+    if (p.holding && !Model.highRisk) {
+        if (spot == null) Say("Your phone helps show the place when it's time, so keep Crowdhum open.", 15, Quiet)
+    } else if (p.holding) Row(verticalAlignment = Alignment.CenterVertically) {
         Say("Your phone holds a piece of the key.", 15, Quiet, modifier = Modifier.weight(1f))
-        // Only where someone may take the phone.
-        if (Model.highRisk) Link("Wipe my piece", Coral) { wiping = true }
+        Link("Wipe my piece", Coral) { wiping = true }
     }
     if (wiping) Ask("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", "Wipe my piece" to { Model.go { act { it.refuse(p.id) } } }) { wiping = false }
 }
@@ -83,8 +84,8 @@ fun NewPlanScreen(close: () -> Unit) {
     }
     Over("Propose a plan", close, { if (what.isNotBlank() && area.isNotBlank() && spot.isNotBlank() && count in 2..10) Link("Send") { send() } }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Field(what, "What, e.g. silent vigil") { what = it }
-            Field(area, "Roughly where, e.g. old bazaar") { area = it }
+            Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks") { what = it }
+            Field(area, if (Model.highRisk) "Roughly where, e.g. old bazaar" else "Roughly where, e.g. by the river") { area = it }
             Say("Everyone who gets the plan can read this, so keep the place vague.", 14, Quiet)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Say("Starts ${clock((starts / 1000).toULong())}", 16, bold = true, modifier = Modifier.weight(1f))
@@ -96,14 +97,14 @@ fun NewPlanScreen(close: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (m in listOf(1, 10, 20, 30, 60, 120)) Small(when (m) { 120 -> "2 hours before"; 60 -> "1 hour before"; else -> "$m min before" }, if (before == m) Paper else Raised, if (before == m) Ink else Paper) { before = m }
             }
-            Field(spot, "Exact place, e.g. courtyard steps", Modifier.padding(top = 8.dp)) { spot = it }
+            Field(spot, if (Model.highRisk) "Exact place, e.g. courtyard steps" else "Exact place, e.g. under the clock tower", Modifier.padding(top = 8.dp)) { spot = it }
             Say("Locked as soon as you send it. Nobody can see it early, not even you.", 14, Quiet)
-            Say("Who holds a piece of the key?", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
+            Say(if (Model.highRisk) "Who holds a piece of the key?" else "Whose phones help show the place?", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
             Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) {
                 Toggle("Me", me) { me = it }
                 contacts.forEach { k -> Toggle(if (k.reachable) k.name else "${k.name} (can't be reached now)", k.code in holders, k.reachable) { on -> holders = if (on) holders + k.code else holders - k.code } }
             }
-            Say(if (count < 2) "Pick at least 2, you included." else if (count == 2) "Both are needed. If one is arrested or away, the place never appears. 3 or more is safer." else "Any ${count / 2 + 1} of these $count are enough to show the place.", 14, Quiet)
+            Say(if (count < 2) "Pick at least 2, you included." else if (count == 2) "Both are needed. If one is ${if (Model.highRisk) "arrested" else "off"} or away, the place never appears. 3 or more is safer." else "Any ${count / 2 + 1} of these $count are enough to show the place.", 14, Quiet)
         }
     }
 }
