@@ -17,7 +17,7 @@ final class Ear {
         guard doing == .nothing else { return }
         switch AVAudioApplication.shared.recordPermission {
         case .undetermined: Task { _ = await AVAudioApplication.requestRecordPermission() }; return
-        case .denied: return model.say("Turn on the microphone for murmur in Settings to type by speaking.")
+        case .denied: return model.say("Turn on the microphone for Nearsay in Settings to type by speaking.")
         default: break
         }
         do {

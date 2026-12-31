@@ -33,7 +33,7 @@ object Model {
     /** Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz. */
     var lockOnLeaving by mutableStateOf(true)
     var stayAwake by mutableStateOf(true)
-    /** Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed murmur. */
+    /** Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed Nearsay. */
     var highRisk by mutableStateOf(false)
         private set
     private val settings get() = app.getSharedPreferences("murmur", Context.MODE_PRIVATE)

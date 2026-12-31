@@ -88,7 +88,7 @@ struct Around: View {
     }
     private var place: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(position.refused ? "Location is off for murmur" : position.asked ? "Finding where you are..." : "Where are you?").font(.headline)
+            Text(position.refused ? "Location is off for Nearsay" : position.asked ? "Finding where you are..." : "Where are you?").font(.headline)
             Text(position.refused ? "Turn it on in Settings to see and send warnings." : "Shows how far away a danger is. Works without internet. Your place is only sent with a warning, as a 100 meter square.").foregroundStyle(Color.quiet)
             if position.refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Small()) }
             else if !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }

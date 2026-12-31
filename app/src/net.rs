@@ -395,7 +395,7 @@ impl Session {
             let t = now();
             let back = q.until <= t;
             let done = if back { self.come_back() } else if q.leaving.is_some_and(|l| l <= t) { q.leaving = None; self.vanish() } else { Ok(()) };
-            if let Err(e) = done { return vec![Update::Note(format!("The network didn't restart: {e}. Close murmur and open it again."))]; }
+            if let Err(e) = done { return vec![Update::Note(format!("The network didn't restart: {e}. Close Nearsay and open it again."))]; }
             if back { return vec![Update::Note("The quiet time is over. You're back.".into())]; }
         }
         self.sync_in = self.sync_in.saturating_sub(1);

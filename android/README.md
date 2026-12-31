@@ -1,16 +1,16 @@
-# murmur on Android
+# Nearsay on Android
 
-An early prototype, like the rest of murmur. Not safe for real use yet.
+An early prototype, like the rest of Nearsay. Not safe for real use yet.
 
 ## Put it on your phone
 
 Needs Android 8 or newer.
 
-1. Get `murmur.apk`: open the latest green [android run](https://github.com/thachp/murmur/actions/workflows/android.yml)
-   while signed in to GitHub and download **murmur-android** at the bottom. It's a zip with the app inside.
-2. Open `murmur.apk` on the phone. Android asks once to allow installing apps from where you opened it.
+1. Get `nearsay.apk`: open the latest green [android run](https://github.com/thachp/murmur/actions/workflows/android.yml)
+   while signed in to GitHub and download **nearsay-android** at the bottom. It's a zip with the app inside.
+2. Open `nearsay.apk` on the phone. Android asks once to allow installing apps from where you opened it.
    It may also warn that it doesn't know the developer.
-3. Allow **Nearby devices** (Bluetooth) when murmur asks. On Android 11 and older that's called Location.
+3. Allow **Nearby devices** (Bluetooth) when Nearsay asks. On Android 11 and older that's called Location.
 
 New versions install over the old one and keep what's in it, if you set a passphrase. Versions from before
 January 2027 were each signed with a throwaway key. Android refuses to update those: remove the old app first,
@@ -18,9 +18,9 @@ which erases what's in it.
 
 ## What's different from the iPhone version
 
-- **It keeps going in your pocket.** Android allows it as long as a notice, "murmur is on", stays visible.
+- **It keeps going in your pocket.** Android allows it as long as a notice, "Nearsay is on", stays visible.
   It also keeps the processor awake, which uses more battery than most apps. Some makers (Xiaomi, Huawei,
-  Samsung) still stop apps to save power; allow murmur to run unrestricted in the battery settings.
+  Samsung) still stop apps to save power; allow Nearsay to run unrestricted in the battery settings.
 - **It finds laptops on the same Wi-Fi by itself**, without Bluetooth.
 - **Danger buzzes differently**: three long, two short when a meeting place opens, one for anything else.
 - **Everyday or high-risk**, as on the iPhone: the cog at the top switches, and high-risk mode keeps

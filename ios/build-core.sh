@@ -13,7 +13,7 @@ for arch in $ARCHS; do
     iphoneos-arm64) t=aarch64-apple-ios ;;
     iphonesimulator-arm64) t=aarch64-apple-ios-sim ;;
     iphonesimulator-x86_64) t=x86_64-apple-ios ;;
-    *) echo "error: murmur doesn't build for $PLATFORM_NAME $arch"; exit 1 ;;
+    *) echo "error: Nearsay doesn't build for $PLATFORM_NAME $arch"; exit 1 ;;
   esac
   if ! command -v rustup >/dev/null; then echo "error: This Rust can't build for iPhones. Get the one from https://rustup.rs, then press Run again."; exit 1; fi
   rustup target add "$t"

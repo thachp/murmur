@@ -13,7 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * What murmur keeps between runs, once there's a passphrase: one encrypted file, and a
+ * What Nearsay keeps between runs, once there's a passphrase: one encrypted file, and a
  * secret without which it's useless. The secret is itself locked with a key that never
  * leaves the phone's own safe.
  */

@@ -1,6 +1,6 @@
-# murmur on iPhone
+# Nearsay on iPhone
 
-An early prototype, like the rest of murmur. Not safe for real use yet.
+An early prototype, like the rest of Nearsay. Not safe for real use yet.
 
 ## Put it on your iPhone
 
@@ -26,9 +26,9 @@ With a free account the app stops opening after 7 days. Press Run again to renew
   grants case by case. So devices first meet by Bluetooth, privately swap Wi-Fi addresses,
   and connect directly if they're on the same network. The iPhone asks once to allow this.
   Without it, Bluetooth still works.
-- **In your pocket.** murmur stays connected to people nearby with the screen off, and keeps
+- **In your pocket.** Nearsay stays connected to people nearby with the screen off, and keeps
   looking for more. Apple limits this: a phone in a pocket can only be found by another iPhone
-  that has murmur open, not by laptops. New people are found much faster with the app open.
+  that has Nearsay open, not by laptops. New people are found much faster with the app open.
 - **Saved only with a passphrase.** Without one, everything is in memory and gone when iOS closes
   the app. With one, it's saved encrypted: the file needs the passphrase and a secret in the
   iPhone's keychain, so a copy of the file is useless. Five wrong tries or a wipe destroy both.
@@ -41,7 +41,7 @@ With a free account the app stops opening after 7 days. Press Run again to renew
   the phone and is never saved or sent. English only for now. Mistakes are common with noise around.
 - Warnings use squares of about 100 meters, worked out from the phone's own
   location. Laptops show the same squares as plain numbers.
-- **Become someone new** takes murmur off the air for about 20 minutes, by which time the iPhone
+- **Become someone new** takes Nearsay off the air for about 20 minutes, by which time the iPhone
   has a new Bluetooth address. No warnings reach you meanwhile. iOS pauses the app then, so a
   notice reading "Open to continue" tells you when to open it. **Come back now** ends it early.
 - **Everyday or high-risk.** The cog at the top switches. High-risk mode keeps **Hold to wipe** on every screen;

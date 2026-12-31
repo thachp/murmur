@@ -28,7 +28,7 @@ jobs:
           JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon -q assembleRelease
           ls -l app/build/outputs/apk/release
           unzip -v app/build/outputs/apk/release/app-release.apk | sort -k3 -n -r | head -12
-          mv app/build/outputs/apk/release/app-release.apk ../murmur.apk
+          mv app/build/outputs/apk/release/app-release.apk ../nearsay.apk
       # Always the same key, so phones take a new version over the old one and keep what's in it.
       # In a step of its own: nothing that was downloaded for the build gets to see the key.
       - name: Sign it
@@ -46,11 +46,11 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           file=$(mktemp); trap 'rm -f "$file"' EXIT
           printf %s "$KEY" | base64 -d > "$file"
-          "$tools/apksigner" sign --ks "$file" --ks-type PKCS12 --ks-key-alias murmur --ks-pass env:KEY_PASSWORD murmur.apk
-          "$tools/apksigner" verify --print-certs murmur.apk | tee signed.txt
+          "$tools/apksigner" sign --ks "$file" --ks-type PKCS12 --ks-key-alias murmur --ks-pass env:KEY_PASSWORD nearsay.apk
+          "$tools/apksigner" verify --print-certs nearsay.apk | tee signed.txt
           grep -q "certificate SHA-256 digest: $EXPECTED" signed.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: murmur-android, path: murmur.apk, retention-days: 30 }
+        with: { name: nearsay-android, path: nearsay.apk, retention-days: 30 }
       - name: Build for the pretend phone
         run: |
           export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}

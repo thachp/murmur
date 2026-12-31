@@ -1736,7 +1736,7 @@ open class Phone: PhoneProtocol, @unchecked Sendable {
 
     
     /**
-     * `crowd`: None for the open crowd, where anyone with murmur can find you.
+     * `crowd`: None for the open crowd, where anyone with Nearsay can find you.
      * Only once per run of the app: Bluetooth can't be started twice.
      */
 public static func start(crowd: String?, need: UInt32, watcher: Watcher, keep: Keep?, antenna: Antenna?)throws  -> Phone  {
@@ -4849,7 +4849,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_voice_text() != 61044) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_constructor_phone_start() != 21964) {
+    if (uniffi_murmur_phone_checksum_constructor_phone_start() != 32624) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_constructor_mapcutter_new() != 29234) {

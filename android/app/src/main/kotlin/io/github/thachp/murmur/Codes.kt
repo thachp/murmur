@@ -53,7 +53,7 @@ fun Lens(seen: (String) -> Unit) {
         when {
             !has -> Say("No camera here", color = Quiet)
             may -> Camera(seen)
-            asked -> Column(Modifier.padding(30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Say("Turn on the camera for murmur in Settings.", color = Paper); Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) } }
+            asked -> Column(Modifier.padding(30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Say("Turn on the camera for Nearsay in Settings.", color = Paper); Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) } }
             else -> LaunchedEffect(Unit) { ask.launch(Manifest.permission.CAMERA) }
         }
         Canvas(Modifier.size(230.dp)) {

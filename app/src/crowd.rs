@@ -24,7 +24,7 @@ pub fn tidy(code: &str) -> String {
 pub struct Crowd { secret: [u8; 32], open: bool }
 
 impl Crowd {
-    /// Anyone running murmur can find you.
+    /// Anyone running Nearsay can find you.
     pub fn open() -> Self { Crowd { secret: hash("murmur/open-crowd/v0", &[]), open: true } }
     /// A fresh code, 80 random bits: too many to guess from recorded traffic.
     pub fn new_code() -> String {

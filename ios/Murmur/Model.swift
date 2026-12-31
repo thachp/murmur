@@ -18,7 +18,7 @@ final class Model {
     var waiting = false
     /// Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz.
     var lockOnLeaving = true { didSet { if !lockOnLeaving { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } } } }
-    /// Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed murmur.
+    /// Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed Nearsay.
     var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
         didSet {
             UserDefaults.standard.set(highRisk, forKey: "highRisk")
@@ -208,7 +208,7 @@ extension Model {
         let args = UserDefaults.standard
         if args.string(forKey: "autostart") != nil {
             if let f = args.string(forKey: "speech") { Task.detached { Ear.tryVoice(f) } }
-            Task { await start(crowd: newCrowdCode(), need: 2); print("murmur core started: \(running)") }
+            Task { await start(crowd: newCrowdCode(), need: 2); print("Nearsay core started: \(running)") }
             return true
         }
         guard let show = args.string(forKey: "demo") else { return false }

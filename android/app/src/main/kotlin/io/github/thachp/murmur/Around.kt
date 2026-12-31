@@ -87,7 +87,7 @@ private fun Place() {
     val may = remember(Model.permissions, asked) { c.may(Manifest.permission.ACCESS_FINE_LOCATION) }
     val off = remember(Model.permissions, asked) { c.getSystemService(LocationManager::class.java)?.isLocationEnabled2() == false }
     Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
-        Say(if (off) "Location is off on this phone" else if (may) "Finding where you are..." else if (asked) "Location is off for murmur" else "Where are you?", 18, bold = true)
+        Say(if (off) "Location is off on this phone" else if (may) "Finding where you are..." else if (asked) "Location is off for Nearsay" else "Where are you?", 18, bold = true)
         Say(if (off || asked && !may) "Turn it on in Settings to see and send warnings." else "Shows how far away a danger is. Works without internet. Your place is only sent with a warning, as a 100 meter square.", color = Quiet)
         if (off) Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
         else if (!may && asked) Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }

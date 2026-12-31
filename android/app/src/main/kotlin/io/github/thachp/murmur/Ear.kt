@@ -105,7 +105,7 @@ class Ear(private val app: Context) {
 @Composable
 fun Microphone(ear: Ear, on: Boolean, words: (String) -> Unit) {
     val c = LocalContext.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (!it) Model.say("Turn on the microphone for murmur in Settings to type by speaking.") }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (!it) Model.say("Turn on the microphone for Nearsay in Settings to type by speaking.") }
     val busy = ear.doing == Ear.Doing.LISTENING
     val now by rememberUpdatedState(words)
     val can by rememberUpdatedState(on)

@@ -377,7 +377,7 @@ impl App {
     /// To disk, readable only with the passphrase. Does nothing without one.
     fn save(&mut self) {
         let (Some(k), Some(l), None) = (&self.keep, &self.lock, &self.locked) else { return };
-        if !k.write(&Kept { tries: 0, need: self.need, locked: l.close(&self.everything()).to_bytes() }) { self.watcher.note("Couldn't save. If murmur closes, everything in it is gone.".into()); }
+        if !k.write(&Kept { tries: 0, need: self.need, locked: l.close(&self.everything()).to_bytes() }) { self.watcher.note("Couldn't save. If Nearsay closes, everything in it is gone.".into()); }
         (self.changed, self.saved) = (false, Instant::now());
     }
     fn restore(&mut self, plain: &[u8]) {
@@ -429,7 +429,7 @@ fn resume_on(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<
     };
     k.tries = 0;
     keep.write(&k);
-    let Some(all) = Everything::read(&plain) else { return Resumed::Failed { text: "This was saved by a different version of murmur. Wipe it to start again.".into() } };
+    let Some(all) = Everything::read(&plain) else { return Resumed::Failed { text: "This was saved by a different version of Nearsay. Wipe it to start again.".into() } };
     match Phone::launch(all.crowd, k.need, watcher, Some(keep), radio, Some((l.lock(), plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
 }
 
@@ -484,7 +484,7 @@ impl Phone {
             });
             wipe::scrub_stack();
         }).map_err(|e| Oops::Say { text: e.to_string() })?;
-        match started.recv() { Ok(Ok(())) => Ok(Arc::new(Phone { jobs })), Ok(Err(text)) => oops(text), Err(_) => oops("murmur couldn't start.") }
+        match started.recv() { Ok(Ok(())) => Ok(Arc::new(Phone { jobs })), Ok(Err(text)) => oops(text), Err(_) => oops("Nearsay couldn't start.") }
     }
     /// `burn`, with a chosen quiet time.
     pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
@@ -515,7 +515,7 @@ impl Phone {
 /// These wait for an answer, some for up to a second. Never call them on the screen's thread.
 #[uniffi::export]
 impl Phone {
-    /// `crowd`: None for the open crowd, where anyone with murmur can find you.
+    /// `crowd`: None for the open crowd, where anyone with Nearsay can find you.
     /// Only once per run of the app: Bluetooth can't be started twice.
     #[uniffi::constructor]
     pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, antenna: Option<Arc<dyn Antenna>>) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, fit(antenna), None) }

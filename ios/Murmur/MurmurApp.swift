@@ -106,7 +106,7 @@ struct Tabs: View {
         .alert("Keep the people you meet?", isPresented: $offering) {
             Button("Set a passphrase") { locking = true }
             Button("Not now", role: .cancel) {}
-        } message: { Text("Without a passphrase, murmur forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
+        } message: { Text("Without a passphrase, Nearsay forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
         .sheet(isPresented: $locking) { Passphrase() }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .onAppear { model.position = position }
@@ -199,7 +199,7 @@ struct Hushed: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Quiet until \(Date(timeIntervalSince1970: Double(until)), style: .time)").font(.headline)
-            Text("No warnings or messages reach you. Open murmur then, and you're back as someone new.").font(.subheadline)
+            Text("No warnings or messages reach you. Open Nearsay then, and you're back as someone new.").font(.subheadline)
             Button { coming = true; Task { await model.comeBack(); coming = false } } label: {
                 Text("Come back now").font(.headline).foregroundStyle(Color.paper).frame(maxWidth: .infinity, minHeight: 48).background(Color.ink, in: .rect(cornerRadius: 12))
             }

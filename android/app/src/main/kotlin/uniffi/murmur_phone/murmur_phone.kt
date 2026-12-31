@@ -1368,7 +1368,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_voice_text() and 0xFFFF) != 61044) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_constructor_phone_start() and 0xFFFF) != 21964) {
+    if ((lib.uniffi_murmur_phone_checksum_constructor_phone_start() and 0xFFFF) != 32624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_constructor_mapcutter_new() and 0xFFFF) != 29234) {
@@ -3904,7 +3904,7 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     companion object {
         
     /**
-     * `crowd`: None for the open crowd, where anyone with murmur can find you.
+     * `crowd`: None for the open crowd, where anyone with Nearsay can find you.
      * Only once per run of the app: Bluetooth can't be started twice.
      */
     @Throws(Oops::class) fun `start`(`crowd`: kotlin.String?, `need`: kotlin.UInt, `watcher`: Watcher, `keep`: Keep?, `antenna`: Antenna?): Phone {

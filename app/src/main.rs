@@ -15,7 +15,7 @@ const ASK: &str = "\
 Crowd code? Only people with the same code can find you.
   - type the code you were given
   - type new to make one
-  - or just press Enter for the open crowd (anyone running murmur can find you)";
+  - or just press Enter for the open crowd (anyone running Nearsay can find you)";
 
 /// Name, what to type after it, what it does, and whether it runs without anything after it.
 const COMMANDS: &[(&str, &str, &str, bool)] = &[
@@ -509,18 +509,18 @@ async fn run() -> Result<bool, Box<dyn Error>> {
             ("--need", Some(v)) => need = v.parse()?,
             ("--connect", Some(v)) => dial.push(v.parse()?),
             ("--port", Some(v)) => port = v.parse()?,
-            _ => { out!("murmur [--need N] [--port N] [--connect /ip4/ADDRESS/tcp/PORT]\n\n{}", help()); return Ok(false); }
+            _ => { out!("nearsay [--need N] [--port N] [--connect /ip4/ADDRESS/tcp/PORT]\n\n{}", help()); return Ok(false); }
         }
     }
     if need < 2 { return Err("--need must be at least 2".into()); }
-    out!("murmur PROTOTYPE - not safe for real use.");
+    out!("Nearsay PROTOTYPE - not safe for real use.");
     out!("{ASK}");
     ui::ask("crowd code> ", "new, a code, or Enter for the open crowd", false);
     let mut input = Input::start();
     // Asked here and not as an option, so it stays out of the command history.
     let crowd = loop {
         let start = |t: &str| {
-            let items = [("new", "make a new code"), ("open", "open crowd: anyone running murmur can find you")].iter().filter(|i| i.0.starts_with(&t.to_lowercase()))
+            let items = [("new", "make a new code"), ("open", "open crowd: anyone running Nearsay can find you")].iter().filter(|i| i.0.starts_with(&t.to_lowercase()))
                 .map(|(l, h)| Item { line: l.to_string(), label: l.to_string(), help: h.to_string(), run: true }).collect();
             Menu { items, hint: String::new() }
         };
@@ -541,7 +541,7 @@ async fn run() -> Result<bool, Box<dyn Error>> {
     let s = Session::start(Engine::new(node), format!("/ip4/0.0.0.0/tcp/{port}").parse()?, &crowd, true, dial)?;
     let mut app = App { s, names: HashMap::new(), nearby: vec![], shown: HashMap::new(), looked: HashSet::new(), need, lock: None, locked: None, asking: None, idle: None, draft: None };
     let mut typed = Instant::now();
-    if crowd.is_open() { out!("OPEN crowd: anyone running murmur on this network can see you."); }
+    if crowd.is_open() { out!("OPEN crowd: anyone running Nearsay on this network can see you."); }
     else { out!("Private crowd. Anyone who has the code can still see who else is in it."); }
     out!("Things are confirmed by {need} people you trust. Nothing is saved to disk. Ctrl+C wipes everything.");
     out!("Type / to see all commands. Start with /share.");

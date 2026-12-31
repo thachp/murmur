@@ -98,7 +98,7 @@ fun Tabs() {
     var inviting by remember { mutableStateOf(false) }
     var offering by remember { mutableStateOf(false) }
     var locking by remember { mutableStateOf(false) }
-    // Asked for once murmur is running, when it's clear what for.
+    // Asked for once Nearsay is running, when it's clear what for.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
     val c = LocalContext.current
     LaunchedEffect(Unit) {
@@ -124,7 +124,7 @@ fun Tabs() {
         // Now there's something to lose. In high-risk mode, forgetting is the point.
         if (!m.offered && !m.highRisk && !m.now.canLock && m.now.contacts.isNotEmpty()) { m.offered = true; offering = true }
     }
-    if (offering) Ask("Keep the people you meet? Without a passphrase, murmur forgets everyone when it closes. With one, they're saved on this phone, encrypted.", "Set a passphrase" to { locking = true }) { offering = false }
+    if (offering) Ask("Keep the people you meet? Without a passphrase, Nearsay forgets everyone when it closes. With one, they're saved on this phone, encrypted.", "Set a passphrase" to { locking = true }) { offering = false }
     if (locking) Passphrase { locking = false }
     if (inviting) Invite { inviting = false }
 }

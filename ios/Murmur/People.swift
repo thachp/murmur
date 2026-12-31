@@ -15,7 +15,7 @@ struct People: View {
             List {
                 Group {
                 if CBManager.authorization == .denied {
-                    Section { Text("Bluetooth is off for murmur. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
+                    Section { Text("Bluetooth is off for Nearsay. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
                 }
                 if now.contacts.isEmpty { Section { Text("Tap + to meet someone. You scan each other's codes, face to face.").foregroundStyle(Color.quiet) } }
                 if !now.contacts.isEmpty { Section {
@@ -33,9 +33,9 @@ struct People: View {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }
                         Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
-                    } else { Button("Set a passphrase to lock murmur") { locking = true } }
+                    } else { Button("Set a passphrase to lock Nearsay") { locking = true } }
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
-                } footer: { Text(now.canLock ? "Saved encrypted, so your people are still here if the phone closes murmur. In the background it stays with people nearby, but finds new ones slowly." : "Without a passphrase nothing is saved. If the phone closes murmur, everything in it is gone.") }
+                } footer: { Text(now.canLock ? "Saved encrypted, so your people are still here if the phone closes Nearsay. In the background it stays with people nearby, but finds new ones slowly." : "Without a passphrase nothing is saved. If the phone closes Nearsay, everything in it is gone.") }
                 Section {
                     Button("Bluetooth status") { Task { await model.act { $0.status() } } }
                     Button("Become someone new", role: .destructive) { burning = true }
@@ -46,7 +46,7 @@ struct People: View {
             .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }
         .background(Color.ink)
-        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
+        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Nearsay is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
             Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
             Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
         }
@@ -108,7 +108,7 @@ struct Meet: View {
                 switch readQr(text: t) {
                 case .person(let c): if c == model.now.myCode { model.say("That's your own code.") } else { found = c }
                 case .crowd: model.say("That's a crowd invitation. You're already in a crowd.")
-                case .other: model.say("That isn't a murmur code.")
+                case .other: model.say("That isn't a Nearsay code.")
                 }
             }
             .clipShape(.rect(cornerRadius: 20))
@@ -169,7 +169,7 @@ private struct Name: View {
         }
         .padding(20).onAppear { typing = true }
         // One person must never count as two, or they could confirm a warning alone.
-        .confirmationDialog("You already know someone called \(name). Is this the same person? They get a new code when murmur restarts without a passphrase.", isPresented: $twice, titleVisibility: .visible) {
+        .confirmationDialog("You already know someone called \(name). Is this the same person? They get a new code when Nearsay restarts without a passphrase.", isPresented: $twice, titleVisibility: .visible) {
             Button("Same person, new code") { save(again: true) }
             Button("Someone else, I'll pick another name") { typing = true }
         }
