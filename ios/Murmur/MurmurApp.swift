@@ -77,6 +77,7 @@ struct Tabs: View {
     @State private var menu = false
     @State private var planning = false
     @State private var meeting = false
+    @State private var inviting = false
     var body: some View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
@@ -95,10 +96,13 @@ struct Tabs: View {
         .animation(.snappy(duration: 0.18), value: menu)
         .sheet(isPresented: $planning) { NewPlanSheet() }
         .fullScreenCover(isPresented: $meeting) { Meet() }
+        .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .onAppear { model.position = position }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { planning = true } }
+        .onAppear { if ["scan", "mycode"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
     }
@@ -109,9 +113,10 @@ struct Tabs: View {
             Button { if model.now.quiet == nil { menu = true } else { model.say("You're off the air. Tap Come back now first.") } } label: {
                 Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(Color.onSky)
                     .frame(width: 66, height: 66).background(Color.sky, in: .circle).padding(5).background(Color.ink, in: .circle)
+                    .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 16).padding(4) } }
             }
             .buttonStyle(.plain).opacity(menu ? 0 : 1).offset(y: -18).padding(.bottom, -22).frame(width: 88)
-            .accessibilityLabel("Warn, plan or meet")
+            .accessibilityLabel(codeNearby ? "Warn, plan, meet or invite. Someone nearby is showing their code" : "Warn, plan, meet or invite")
             item(.plans, "Plans", "flag")
             item(.people, "People", "person.2")
         }
@@ -128,9 +133,13 @@ struct Tabs: View {
                         .frame(maxWidth: .infinity, minHeight: 92).background(Color.amber, in: .rect(cornerRadius: 18))
                 }
                 HStack(spacing: 10) {
-                    choice("Propose a plan", "flag.fill") { planning = true }.disabled(model.now.contacts.isEmpty).opacity(model.now.contacts.isEmpty ? 0.4 : 1)
+                    choice("Propose a plan", "flag.fill", on: !model.now.contacts.isEmpty) { planning = true }
                     choice("Meet someone", "qrcode.viewfinder") { meeting = true }
+                        .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 12).padding(10).accessibilityLabel("Code shown nearby") } }
+                    // An open crowd has no code to pass on.
+                    choice("Invite to crowd", "person.badge.plus", on: model.now.crowd != nil) { inviting = true }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 Button { menu = false } label: { Image(systemName: "xmark").font(.title2.bold()).frame(width: 66, height: 66).background(Color.raised, in: .circle) }
                     .accessibilityLabel("Close").padding(.top, 6)
             }
@@ -138,21 +147,27 @@ struct Tabs: View {
         }
         .transition(.opacity).accessibilityAddTraits(.isModal)
     }
-    private func choice(_ name: String, _ icon: String, _ go: @escaping () -> Void) -> some View {
+    private var codeNearby: Bool { !model.now.nearby.isEmpty }
+    private func choice(_ name: String, _ icon: String, on: Bool = true, _ go: @escaping () -> Void) -> some View {
         Button { menu = false; go() } label: {
-            VStack(spacing: 6) { Image(systemName: icon).font(.title2); Text(name).font(.subheadline.weight(.semibold)) }
-                .frame(maxWidth: .infinity, minHeight: 84).background(Color.raised, in: .rect(cornerRadius: 18))
+            VStack(spacing: 6) { Image(systemName: icon).font(.title2).frame(height: 28); Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center) }
+                .padding(10).frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity).background(Color.raised, in: .rect(cornerRadius: 18))
         }
+        .disabled(!on).opacity(on ? 1 : 0.4)
     }
     private func item(_ t: Tab, _ name: String, _ icon: String) -> some View {
         let on = model.tab == t
         return Button { model.tab = t } label: {
             VStack(spacing: 3) { Image(systemName: icon).symbolVariant(on ? .fill : .none).font(.system(size: 21)).frame(height: 26); Text(name).font(.caption2.weight(.medium)) }
-                .overlay(alignment: .topTrailing) { if t == .people, !model.now.nearby.isEmpty { Circle().fill(Color.sky).frame(width: 9, height: 9).offset(x: 6) } }
                 .foregroundStyle(on ? Color.sky : Color.quiet).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
+}
+/// Someone nearby is showing their code.
+private struct Dot: View {
+    let size: CGFloat
+    var body: some View { Circle().fill(Color.paper).frame(width: size, height: size).overlay { Circle().stroke(Color.ink, lineWidth: 2) } }
 }
 /// Impossible to miss, since no warnings get through.
 struct Hushed: View {

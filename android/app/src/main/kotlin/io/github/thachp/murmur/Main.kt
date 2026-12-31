@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
 import java.lang.ref.WeakReference
@@ -86,6 +89,7 @@ fun Tabs() {
     var warning by remember { mutableStateOf(if (Main.demo == "warn") Spot(1, 2) else null) }
     var planning by remember { mutableStateOf(Main.demo == "newplan") }
     var meeting by remember { mutableStateOf(Main.demo == "scan" || Main.demo == "mycode") }
+    var inviting by remember { mutableStateOf(false) }
     // Asked for once murmur is running, when it's clear what for.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
     val c = LocalContext.current
@@ -99,15 +103,16 @@ fun Tabs() {
         Column(Modifier.fillMaxSize()) {
             m.now.quiet?.let { Hushed(it) }
             Box(Modifier.weight(1f)) {
-                when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> Chat(); Tab.PLANS -> Plans { planning = true }; Tab.PEOPLE -> People { meeting = true } }
+                when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> Chat(); Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
             if (!typing) Bar { if (m.now.quiet == null) menu = true else m.say("You're off the air. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (planning) NewPlanScreen { planning = false }
     if (meeting) Meet { meeting = false }
+    if (inviting) Invite { inviting = false }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -129,25 +134,32 @@ private fun Bar(plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
         Item(Tab.CHAT, "Chat", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline)
         Spacer(Modifier.width(88.dp))
         Item(Tab.PLANS, "Plans", Icons.Filled.Flag, Icons.Outlined.Flag)
-        Item(Tab.PEOPLE, "People", Icons.Filled.People, Icons.Outlined.People, Model.now.nearby.isNotEmpty())
+        Item(Tab.PEOPLE, "People", Icons.Filled.People, Icons.Outlined.People)
     }
-    Box(Modifier.align(Alignment.TopCenter).offset(y = (-20).dp).size(76.dp).background(Ink, CircleShape).padding(5.dp).clip(CircleShape).background(Sky).clickable(role = Role.Button, onClick = plus).semantics { contentDescription = "Warn, plan or meet" }, Alignment.Center) {
-        Icon(Icons.Filled.Add, null, Modifier.size(36.dp), OnSky)
+    Box(Modifier.align(Alignment.TopCenter).offset(y = (-20).dp).size(76.dp)) {
+        val near = Model.now.nearby.isNotEmpty()
+        Box(Modifier.fillMaxSize().background(Ink, CircleShape).padding(5.dp).clip(CircleShape).background(Sky).clickable(role = Role.Button, onClick = plus).semantics { contentDescription = "Warn, plan, meet or invite" + if (near) ". Someone nearby is showing their code" else "" }, Alignment.Center) {
+            Icon(Icons.Filled.Add, null, Modifier.size(36.dp), OnSky)
+        }
+        if (near) Dot(16, Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
 @Composable
-private fun RowScope.Item(t: Tab, name: String, on: ImageVector, off: ImageVector, dot: Boolean = false) {
+private fun RowScope.Item(t: Tab, name: String, on: ImageVector, off: ImageVector) {
     val here = Model.tab == t
     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(here, role = Role.Tab) { Model.tab = t }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box { Icon(if (here) on else off, null, Modifier.size(26.dp), if (here) Sky else Quiet); if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp).size(9.dp).background(Sky, CircleShape)) }
+        Icon(if (here) on else off, null, Modifier.size(26.dp), if (here) Sky else Quiet)
         Say(name, 12, if (here) Sky else Quiet, lines = 1)
     }
 }
+/** Someone nearby is showing their code. */
+@Composable
+private fun Dot(size: Int, modifier: Modifier) = Box(modifier.size(size.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
 private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clickable(role = role, onClick = tap).semantics { selected = on }
 
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable(remember { MutableInteractionSource() }, null, onClick = close)) {
@@ -155,16 +167,21 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
             Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp)).background(Amber).clickable(role = Role.Button) { close(); warn() }, Arrangement.Center, Alignment.CenterVertically) {
                 Icon(Icons.Filled.Warning, null, Modifier.size(28.dp), OnAmber); Spacer(Modifier.width(12.dp)); Say("Send a warning", 22, OnAmber, bold = true)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                 Choice("Propose a plan", Icons.Filled.Flag, !lonely) { close(); plan() }
-                Choice("Meet someone", Icons.Filled.QrCodeScanner, true) { close(); meet() }
+                Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty()) { close(); meet() }
+                // An open crowd has no code to pass on.
+                Choice("Invite to crowd", Icons.Filled.PersonAdd, Model.now.crowd != null) { close(); invite() }
             }
             Box(Modifier.size(66.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(28.dp)) }
         }
     }
 }
 @Composable
-private fun RowScope.Choice(name: String, icon: ImageVector, on: Boolean, go: () -> Unit) =
-    Column(Modifier.weight(1f).heightIn(min = 84.dp).alpha(if (on) 1f else 0.4f).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(on, role = Role.Button, onClick = go).padding(8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.height(6.dp)); Say(name, 15, bold = true)
+private fun RowScope.Choice(name: String, icon: ImageVector, on: Boolean, dot: Boolean = false, go: () -> Unit) =
+    Box(Modifier.weight(1f).fillMaxHeight().alpha(if (on) 1f else 0.4f).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(on, role = Role.Button, onClick = go)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(10.dp).align(Alignment.Center), Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.height(6.dp)); Text(name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        }
+        if (dot) Dot(12, Modifier.align(Alignment.TopEnd).padding(10.dp).semantics { contentDescription = "Code shown nearby" })
     }

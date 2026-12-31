@@ -21,17 +21,13 @@ import uniffi.murmur_phone.*
 import java.util.Calendar
 
 @Composable
-fun Plans(make: () -> Unit) {
+fun Plans() {
     val now = Model.now
     Column {
         Header("Plans", if (now.plans.isEmpty()) "None yet" else "${now.plans.size} live")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
-            if (now.plans.isEmpty()) Say("Everyone sees what and when. The exact place appears shortly before it starts.", color = Quiet)
+            if (now.plans.isEmpty()) Say((if (now.contacts.isEmpty()) "Meet someone first, then tap + to propose a plan. " else "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.", color = Quiet)
             now.plans.forEachIndexed { i, p -> if (i > 0) HorizontalDivider(); key(p.id) { Card(p) } }
-        }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
-            if (now.contacts.isEmpty()) Say("Meet someone first", 14, Quiet, modifier = Modifier.padding(bottom = 8.dp))
-            Big("Propose a plan", on = now.contacts.isNotEmpty(), tap = make)
         }
     }
 }

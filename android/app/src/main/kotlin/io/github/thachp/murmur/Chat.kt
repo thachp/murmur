@@ -68,7 +68,7 @@ fun Chat() {
             now.contacts.forEach { c -> Chip(c.name, toCode == c.code) { toCode = c.code } }
         }
         HorizontalDivider()
-        if (lines.isEmpty()) Say(if (now.contacts.isEmpty()) "Meet someone first. Scan their code under People." else if (to == null) "Only people you've met can read this." else "Only the two of you can read this.", color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp))
+        if (lines.isEmpty()) Say(if (now.contacts.isEmpty()) "Meet someone first: tap +, then Meet someone." else if (to == null) "Only people you've met can read this." else "Only the two of you can read this.", color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp))
         else {
             val list = rememberLazyListState()
             // Newest at the bottom, and stay there as more come in.

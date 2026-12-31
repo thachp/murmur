@@ -5,7 +5,6 @@ struct People: View {
     @Environment(Model.self) private var model
     @State private var sheet: Open?
     @State private var burning = false
-    @State private var meeting = false
     enum Open: String, Identifiable { case invite, passphrase; var id: Self { self } }
 
     var body: some View {
@@ -13,12 +12,12 @@ struct People: View {
         let now = model.now
         VStack(spacing: 0) {
             Header(title: "People", under: now.contacts.count == 1 ? "1 person you've met" : "\(now.contacts.count) people you've met")
-            Button { meeting = true } label: { Label(now.nearby.isEmpty ? "Meet someone" : "Meet someone: code shown nearby", systemImage: "qrcode.viewfinder") }.buttonStyle(Big(fill: .sky, text: .onSky)).padding(.horizontal, 16).padding(.bottom, 8)
             List {
                 Group {
                 if CBManager.authorization == .denied {
                     Section { Text("Bluetooth is off for murmur. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
                 }
+                if now.contacts.isEmpty { Section { Text("Tap + to meet someone. You scan each other's codes, face to face.").foregroundStyle(Color.quiet) } }
                 if !now.contacts.isEmpty { Section {
                     ForEach(now.contacts) { c in LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } } }
                 } }
@@ -46,10 +45,6 @@ struct People: View {
             Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
             Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
         }
-        .fullScreenCover(isPresented: $meeting) { Meet() }
-        #if DEBUG
-        .onAppear { if ["scan", "mycode"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
-        #endif
         .sheet(item: $sheet) { s in
             switch s {
             case .invite: Invite(crowd: now.crowd ?? "")
@@ -159,7 +154,7 @@ private struct Name: View {
     }
 }
 
-private struct Invite: View {
+struct Invite: View {
     let crowd: String
     var body: some View {
         VStack(spacing: 20) {

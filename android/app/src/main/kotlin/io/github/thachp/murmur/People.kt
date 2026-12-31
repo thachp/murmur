@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -27,7 +26,7 @@ import androidx.compose.ui.unit.*
 import uniffi.murmur_phone.*
 
 @Composable
-fun People(meet: () -> Unit) {
+fun People() {
     val m = Model
     val now = m.now
     val c = LocalContext.current
@@ -37,12 +36,12 @@ fun People(meet: () -> Unit) {
     val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
     Column {
         Header("People", if (now.contacts.size == 1) "1 person you've met" else "${now.contacts.size} people you've met")
-        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Big(if (now.nearby.isEmpty()) "Meet someone" else "Meet someone: code shown nearby", Sky, OnSky, icon = Icons.Filled.QrCodeScanner, tap = meet) }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 30.dp), Arrangement.spacedBy(16.dp)) {
             if (!can && Main.demo == null) Section {
                 Say("murmur isn't allowed to use Bluetooth. Without it, only people on the same Wi-Fi can reach you.", color = Coral, modifier = Modifier.padding(16.dp))
                 Act("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
             }
+            if (now.contacts.isEmpty()) Section { Say("Tap + to meet someone. You scan each other's codes, face to face.", 16, Quiet, modifier = Modifier.padding(16.dp)) }
             if (now.contacts.isNotEmpty()) Section { now.contacts.forEach { Fact(it.name, if (it.reachable) "" else "Hasn't added you yet") } }
             Section { if (now.crowd == null) Fact("Crowd", "Open") else Act("Invite to this crowd") { inviting = true } }
             Section {
@@ -61,14 +60,17 @@ fun People(meet: () -> Unit) {
     }
     if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.",
         "Become someone new" to { m.go { burn(true) } }, "Skip the quiet time" to { m.go { burn(false) } }) { burning = false }
-    if (inviting) Over("Invite", { inviting = false }) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-            Qr(crowdQr(now.crowd ?: ""), 280)
-            Text(now.crowd ?: "", color = Paper, fontSize = 20.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.", color = Quiet, fontSize = 15.sp, textAlign = TextAlign.Center)
-        }
-    }
+    if (inviting) Invite { inviting = false }
     if (locking) Passphrase { locking = false }
+}
+@Composable
+fun Invite(close: () -> Unit) = Over("Invite", close) {
+    val crowd = Model.now.crowd ?: ""
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+        Qr(crowdQr(crowd), 280)
+        Text(crowd, color = Paper, fontSize = 20.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.", color = Quiet, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
 }
 @Composable
 private fun Section(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel), content = content)

@@ -2,25 +2,18 @@ import SwiftUI
 
 struct Plans: View {
     @Environment(Model.self) private var model
-    @State private var making = false
     var body: some View {
         VStack(spacing: 0) {
             Header(title: "Plans", under: model.now.plans.isEmpty ? "None yet" : "\(model.now.plans.count) live")
             ScrollView {
                 VStack(spacing: 14) {
-                    if model.now.plans.isEmpty { Text("Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
+                    if model.now.plans.isEmpty { Text((model.now.contacts.isEmpty ? "Meet someone first, then tap + to propose a plan. " : "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.plans) { p in Card(p: p); if p.id != model.now.plans.last?.id { Divider() } }
                 }
                 .padding(16)
             }
-            if model.now.contacts.isEmpty { Text("Meet someone first").font(.footnote).foregroundStyle(Color.quiet).padding(.bottom, 8) }
-            Button("Propose a plan") { making = true }.buttonStyle(Big()).disabled(model.now.contacts.isEmpty).padding(.horizontal, 16).padding(.bottom, 24)
         }
         .background(Color.ink)
-        #if DEBUG
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { making = true } }
-        #endif
-        .sheet(isPresented: $making) { NewPlanSheet() }
     }
 
     private struct Card: View {
