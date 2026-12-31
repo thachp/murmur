@@ -12,6 +12,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
+        // Real phones only, unless asked for the pretend ones: -Pabis=x86_64
+        ndk { abiFilters += (project.findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",") }
     }
     // Already packed as tightly as it gets.
     androidResources { noCompress += "pack" }
@@ -29,6 +31,8 @@ android {
     }
     // The map's look and lettering, and the voice files, shared with the iPhone app.
     sourceSets["main"].assets.srcDirs("../../ios/Murmur/Map", "../../ios/Murmur/Voice")
+    // Packed, as the file gets passed from phone to phone.
+    packaging { jniLibs { useLegacyPackaging = true } }
     // Google's encrypted list of libraries; nothing we want to add to a file people pass around.
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }

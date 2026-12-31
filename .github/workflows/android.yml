@@ -27,6 +27,7 @@ jobs:
           cd android
           JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon -q assembleRelease
           ls -l app/build/outputs/apk/release
+          unzip -v app/build/outputs/apk/release/app-release.apk | sort -k3 -n -r | head -12
           mv app/build/outputs/apk/release/app-release.apk ../murmur.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: murmur-android, path: murmur.apk, retention-days: 30 }
@@ -35,7 +36,7 @@ jobs:
           export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
           rm -r android/app/src/main/jniLibs
           android/build-core.sh x86_64
-          cd android && JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon -q assembleDebug assembleRelease
+          cd android && JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon -q -Pabis=x86_64 assembleDebug assembleRelease
       - name: Open every screen
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
