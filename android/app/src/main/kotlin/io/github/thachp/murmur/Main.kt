@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -60,7 +62,15 @@ fun Root() {
     val c = LocalContext.current as Main
     LaunchedEffect(m.stayAwake, m.running) { if (m.stayAwake && m.running) c.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else c.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
-        when { m.waiting -> LockScreen(); !m.running -> Welcome(); m.now.locked -> LockScreen(); else -> Tabs() }
+        // What's covered is still there, but not for a screen reader.
+        Box(if (overs.isEmpty()) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
+            when { m.waiting -> LockScreen(); !m.running -> Welcome(); m.now.locked -> LockScreen(); else -> Tabs() }
+        }
+        for (a in overs) key(a) {
+            BackHandler(onBack = a.close)
+            // Taps on empty places must not reach what's underneath.
+            Box(Modifier.fillMaxSize().background(Ink).pointerInput(Unit) { detectTapGestures { } }) { a.content() }
+        }
         AnimatedVisibility(m.note != null, Modifier.zIndex(5f), enter = slideInVertically { -it } + fadeIn(), exit = fadeOut()) {
             var last by remember { mutableStateOf("") }
             m.note?.let { last = it }

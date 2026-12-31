@@ -24,8 +24,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import uniffi.murmur_phone.*
 
 @Composable
@@ -96,13 +94,13 @@ private fun Passphrase(close: () -> Unit) {
 
 /** Both halves of meeting someone: scan theirs, show yours. */
 @Composable
-fun Meet(close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+fun Meet(close: () -> Unit) = Full(close) {
     val m = Model
     var mine by remember { mutableStateOf(Main.demo == "mycode") }
     var found by remember { mutableStateOf<String?>(null) }
     var laptop by remember { mutableStateOf(false) }
     if (m.now.locked) LaunchedEffect(Unit) { close() }
-    Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).background(Panel, RoundedCornerShape(12.dp)).padding(4.dp)) {
@@ -134,7 +132,6 @@ fun Meet(close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultW
                 m.now.nearby.take(2).forEach { k -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Say("Shown nearby. Does every letter match their screen?", 15, Paper, bold = true); Code(k); Small("It matches") { found = k } } }
             }
         }
-        m.note?.let { Box(Modifier.align(Alignment.BottomCenter).padding(16.dp).background(Raised, RoundedCornerShape(14.dp)).clickable { m.note = null }.padding(14.dp)) { Say(it, 15, Paper) } }
     }
 }
 @Composable

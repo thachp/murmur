@@ -26,8 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import uniffi.murmur_phone.*
 import kotlin.math.abs
 
@@ -138,12 +136,30 @@ fun words(s: Spot): String {
     return listOfNotNull(part(s.north, "north", "south"), part(s.east, "east", "west")).joinToString(", ")
 }
 
+/** What's open over the other screens, the newest last. */
+val overs = mutableStateListOf<Above>()
+class Above(val close: () -> Unit, val content: @Composable () -> Unit)
+
+/**
+ * Fills the app until it's closed. Root draws it in the app's own window: a Dialog gets a
+ * window of its own, which Android 15 places partly under the phone's navigation bar.
+ */
+@Composable
+fun Full(close: () -> Unit, content: @Composable () -> Unit) {
+    val back by rememberUpdatedState(close)
+    val inside by rememberUpdatedState(content)
+    DisposableEffect(Unit) {
+        val a = Above({ back() }) { inside() }
+        overs.add(a)
+        onDispose { overs.remove(a) }
+    }
+}
+
 /** A screen of its own over the others, with a way back. */
 @Composable
-fun Over(title: String, close: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-    Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
+fun Over(title: String, close: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Full(close) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Link("Cancel", tap = close); Box(Modifier.weight(1f), Alignment.Center) { Say(title, 17, Paper, bold = true, lines = 1) }; Box(Modifier.widthIn(min = 72.dp), Alignment.CenterEnd) { action() } }
-        Model.note?.let { Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().background(Raised, RoundedCornerShape(14.dp)).padding(14.dp)) { Say(it, 15, Paper) } }
         content()
     }
 }
