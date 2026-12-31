@@ -25,6 +25,7 @@ for s in around menu warn chat plans newplan people scan mycode lock quiet; do s
 crashed; adb shell am force-stop $id; adb shell am start -W -n $id/.Main --es demo streets >/dev/null
 sleep 75
 shot streets --es demo around
+adb logcat -d | grep -iE "mbgl|maplibre" | cut -c1-300 | sort -u -k6 | head -30 || true
 shot warnmap --es demo warn
 shot real --es autostart yes
 
