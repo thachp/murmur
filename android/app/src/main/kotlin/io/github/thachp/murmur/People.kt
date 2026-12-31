@@ -63,7 +63,6 @@ fun People() {
                     }
                 }
             }
-            if (now.crowd == null) Section { Fact("Crowd", "Open") }
             Section {
                 if (now.canLock) {
                     Act("Lock now") { m.go { act { it.lock() } } }
@@ -126,8 +125,6 @@ fun OwnCrowd(close: () -> Unit, started: () -> Unit) {
 private fun Section(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel), content = content)
 @Composable
 private fun Act(text: String, color: androidx.compose.ui.graphics.Color = Sky, tap: () -> Unit) = Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = tap).padding(16.dp)) { Say(text, 16, color) }
-@Composable
-private fun Fact(a: String, b: String) = Row(Modifier.fillMaxWidth().padding(16.dp)) { Say(a, 16, modifier = Modifier.weight(1f)); Say(b, 15, Quiet) }
 
 @Composable
 fun Passphrase(close: () -> Unit) {

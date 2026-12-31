@@ -28,7 +28,6 @@ struct People: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                     }
                 } }
-                if now.crowd == nil { Section { LabeledContent("Crowd", value: "Open") } }
                 Section {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }
