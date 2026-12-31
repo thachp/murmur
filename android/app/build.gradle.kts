@@ -25,6 +25,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+    // The map's look and lettering, shared with the iPhone app.
+    sourceSets["main"].assets.srcDir("../../ios/Murmur/Map")
     // Google's encrypted list of libraries; nothing we want to add to a file people pass around.
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
@@ -37,6 +39,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
+    implementation("org.maplibre.gl:android-sdk:11.13.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("net.java.dev.jna:jna:5.15.0@aar")
 }

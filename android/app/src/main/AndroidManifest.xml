@@ -34,5 +34,9 @@
             </intent-filter>
         </activity>
         <service android:name=".Stay" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <!-- Only for giving the street map to someone. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share" />
+        </provider>
     </application>
 </manifest>

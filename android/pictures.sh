@@ -18,6 +18,11 @@ shot() {
 }
 shot welcome
 for s in around menu warn chat plans newplan people scan mycode lock quiet; do shot $s --es demo $s; done
+# Downloads a real map, so it needs a while.
+adb shell am force-stop $id; adb shell am start -W -n $id/.Main --es demo streets >/dev/null
+sleep 75
+shot streets --es demo around
+shot warnmap --es demo warn
 shot real --es autostart yes
 
 # Two phones find each other over pretend Bluetooth. Only that: they aren't on the same network.

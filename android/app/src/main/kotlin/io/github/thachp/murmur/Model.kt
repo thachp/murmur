@@ -35,6 +35,8 @@ object Model {
     var permissions by mutableIntStateOf(0)
     var here by mutableStateOf<Location?>(null)
     var onScreen = false
+    /** Off to pick or share a file, and coming right back. */
+    var stepping = false
 
     private lateinit var app: Context
     private val main = MainScope()
@@ -46,6 +48,7 @@ object Model {
     fun open(c: Context) {
         if (::app.isInitialized) return
         app = c.applicationContext
+        Streets.open(app)
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }
     }
@@ -109,10 +112,10 @@ object Model {
     }
 
     fun checked() { permissions++; chip?.check() }
-    fun returned() { onScreen = true; checked(); go { act { it.resumed() } } }
+    fun returned() { onScreen = true; stepping = false; checked(); go { act { it.resumed() } } }
     fun left() {
         onScreen = false
-        if (!now.canLock || now.locked || phone == null) return
+        if (stepping || !now.canLock || now.locked || phone == null) return
         val lock = lockOnLeaving
         if (lock) now = nothing.copy(locked = true, canLock = true, near = now.near, triesLeft = 5u)
         go { act { if (lock) it.lock() else it.save() } }
@@ -124,7 +127,7 @@ object Model {
             // In case the core is busy, leave anyway.
             val t = Thread { runCatching { phone?.wipe() } }.apply { isDaemon = true; start() }
             t.join(1000)
-            Safe.destroy(app)
+            Streets.eraseDisk(app)
             app.getSystemService(NotificationManager::class.java).cancelAll()
             android.os.Process.killProcess(android.os.Process.myPid())
         }.start()
@@ -169,5 +172,6 @@ object Model {
             listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, at(-20))))
         tab = when (show) { "chat" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
+        if (show == "streets") here?.let(Streets::save)
     }
 }

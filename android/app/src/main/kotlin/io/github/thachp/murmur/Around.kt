@@ -62,7 +62,12 @@ fun Around(warn: (Spot) -> Unit) {
     Column {
         Header("Map", if (now.near == 0u) "Nobody connected yet" else "${now.near} connected nearby")
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
-            if (Model.here != null) { Grid7(marks(), null, warn); Say("Tap a square to warn about it", 14, Quiet) } else Place()
+            val here = Model.here
+            if (here != null) {
+                if (Streets.has(here)) StreetMap(here, marks(), null, 380, warn) else Grid7(marks(), null, warn)
+                Row(verticalAlignment = Alignment.CenterVertically) { Say("Tap a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.covers != null) MapOptions(here) }
+                if (!Streets.has(here) || Streets.progress != null) SaveStreets(here)
+            } else Place()
             if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
             now.alerts.forEach { a -> AlertRow(a) }
         }
@@ -165,7 +170,9 @@ fun Warn(first: Spot, close: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Say(if (spot == Spot()) "Where? Here, or tap another spot" else "Where? The marked spot", 18, bold = true)
             if (spot != Spot()) Row(verticalAlignment = Alignment.CenterVertically) { Say(words(spot) + " of you", 15, Quiet, modifier = Modifier.weight(1f)); Link("Use where I am") { spot = Spot() } }
-            Grid7(mapOf(), spot) { spot = it }
+            val here = Model.here
+            if (here != null && Streets.has(here)) StreetMap(here, mapOf(), spot, 300) { spot = it }
+            else { Grid7(mapOf(), spot) { spot = it }; if (here != null) SaveStreets(here) }
             Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
             Pick("People you've met", "And people they know, once backed", !everyone) { everyone = false }
             Pick("Everyone nearby", "Strangers too. Not signed by you", everyone) { everyone = true }

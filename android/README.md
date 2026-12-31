@@ -24,11 +24,11 @@ Remove the old app first. That erases what's in it.
 - **Danger buzzes differently**: three long, two short when a meeting place opens, one for anything else.
 - **No screenshots**, and nothing to see in the list of recent apps.
 - After becoming someone new, it comes back by itself when the quiet time is over.
-- **No street map yet**, only the squares.
 - The keyboard is asked not to learn what you type, but another company's keyboard could ignore that.
 
 ## How it's put together
 
+- The street map uses the files in `ios/Murmur/Map/`, shared with the iPhone app.
 - `phone/` (Rust): the shared rules and encryption. `phone/src/air.rs` is where Android's Bluetooth plugs in.
 - `android/app/src/main/kotlin/io/github/thachp/murmur/`: the screens, and `Chip.kt` for the Bluetooth.
   `kotlin/uniffi/` is generated; run `android/make-bridge.sh` after changing `phone/src`.
