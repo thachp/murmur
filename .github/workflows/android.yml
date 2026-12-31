@@ -46,7 +46,7 @@ jobs:
           yes | sdkmanager --install emulator "$image" >/dev/null
           for n in 5554 5556; do
             echo no | avdmanager create avd -n phone$n -k "$image" -d pixel_6
-            emulator -avd phone$n -port $n -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > emulator$n.log 2>&1 &
+            emulator -avd phone$n -port $n -no-window -gpu swangle -no-audio -no-boot-anim -no-snapshot > emulator$n.log 2>&1 &
             timeout 400 adb -s emulator-$n wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator$n.log; exit 1; }
           done
           sleep 10

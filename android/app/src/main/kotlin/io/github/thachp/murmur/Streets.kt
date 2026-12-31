@@ -225,7 +225,7 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
     private var ready = false
     private var marks: Map<Spot, Alert> = mapOf()
     private var picked: Spot? = null
-    private val grid = GeoJsonSource("grid"); private val squares = GeoJsonSource("squares"); private val you = GeoJsonSource("you"); private val chosen = GeoJsonSource("chosen")
+    private val grid = GeoJsonSource("grid"); private val squares = GeoJsonSource("squares"); private val edges = GeoJsonSource("edges"); private val you = GeoJsonSource("you"); private val chosen = GeoJsonSource("chosen")
 
     private fun cell(v: Double) = floor(v * 1000).toInt()
     private fun corner(s: Spot) = Point.fromLngLat((cell(here.longitude) + s.east) / 1000.0, (cell(here.latitude) + s.north) / 1000.0)
@@ -234,7 +234,7 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
     private fun outline(s: Spot) = Polygon.fromLngLats(listOf(listOf(s, Spot(s.east + 1, s.north), Spot(s.east + 1, s.north + 1), Spot(s.east, s.north + 1), s).map(::corner)))
 
     fun dress(style: Style) {
-        for (s in listOf(grid, squares, you, chosen)) style.addSource(s)
+        for (s in listOf(grid, squares, edges, you, chosen)) style.addSource(s)
         val sure = eq(get("sure"), literal(true)); val unsure = eq(get("sure"), literal(false))
         fun names(id: String, on: org.maplibre.android.style.expressions.Expression, color: String) = SymbolLayer(id, "squares").withFilter(on).withProperties(textField(get("name")), textFont(arrayOf("noto")), textSize(13f), textColor(color), textAllowOverlap(true), textIgnorePlacement(true))
         for (l in listOf(
@@ -244,7 +244,7 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
             LineLayer("chosen-edge", "chosen").withProperties(lineColor("#FFB224"), lineWidth(3f)),
             FillLayer("sure", "squares").withFilter(sure).withProperties(fillColor(switchCase(eq(get("safe"), literal(true)), literal("#6FDDA6"), literal("#FFB224"))), fillOpacity(0.9f)),
             FillLayer("maybe", "squares").withFilter(unsure).withProperties(fillColor("#10141A"), fillOpacity(0.7f)),
-            LineLayer("maybe-edge", "squares").withFilter(unsure).withProperties(lineColor("#F2F4F7"), lineWidth(2f), lineDasharray(arrayOf(3f, 2f))),
+            LineLayer("maybe-edge", "edges").withProperties(lineColor("#F2F4F7"), lineWidth(2f)),
             names("sure-name", sure, "#1F1400"), names("maybe-name", unsure, "#F2F4F7"),
             CircleLayer("ring", "you").withProperties(circleRadius(18f), circleColor("#7CC4FF"), circleOpacity(0.25f)),
             CircleLayer("dot", "you").withProperties(circleRadius(8f), circleColor("#7CC4FF"), circleStrokeColor("#10141A"), circleStrokeWidth(3f)),
@@ -257,6 +257,8 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
         if (!ready || map == null) return
         chosen.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(if (choosing) picked?.let { Feature.fromGeometry(outline(it)) } else null)))
         squares.setGeoJson(FeatureCollection.fromFeatures(marks.map { (s, a) -> Feature.fromGeometry(outline(s)).apply { addBooleanProperty("sure", a.sure); addBooleanProperty("safe", a.danger == Danger.SAFE); addStringProperty("name", (a.danger?.short ?: "Go") + if (a.sure) "" else "?") } }))
+        // Real dashes rather than the library's, which need more from the graphics chip.
+        edges.setGeoJson(FeatureCollection.fromFeatures(marks.filter { !it.value.sure }.keys.flatMap { s -> outline(s).coordinates()[0].zipWithNext().flatMap { (a, b) -> (0..4).map { i -> fun at(t: Double) = Point.fromLngLat(a.longitude() + (b.longitude() - a.longitude()) * t, a.latitude() + (b.latitude() - a.latitude()) * t); Feature.fromGeometry(LineString.fromLngLats(listOf(at((i + 0.2) / 5), at((i + 0.8) / 5)))) } } }))
         you.setGeoJson(Point.fromLngLat(here.longitude, here.latitude))
         val r = 12
         grid.setGeoJson(FeatureCollection.fromFeatures((-r..r + 1).flatMap { i -> listOf(listOf(Spot(i, -r), Spot(i, r + 1)), listOf(Spot(-r, i), Spot(r + 1, i))) }.map { Feature.fromGeometry(LineString.fromLngLats(it.map(::corner))) }))
