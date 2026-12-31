@@ -233,6 +233,11 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
     fun spot(l: LatLng) = Spot(cell(l.longitude) - cell(here.longitude), cell(l.latitude) - cell(here.latitude))
     private fun outline(s: Spot) = Polygon.fromLngLats(listOf(listOf(s, Spot(s.east + 1, s.north), Spot(s.east + 1, s.north + 1), Spot(s.east, s.north + 1), s).map(::corner)))
 
+    private fun dashes(a: Point, b: Point): List<Feature> {
+        fun at(t: Double) = Point.fromLngLat(a.longitude() + (b.longitude() - a.longitude()) * t, a.latitude() + (b.latitude() - a.latitude()) * t)
+        return (0..4).map { i -> Feature.fromGeometry(LineString.fromLngLats(listOf(at((i + 0.2) / 5), at((i + 0.8) / 5)))) }
+    }
+
     fun dress(style: Style) {
         for (s in listOf(grid, squares, edges, you, chosen)) style.addSource(s)
         val sure = eq(get("sure"), literal(true)); val unsure = eq(get("sure"), literal(false))
@@ -258,7 +263,7 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
         chosen.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(if (choosing) picked?.let { Feature.fromGeometry(outline(it)) } else null)))
         squares.setGeoJson(FeatureCollection.fromFeatures(marks.map { (s, a) -> Feature.fromGeometry(outline(s)).apply { addBooleanProperty("sure", a.sure); addBooleanProperty("safe", a.danger == Danger.SAFE); addStringProperty("name", (a.danger?.short ?: "Go") + if (a.sure) "" else "?") } }))
         // Real dashes rather than the library's, which need more from the graphics chip.
-        edges.setGeoJson(FeatureCollection.fromFeatures(marks.filter { !it.value.sure }.keys.flatMap { s -> outline(s).coordinates()[0].zipWithNext().flatMap { (a, b) -> (0..4).map { i -> fun at(t: Double) = Point.fromLngLat(a.longitude() + (b.longitude() - a.longitude()) * t, a.latitude() + (b.latitude() - a.latitude()) * t); Feature.fromGeometry(LineString.fromLngLats(listOf(at((i + 0.2) / 5), at((i + 0.8) / 5)))) } } }))
+        edges.setGeoJson(FeatureCollection.fromFeatures(marks.filter { !it.value.sure }.keys.flatMap { s -> outline(s).coordinates()[0].zipWithNext().flatMap { (a, b) -> dashes(a, b) } }))
         you.setGeoJson(Point.fromLngLat(here.longitude, here.latitude))
         val r = 12
         grid.setGeoJson(FeatureCollection.fromFeatures((-r..r + 1).flatMap { i -> listOf(listOf(Spot(i, -r), Spot(i, r + 1)), listOf(Spot(-r, i), Spot(r + 1, i))) }.map { Feature.fromGeometry(LineString.fromLngLats(it.map(::corner))) }))
