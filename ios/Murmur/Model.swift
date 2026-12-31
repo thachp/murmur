@@ -189,8 +189,8 @@ extension Model {
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),
                      Alert(id: "c", danger: .safe, square: squareAt(lat: 35.6892, lon: 51.389, east: -2, north: -1), sure: true, text: "metro gate open", from: "Sara", at: t - 90, backed: true),
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
-            plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, at: t - 150),
-                    Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, at: t - 20)])
+            plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150),
+                    Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)])
         tab = show == "newplan" ? .plans : ["scan", "mycode"].contains(show) ? .people : Tab(rawValue: show) ?? .around
         running = true
         return true

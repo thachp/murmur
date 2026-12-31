@@ -44,12 +44,13 @@ private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.
         Box(Modifier.background(if (p.sure) Amber else Raised, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp)) { Say(if (p.sure) "Confirmed" else "Unconfirmed", 13, if (p.sure) OnAmber else Quiet, bold = true) }
     }
     Say("${p.area}, ${clock(p.starts)}. From ${p.from.ifEmpty { "you" }}", color = Quiet)
+    p.trouble?.let { Say(it, 16, Coral, bold = true) }
     val spot = p.spot
     if (spot != null) Column { Say("Meet here", 15, Quiet); Say(spot, 20, Amber, bold = true) }
     else if (!p.sure) Say("The place stays hidden until enough people you've met back this.")
     else if (p.opens.toLong() > System.currentTimeMillis() / 1000) Say("Place appears ${clock(p.opens)}", bold = true)
     else Say("Waiting for a few more pieces of the place.")
-    if (!p.backed) Small("Back this plan", Paper, Ink) { Model.go { act { it.back(p.id) } } }
+    if (!p.backed && p.trouble == null) Small("Back this plan", Paper, Ink) { Model.go { act { it.back(p.id) } } }
     Box(Modifier.fillMaxWidth().clickable { how = !how }.padding(vertical = 10.dp)) { Say(if (how) "How this works  \u2212" else "How this works  +", 15, Sky, bold = true) }
     if (how) {
         Say("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.", 15, Quiet)

@@ -103,7 +103,9 @@ The code is in `app/`; the rules in `src/` know nothing about networking.
   sealed message, and their computers release it automatically at the reveal time.
   - The organiser isn't needed for the reveal, and their app keeps no key.
   - The proposal doesn't say who the holders are, and pieces go out under throwaway keys.
-  - Bogus pieces are dropped, and nobody can be shown a different spot.
+  - Each phone checks by itself that its piece fits the one key (Feldman's verifiable secret
+    sharing). A useless piece is refused and its holder warned. Nobody can be shown a different spot.
+  - If the organiser locked nonsense instead of a place, everyone is told once enough pieces are out.
   - Enough holders can meet and open it early, to check for a trap before backing the plan.
   - A holder can withdraw their piece. With 3 of 5, it takes 3 to stop a reveal.
   - The spot shows only if the plan itself is confirmed.
@@ -223,8 +225,8 @@ person can still copy or photograph it.
   push a crowd towards the fourth. The app must make clear they may be false.
 - "Nearby" is not enforced. Trusted people are counted wherever they are.
 - Any 3 of 5 holders can also leak the spot early, and the organiser still knows it.
-- An organiser can deal useless pieces. The spot then never opens. Holders only
-  find out by opening it early together.
+- An organiser can still give the same piece to several people, or none to some, so that too few
+  are out. And they can lock a real but bad place. Holders only find out by opening it early together.
 - Clocks: a phone set to the wrong time could release its piece too soon.
 - Within one identity, votes show who acts together. Burning it breaks the link, but costs
   you your contacts. A phone gives itself a new Bluetooth address during the quiet time;

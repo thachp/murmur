@@ -123,7 +123,7 @@ private struct PlanLine: View {
                 if let s = p.spot { Text("Meet at \(s)").font(.subheadline.bold()).foregroundStyle(Color.amber) }
             }
             Spacer(minLength: 0)
-            if !p.backed { Button("Back it") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small()) }
+            if !p.backed && p.trouble == nil { Button("Back it") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small()) }
         }
         .padding(14).background(Color.panel, in: .rect(cornerRadius: 14))
     }

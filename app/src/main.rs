@@ -104,6 +104,7 @@ impl App {
             Body::Proposal { what, area, starts_at, reveal_at, .. } => {
                 let spot = match self.node().spot(id) {
                     Some(s) => format!("MEET AT: {}", clean(s)),
+                    None if self.node().nonsense(id) => "THE ORGANISER LOCKED NONSENSE INSTEAD OF A PLACE. Don't trust this plan".into(),
                     None if now() < *reveal_at => format!("meeting spot appears {}", plan::clock(*reveal_at, now())),
                     None => "meeting spot still locked, waiting for more pieces".into(),
                 };
@@ -207,6 +208,11 @@ impl App {
             Update::Engine(Event::Holding(id)) => {
                 let Some(Body::Proposal { what, reveal_at, .. }) = self.node().item(&id).map(|m| m.body.clone()) else { return };
                 out!("You hold a piece of the meeting spot for: {}. It goes out by itself {}. To wipe it: /refuse {}", clean(&what), plan::clock(reveal_at, now()), short(&id));
+            }
+            Update::Engine(Event::Useless(id)) => {
+                let Some(m) = self.node().item(&id) else { return };
+                let Body::Proposal { what, .. } = &m.body else { return };
+                out!("Careful: {} gave you a useless piece for the plan: {}. Its meeting spot may never open, and it may be a trick. Warn the others.", self.who(&m.author), clean(what));
             }
             Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
                 out!("{n} dropped their identity. Anything from the old one no longer counts. Meet again to reconnect.");

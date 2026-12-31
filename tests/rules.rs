@@ -118,7 +118,7 @@ fn back(me: &mut Node, f: &[Node], p: &Msg) {
     assert!(LockedSpot::lock("x", 4, 3).is_none());
     assert!(LockedSpot::lock(&"x".repeat(200), 3, 5).is_none());
     let (mut me, f) = world(1);
-    let (mut lock, _) = LockedSpot::lock("x", 3, 5).unwrap(); lock.needed = 0;
+    let (mut lock, _) = LockedSpot::lock("x", 3, 5).unwrap(); lock.ciphertext.pop();
     assert_eq!(me.receive(&plan_with(&f[0], lock), T).unwrap_err(), Reject::BadLock);
 }
 #[test] fn latecomer_can_still_learn_a_plan_is_backed() {
@@ -359,7 +359,10 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     assert_eq!(me.receive(&give(&stranger(), 0, k), T).unwrap_err(), Reject::Stranger);
     assert_eq!(me.receive(&give(&f[0], 0, f[1].key()), T).unwrap_err(), Reject::NotForUs);
     let (_, wrong) = plan(&f[0], "fountain");
-    assert_eq!(me.receive(&f[0].sign(Body::Piece { proposal: p.id(), piece: wrong[0].clone(), to: k }), T).unwrap_err(), Reject::BadPiece);
+    assert_eq!(me.receive(&f[0].sign(Body::Piece { proposal: p.id(), piece: wrong[0].clone(), to: k }), T).unwrap().useless, Some(p.id()));
+    // From anyone else it's no reason to distrust the organiser.
+    assert_eq!(me.receive(&f[1].sign(Body::Piece { proposal: p.id(), piece: wrong[0].clone(), to: k }), T).unwrap_err(), Reject::BadPiece);
+    assert!(!me.holds_piece(&p.id()));
     assert_eq!(me.receive(&give(&f[0], 0, k), T).unwrap().holding, Some(p.id()));
     assert_eq!(me.due(REVEAL).len(), 1);
 }

@@ -445,3 +445,18 @@ async fn a_quiet_burn_tells_people_vanishes_and_returns_unrecognisable() {
     all[0].come_back().unwrap();
     until(&mut all, "back early", |v| v[1].peer_count() == 1).await;
 }
+
+#[test]
+fn a_cheating_organiser_is_noticed() {
+    let mut n = friends(2);
+    let (mut me, mut cheat) = (Engine::new(n.pop().unwrap()), Engine::new(n.pop().unwrap()));
+    let t = now();
+    for e in cheat.tick(t).send { me.take(e, t); }
+    for e in me.tick(t).send { cheat.take(e, t); }
+    let (spot, _) = LockedSpot::lock("fountain", 2, 3).unwrap();
+    let (_, others) = LockedSpot::lock("fountain", 2, 3).unwrap();
+    let (id, _) = cheat.say(Body::Proposal { what: "vigil".into(), area: "bazaar".into(), starts_at: t + 7200, reveal_at: t + 3600, spot }, t);
+    let mut events = vec![];
+    for e in cheat.hand_out(id, vec![(Some(me.node.key()), others[0].clone())], t).send { events.extend(me.take(e, t).events); }
+    assert!(events.iter().any(|e| matches!(e, Event::Useless(i) if *i == id)) && !me.node.holds_piece(&id));
+}

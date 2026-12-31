@@ -169,7 +169,7 @@ object Model {
             listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code),
             listOf(Line("1", "Leila", false, null, "Is anyone near the station?", at(-300)), Line("2", "", true, null, "Two streets away. It's quiet here.", at(-240)), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60))),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
-            listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, at(-20))))
+            listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))))
         tab = when (show) { "chat" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
         if (show == "streets") here?.let(Streets::save)

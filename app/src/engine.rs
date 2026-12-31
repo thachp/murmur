@@ -25,6 +25,8 @@ pub enum Event {
     Chat(Box<Msg>),
     /// We hold a piece of this plan's spot now.
     Holding(Id),
+    /// The organiser of this plan dealt us a useless piece.
+    Useless(Id),
     /// A contact dropped their identity.
     Gone(Key),
 }
@@ -143,6 +145,7 @@ impl Engine {
             Ok(got) => {
                 if let Some(k) = got.back { return self.fill_in(k, now, out); }
                 if let Some(p) = got.holding { return out.events.push(Event::Holding(p)); }
+                if let Some(p) = got.useless { return out.events.push(Event::Useless(p)); }
                 if let Some(k) = got.gone { return out.events.push(Event::Gone(k)); }
                 if got.chat { if m.author != self.node.key() { out.events.push(Event::Chat(Box::new(m))); } return; }
                 if let Some(c) = got.confirmed { out.events.push(Event::Confirmed(c)); }

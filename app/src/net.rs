@@ -159,7 +159,7 @@ impl Session {
                 Ok(Behaviour {
                     limits: connection_limits::Behaviour::new(connection_limits::ConnectionLimits::default()
                         .with_max_established(Some(MAX_PEERS)).with_max_established_per_peer(Some(2))),
-                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/5"), rr::ProtocolSupport::Full)], rr::Config::default()),
+                    rr: rr::cbor::Behaviour::new([(StreamProtocol::new("/murmur/6"), rr::ProtocolSupport::Full)], rr::Config::default()),
                 })
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(24 * 3600)))

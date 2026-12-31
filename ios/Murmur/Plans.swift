@@ -35,13 +35,14 @@ struct Plans: View {
                         .foregroundStyle(p.sure ? Color.onAmber : Color.quiet).background(p.sure ? Color.amber : .raised, in: .capsule)
                 }
                 Text("\(p.area), \(clock(p.starts)). From \(p.from.isEmpty ? "you" : p.from)").foregroundStyle(Color.quiet)
+                if let t = p.trouble { Label(t, systemImage: "exclamationmark.triangle.fill").bold().foregroundStyle(Color.coral) }
                 VStack(alignment: .leading, spacing: 4) {
                     if let spot = p.spot { Text("Meet here").font(.subheadline).foregroundStyle(Color.quiet); Text(spot).font(.title3.bold()).foregroundStyle(Color.amber) }
                     else if !p.sure { Text("The place stays hidden until enough people you've met back this.") }
                     else if time(p.opens) > .now { Text("Place appears \(clock(p.opens))").bold() }
                     else { Text("Waiting for a few more pieces of the place.") }
                 }
-                if !p.backed { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
+                if !p.backed && p.trouble == nil { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
                 DisclosureGroup("How this works") {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.")

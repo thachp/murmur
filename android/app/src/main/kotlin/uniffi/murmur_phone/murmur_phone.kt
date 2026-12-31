@@ -4970,6 +4970,11 @@ data class Plan (
     var `holding`: kotlin.Boolean
     , 
     /**
+     * Why not to trust it, if there's a reason.
+     */
+    var `trouble`: kotlin.String?
+    , 
+    /**
      * When it got here.
      */
     var `at`: kotlin.ULong
@@ -4999,6 +5004,7 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
         )
     }
@@ -5014,6 +5020,7 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
             FfiConverterString.allocationSize(value.`from`) +
             FfiConverterBoolean.allocationSize(value.`backed`) +
             FfiConverterBoolean.allocationSize(value.`holding`) +
+            FfiConverterOptionalString.allocationSize(value.`trouble`) +
             FfiConverterULong.allocationSize(value.`at`)
     )
 
@@ -5028,6 +5035,7 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
             FfiConverterString.write(value.`from`, buf)
             FfiConverterBoolean.write(value.`backed`, buf)
             FfiConverterBoolean.write(value.`holding`, buf)
+            FfiConverterOptionalString.write(value.`trouble`, buf)
             FfiConverterULong.write(value.`at`, buf)
     }
 }

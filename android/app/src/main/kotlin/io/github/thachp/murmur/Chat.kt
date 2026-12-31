@@ -107,5 +107,5 @@ private fun PlanLine(p: Plan) = Row(Modifier.fillMaxWidth().clip(RoundedCornerSh
         Say("${p.area}, ${clock(p.starts)}", 15, Quiet)
         p.spot?.let { Say("Meet at $it", 15, Amber, bold = true) }
     }
-    if (!p.backed) Small("Back it") { Model.go { act { it.back(p.id) } } }
+    if (!p.backed && p.trouble == null) Small("Back it") { Model.go { act { it.back(p.id) } } }
 }

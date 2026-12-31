@@ -3066,6 +3066,10 @@ public struct Plan: Equatable, Hashable {
     public var backed: Bool
     public var holding: Bool
     /**
+     * Why not to trust it, if there's a reason.
+     */
+    public var trouble: String?
+    /**
      * When it got here.
      */
     public var at: UInt64
@@ -3073,6 +3077,9 @@ public struct Plan: Equatable, Hashable {
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(id: String, what: String, area: String, starts: UInt64, opens: UInt64, spot: String?, sure: Bool, from: String, backed: Bool, holding: Bool, 
+        /**
+         * Why not to trust it, if there's a reason.
+         */trouble: String?, 
         /**
          * When it got here.
          */at: UInt64) {
@@ -3086,6 +3093,7 @@ public struct Plan: Equatable, Hashable {
         self.from = from
         self.backed = backed
         self.holding = holding
+        self.trouble = trouble
         self.at = at
     }
 
@@ -3115,6 +3123,7 @@ public struct FfiConverterTypePlan: FfiConverterRustBuffer {
                 from: FfiConverterString.read(from: &buf), 
                 backed: FfiConverterBool.read(from: &buf), 
                 holding: FfiConverterBool.read(from: &buf), 
+                trouble: FfiConverterOptionString.read(from: &buf), 
                 at: FfiConverterUInt64.read(from: &buf)
         )
     }
@@ -3130,6 +3139,7 @@ public struct FfiConverterTypePlan: FfiConverterRustBuffer {
         FfiConverterString.write(value.from, into: &buf)
         FfiConverterBool.write(value.backed, into: &buf)
         FfiConverterBool.write(value.holding, into: &buf)
+        FfiConverterOptionString.write(value.trouble, into: &buf)
         FfiConverterUInt64.write(value.at, into: &buf)
     }
 }

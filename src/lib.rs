@@ -3,10 +3,11 @@
 pub mod seal;
 use seal::Reader;
 
-use blahaj::{Share, Sharks};
+use curve25519_dalek::{ristretto::CompressedRistretto, traits::Identity, RistrettoPoint, Scalar};
 use chacha20poly1305::{aead::{Aead, KeyInit}, ChaCha20Poly1305, Nonce};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
+use rand::RngCore;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
@@ -107,7 +108,7 @@ impl Body {
 pub struct Msg { pub author: Key, pub body: Body, pub sig: Vec<u8> }
 
 fn signing_bytes(author: &Key, body: &Body) -> Vec<u8> {
-    postcard::to_stdvec(&("murmur/msg/v2", author, body)).expect("serialisable")
+    postcard::to_stdvec(&("murmur/msg/v3", author, body)).expect("serialisable")
 }
 
 impl Msg {
@@ -148,19 +149,20 @@ const MAX_HOLDERS: usize = 10;
 
 /// The spot, encrypted under a one-time key that was split among holders.
 /// Does not say who the holders are.
+///
+/// The key is a number hidden in a polynomial, and each piece is a point on it
+/// (Shamir). The polynomial's coefficients are published in a form that can be
+/// checked against but not read back (Feldman's verifiable secret sharing). So
+/// anyone with a piece can tell by themselves that it belongs to the one true key:
+/// the organiser can't deal pieces that don't fit together.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct LockedSpot {
-    /// Pieces needed to unlock.
-    pub needed: u8,
     pub ciphertext: Vec<u8>,
-    /// Pins the one true key, so an organiser can't deal pieces that show
-    /// different spots to different people.
-    key_hash: [u8; 32],
-    /// One per piece, so a bogus piece is recognised and dropped.
-    piece_hashes: Vec<[u8; 32]>,
+    /// One per piece needed to unlock. The first pins the key itself.
+    checks: Vec<[u8; 32]>,
 }
 
-/// Given to one holder face to face (e.g. as a QR code), never by radio.
+/// Given to one holder. The first byte is the piece's number, the rest its value.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ticket { pub proposal: Id, pub piece: Vec<u8> }
 
@@ -170,47 +172,73 @@ fn tagged(tag: &str, bytes: &[u8]) -> [u8; 32] {
     h.update(bytes);
     h.finalize().into()
 }
-fn piece_hash(p: &[u8]) -> [u8; 32] { tagged("murmur/piece/v0", p) }
+fn random_scalar() -> Scalar {
+    let mut wide = [0u8; 64];
+    rand::thread_rng().fill_bytes(&mut wide);
+    Scalar::from_bytes_mod_order_wide(&wide)
+}
+/// Its number and value, if it has the right form at all. Only one way to write each.
+fn parse(piece: &[u8]) -> Option<(u8, Scalar)> {
+    let (n, v) = piece.split_first()?;
+    if *n == 0 || *n as usize > MAX_HOLDERS { return None; }
+    Some((*n, Option::from(Scalar::from_canonical_bytes(v.try_into().ok()?))?))
+}
+fn cipher(key: &Scalar) -> ChaCha20Poly1305 { ChaCha20Poly1305::new(&tagged("murmur/key/v1", key.as_bytes()).into()) }
 
 impl LockedSpot {
     /// Returns the locked spot and one piece per holder. The key itself is dropped.
     /// None if the numbers or the length of `spot` are out of range.
     pub fn lock(spot: &str, needed: u8, holders: usize) -> Option<(Self, Vec<Vec<u8>>)> {
         if spot.is_empty() || spot.len() > SPOT_LEN || spot.contains('\0') { return None; }
-        if needed < 2 || needed as usize > holders || holders > MAX_HOLDERS { return None; }
-        let key: [u8; 32] = rand::random();
         // Pad, so the ciphertext length says nothing about the place.
         let mut plain = spot.as_bytes().to_vec();
         plain.resize(SPOT_LEN, 0);
+        Self::lock_bytes(&plain, needed, holders)
+    }
+    fn lock_bytes(plain: &[u8], needed: u8, holders: usize) -> Option<(Self, Vec<Vec<u8>>)> {
+        if needed < 2 || needed as usize > holders || holders > MAX_HOLDERS { return None; }
+        let poly: Vec<Scalar> = (0..needed).map(|_| random_scalar()).collect();
         // A fixed nonce is fine: each key encrypts exactly one message.
-        let ciphertext = ChaCha20Poly1305::new(&key.into()).encrypt(&Nonce::default(), plain.as_slice()).ok()?;
-        let pieces: Vec<Vec<u8>> = Sharks(needed).dealer(&key).take(holders).map(|s| Vec::from(&s)).collect();
-        let lock = LockedSpot { needed, ciphertext, key_hash: tagged("murmur/key/v0", &key),
-            piece_hashes: pieces.iter().map(|p| piece_hash(p)).collect() };
-        Some((lock, pieces))
+        let ciphertext = cipher(&poly[0]).encrypt(&Nonce::default(), plain).ok()?;
+        let pieces = (1..=holders as u8).map(|n| {
+            let y = poly.iter().rev().fold(Scalar::ZERO, |y, c| y * Scalar::from(n) + c);
+            std::iter::once(n).chain(y.to_bytes()).collect()
+        }).collect();
+        let checks = poly.iter().map(|c| RistrettoPoint::mul_base(c).compress().to_bytes()).collect();
+        Some((LockedSpot { ciphertext, checks }, pieces))
     }
+    /// Pieces needed to unlock.
+    pub fn needed(&self) -> usize { self.checks.len() }
+    fn points(&self) -> Option<Vec<RistrettoPoint>> { self.checks.iter().map(|c| CompressedRistretto(*c).decompress()).collect() }
     fn well_formed(&self) -> bool {
-        self.needed >= 2 && self.needed as usize <= self.piece_hashes.len()
-            && self.piece_hashes.len() <= MAX_HOLDERS && self.ciphertext.len() == SPOT_LEN + 16
+        (2..=MAX_HOLDERS).contains(&self.needed()) && self.ciphertext.len() == SPOT_LEN + 16
+            // A zero would mean fewer pieces are enough than it says, or a key anyone can guess.
+            && self.points().is_some_and(|p| p.iter().all(|p| *p != RistrettoPoint::identity()))
     }
-    pub fn accepts(&self, piece: &[u8]) -> bool { self.piece_hashes.contains(&piece_hash(piece)) }
+    /// Is this really a piece of the one key?
+    pub fn accepts(&self, piece: &[u8]) -> bool {
+        let (Some((n, y)), Some(points)) = (parse(piece), self.points()) else { return false };
+        let want = points.iter().rev().fold(RistrettoPoint::identity(), |sum, c| sum * Scalar::from(n) + c);
+        RistrettoPoint::mul_base(&y) == want
+    }
 
     /// Try to unlock. Enough holders can also do this together early, in
     /// private, to check the spot isn't a trap before backing the plan.
     pub fn open(&self, pieces: &[Vec<u8>]) -> Option<String> {
-        let mut good: Vec<&Vec<u8>> = pieces.iter().filter(|p| self.accepts(p)).collect();
-        good.sort();
-        good.dedup();
-        good.truncate(MAX_HOLDERS);
-        // Try each combination, so a badly dealt piece can't block the good ones.
-        (0u32..1 << good.len()).filter(|m| m.count_ones() == self.needed as u32).find_map(|m| {
-            let set: Vec<Share> = good.iter().enumerate().filter(|(i, _)| m >> i & 1 == 1)
-                .filter_map(|(_, p)| Share::try_from(p.as_slice()).ok()).collect();
-            let key: [u8; 32] = Sharks(self.needed).recover(&set).ok()?.try_into().ok()?;
-            if tagged("murmur/key/v0", &key) != self.key_hash { return None; }
-            let plain = ChaCha20Poly1305::new(&key.into()).decrypt(&Nonce::default(), self.ciphertext.as_slice()).ok()?;
-            Some(String::from_utf8(plain).ok()?.trim_end_matches('\0').to_string())
-        })
+        let mut good: Vec<(u8, Scalar)> = pieces.iter().filter(|p| self.accepts(p)).filter_map(|p| parse(p)).collect();
+        good.sort_by_key(|(n, _)| *n);
+        good.dedup_by_key(|(n, _)| *n);
+        // Every piece is known to fit, so any of them will do.
+        if self.needed() < 2 || good.len() < self.needed() { return None; }
+        good.truncate(self.needed());
+        // The value at zero (Lagrange).
+        let key: Scalar = good.iter().map(|(n, y)| {
+            let (up, down) = good.iter().filter(|(m, _)| m != n).fold((Scalar::ONE, Scalar::ONE), |(u, d), (m, _)| (u * Scalar::from(*m), d * (Scalar::from(*m) - Scalar::from(*n))));
+            y * up * down.invert()
+        }).sum();
+        let plain = cipher(&key).decrypt(&Nonce::default(), self.ciphertext.as_slice()).ok()?;
+        let s = String::from_utf8(plain).ok()?.trim_end_matches('\0').to_string();
+        (!s.is_empty()).then_some(s)
     }
 }
 
@@ -247,6 +275,8 @@ pub struct Received {
     pub back: Option<Key>,
     /// We now hold a piece of this plan's meeting spot.
     pub holding: Option<Id>,
+    /// This plan's own organiser dealt us a piece that fits nothing.
+    pub useless: Option<Id>,
     /// This contact dropped their identity and is no longer trusted.
     pub gone: Option<Key>,
 }
@@ -393,6 +423,11 @@ impl Node {
     pub fn promised(&self) -> Vec<(Id, u64, Msg)> {
         self.holding.iter().filter_map(|(p, m)| Some((*p, self.locked(p)?.1, m.clone()))).collect()
     }
+    /// Enough pieces are in, and they're right, but what's locked isn't a place. The
+    /// organiser did that on purpose.
+    pub fn nonsense(&self, proposal: &Id) -> bool {
+        !self.spots.contains_key(proposal) && self.locked(proposal).is_some_and(|(l, _)| self.pieces.get(proposal).map_or(0, Vec::len) >= l.needed())
+    }
     pub fn holds_piece(&self, proposal: &Id) -> bool { self.holding.contains_key(proposal) }
     /// Known plans: confirmed, then from contacts, then up to `MAX_UNCONFIRMED` from strangers.
     pub fn plans(&self) -> Vec<Id> {
@@ -522,7 +557,14 @@ impl Node {
             Body::Piece { proposal, piece, to } => {
                 if !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
                 if *to != self.key() { return Err(Reject::NotForUs); }
-                self.hold(Ticket { proposal: *proposal, piece: piece.clone() })?;
+                match self.hold(Ticket { proposal: *proposal, piece: piece.clone() }) {
+                    // Only the organiser's fault if it came from them. Anyone else could smear the plan.
+                    Err(Reject::BadPiece) if self.items[proposal].author == m.author => {
+                        self.seen.insert(id, self.backing[proposal].expires);
+                        return Ok(Received { useless: Some(*proposal), ..Received::default() });
+                    }
+                    r => r?,
+                }
                 self.seen.insert(id, self.backing[proposal].expires);
                 return Ok(Received { holding: Some(*proposal), ..Received::default() });
             }
@@ -622,14 +664,56 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// Organiser deals holders 0-2 one key and holders 3-5 another.
+    #[test]
+    fn a_useless_piece_is_recognised_by_its_holder() {
+        let (a, pa) = LockedSpot::lock("fountain", 3, 5).unwrap();
+        let (b, pb) = LockedSpot::lock("trap", 3, 5).unwrap();
+        assert!(pa.iter().all(|p| a.accepts(p)) && pb.iter().all(|p| !a.accepts(p)));
+        // Another's number on it, one bit off, too long, too short, or a second way to write it.
+        let mut renamed = pa[0].clone(); renamed[0] = 2;
+        let mut off = pa[0].clone(); off[5] ^= 1;
+        let mut long = pa[0].clone(); long.push(0);
+        let order = [0xedu8, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10];
+        let (mut twin, mut carry) = (pa[0].clone(), 0u16);
+        for i in 0..32 { let n = twin[i + 1] as u16 + order[i] as u16 + carry; twin[i + 1] = n as u8; carry = n >> 8; }
+        for bad in [renamed, off, long, twin, pa[0][..32].to_vec(), vec![], vec![0; 33]] { assert!(!a.accepts(&bad)); }
+        assert!(b.open(&pa).is_none());
+    }
+    /// Pieces from two locks mixed into one: whatever the organiser publishes, only one key fits.
     #[test]
     fn organiser_cannot_show_different_spots_to_different_people() {
-        let (mut a, pa) = LockedSpot::lock("fountain", 3, 3).unwrap();
-        let (b, pb) = LockedSpot::lock("trap", 3, 3).unwrap();
-        a.piece_hashes.extend(&b.piece_hashes);
-        assert_eq!(a.open(&pb), None);
-        let all: Vec<_> = pb.into_iter().chain(pa).collect();
+        let (a, pa) = LockedSpot::lock("fountain", 3, 5).unwrap();
+        let (_, pb) = LockedSpot::lock("trap", 3, 5).unwrap();
+        let all: Vec<_> = pb.into_iter().chain(pa.clone()).collect();
         assert_eq!(a.open(&all).as_deref(), Some("fountain"));
+        // Any three do, two don't, and the same one three times doesn't either.
+        for (x, y, z) in [(0, 1, 2), (0, 2, 4), (4, 3, 1)] { assert_eq!(a.open(&[pa[x].clone(), pa[y].clone(), pa[z].clone()]).as_deref(), Some("fountain")); }
+        assert_eq!(a.open(&pa[..2]), None);
+        assert_eq!(a.open(&vec![pa[0].clone(); 3]), None);
+    }
+    #[test]
+    fn locks_that_cheat_are_refused() {
+        let ok = LockedSpot::lock("fountain", 3, 5).unwrap().0;
+        assert!(ok.well_formed() && ok.needed() == 3);
+        let with = |f: &dyn Fn(&mut LockedSpot)| { let mut l = ok.clone(); f(&mut l); l.well_formed() };
+        // A key of zero; one piece fewer than it says; not a point; too few; too many.
+        assert!(!with(&|l| l.checks[0] = [0; 32]) && !with(&|l| l.checks[2] = [0; 32]) && !with(&|l| l.checks[1] = [255; 32]));
+        assert!(!with(&|l| l.checks.truncate(1)) && !with(&|l| l.checks = vec![l.checks[0]; 11]));
+        assert!(!with(&|l| { l.ciphertext.pop(); }));
+        // The numbers must never lead to a crash.
+        for l in [LockedSpot { ciphertext: vec![], checks: vec![] }, LockedSpot { ciphertext: vec![], checks: vec![[255; 32]] }] { assert!(!l.accepts(&[1; 33]) && l.open(&[vec![1; 33]]).is_none()); }
+    }
+    #[test]
+    fn everyone_learns_that_nonsense_was_locked() {
+        let organiser = SigningKey::from_bytes(&[1; 32]);
+        let (spot, pieces) = LockedSpot::lock_bytes(&[255; SPOT_LEN], 2, 2).unwrap();
+        let plan = Msg::new(&organiser, Body::Proposal { what: "vigil".into(), area: "bazaar".into(), starts_at: 2000, reveal_at: 1000, spot });
+        let mut me = Node::random(Policy::default());
+        me.receive(&plan, 1000).unwrap();
+        for (i, p) in pieces.into_iter().enumerate() {
+            assert!(!me.nonsense(&plan.id()), "{i} pieces");
+            me.receive(&Msg::new(&organiser, Body::SpotPiece { proposal: plan.id(), piece: p }), 1000).unwrap();
+        }
+        assert!(me.nonsense(&plan.id()) && me.spot(&plan.id()).is_none());
     }
 }
