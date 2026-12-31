@@ -107,7 +107,7 @@ struct Meet: View {
             Lens { t in
                 switch readQr(text: t) {
                 case .person(let c): if c == model.now.myCode { model.say("That's your own code.") } else { found = c }
-                case .crowd: model.say("That's a crowd invitation. You're already in a crowd.")
+                case .crowd: model.say(model.now.crowd == nil ? "That's a crowd invitation. Tap +, then Start or join a crowd." : "That's a crowd invitation. You're already in a crowd.")
                 case .other: model.say("That isn't a Crowdhum code.")
                 }
             }
@@ -191,6 +191,50 @@ struct Invite: View {
             Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink)
+    }
+}
+
+/// From the open crowd to one with a code, without closing the app.
+struct OwnCrowd: View {
+    @Environment(Model.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var scanning = false
+    @State private var busy = false
+    /// Just started, so now it's time to invite people.
+    @State private var started: String?
+    var body: some View {
+        if let started { Invite(crowd: started) } else {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Text("You'll leave the chat with people nearby. The people you've met stay on your list, but you can only reach each other once they join the same crowd.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
+                        Button("Start a new crowd") { let c = newCrowdCode(); go(c) { started = c } }.buttonStyle(Big(fill: .sky, text: .onSky))
+                        Text("Or join one").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 20)
+                        Button("Scan an invitation") { scanning = true }.buttonStyle(Big(fill: .raised, text: .paper))
+                        TextField("Crowd code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled().font(.title3.monospaced())
+                            .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
+                        Button("Join") { join(code) }.buttonStyle(Big(fill: .raised, text: .paper)).disabled(code.isEmpty)
+                        // The usual place for it is behind this sheet.
+                        if let note = model.note { Text(note).foregroundStyle(Color.coral).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
+                    .padding(24)
+                }
+                .disabled(busy).overlay { if busy { ProgressView().controlSize(.large) } }
+                .foregroundStyle(Color.paper).background(Color.ink)
+                .navigationTitle("Your own crowd").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
+            }
+            .interactiveDismissDisabled(busy)
+            .sheet(isPresented: $scanning) {
+                Scanner(title: "Scan the invitation") { if case .crowd(let c) = $0 { scanning = false; join(c); return true }; return false }
+            }
+        }
+    }
+    private func join(_ c: String) { go(c) { dismiss(); model.say("You're in. The people you've met can reach you once they join too.") } }
+    private func go(_ c: String, then: @escaping () -> Void) {
+        busy = true
+        Task { let ok = await model.move(to: c); busy = false; if ok { then() } }
     }
 }
 

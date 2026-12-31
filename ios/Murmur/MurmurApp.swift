@@ -80,6 +80,7 @@ struct Tabs: View {
     @State private var planning = false
     @State private var meeting = false
     @State private var inviting = false
+    @State private var moving = false
     @State private var offering = false
     @State private var locking = false
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -109,6 +110,7 @@ struct Tabs: View {
         } message: { Text("Without a passphrase, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
         .sheet(isPresented: $locking) { Passphrase() }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
+        .sheet(isPresented: $moving) { OwnCrowd() }
         .onAppear { model.position = position }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
@@ -133,7 +135,7 @@ struct Tabs: View {
                     .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 16).padding(4) } }
             }
             .buttonStyle(.plain).opacity(menu ? 0 : 1).offset(y: -18).padding(.bottom, -22).frame(width: 88)
-            .accessibilityLabel(codeNearby ? "Warn, plan, meet or invite. Someone nearby is showing their code" : "Warn, plan, meet or invite")
+            .accessibilityLabel(codeNearby ? "Warn, plan, meet, or bring a crowd together. Someone nearby is showing their code" : "Warn, plan, meet, or bring a crowd together")
             item(.plans, "Plans", "flag")
             item(.people, "People", "person.2")
         }
@@ -153,8 +155,9 @@ struct Tabs: View {
                     choice("Propose a plan", "flag.fill", on: !model.now.contacts.isEmpty) { planning = true }
                     choice("Meet someone", "qrcode.viewfinder") { meeting = true }
                         .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 12).padding(10).accessibilityLabel("Code shown nearby") } }
-                    // An open crowd has no code to pass on.
-                    choice("Invite to crowd", "person.badge.plus", on: model.now.crowd != nil) { inviting = true }
+                    // An open crowd has no code to pass on, but it's a place to start one from.
+                    if model.now.crowd == nil { choice("Start or join a crowd", "person.3.fill") { moving = true } }
+                    else { choice("Invite to crowd", "person.badge.plus") { inviting = true } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Button { menu = false } label: {
@@ -173,9 +176,10 @@ struct Tabs: View {
     private func choice(_ name: String, _ icon: String, on: Bool = true, _ go: @escaping () -> Void) -> some View {
         Button { menu = false; go() } label: {
             VStack(spacing: 6) { Image(systemName: icon).font(.title2).frame(height: 28); Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center) }
-                .padding(10).frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity).background(Color.raised, in: .rect(cornerRadius: 18))
+                .padding(10).frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity).opacity(on ? 1 : 0.6).contentShape(.rect)
         }
-        .disabled(!on).opacity(on ? 1 : 0.4)
+        // Outside the button, or it fades too and what's underneath shows through.
+        .disabled(!on).background(Color.raised, in: .rect(cornerRadius: 18))
     }
     private func item(_ t: Tab, _ name: String, _ icon: String) -> some View {
         let on = model.tab == t, new = t == .chat && !model.now.unread.isEmpty

@@ -196,6 +196,7 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
 struct Chip { air: Mutex<Option<Arc<air::Air>>>, on: Mutex<bool> }
 impl air::Antenna for Chip {
     fn ready(&self, a: Arc<air::Air>) { *self.air.lock().unwrap() = Some(a); }
+    fn moved(&self, a: Arc<air::Air>) { self.ready(a); }
     fn power(&self, on: bool) { *self.on.lock().unwrap() = on; }
     fn wifi(&self) -> bool { false }
 }
@@ -226,6 +227,15 @@ fn a_phone_whose_app_runs_the_bluetooth() {
     all_meet(&v, &["Ana", "Ben"]);
     v[0].p.chat("hello".into(), None, None).unwrap();
     until("chat", || v[1].see().chat.len() == 1);
+    // Off to a crowd of their own, one after the other.
+    let (old, next) = (name(0).service, new_crowd_code());
+    v[0].p.move_to(Some(next.clone())).unwrap();
+    until("another name", || name(0).service != old && name(1).service == old);
+    until("apart", || v.iter().all(|a| a.see().near == 0));
+    v[1].p.move_to(Some(next.clone())).unwrap();
+    until("the same name", || name(0).service == name(1).service);
+    v[1].p.chat("here too".into(), None, None).unwrap();
+    until("chat in the new crowd", || v[0].see().chat.len() == 2);
     v[0].p.burn_for(Some(Duration::from_secs(3600))).unwrap();
     until("told", || v[1].see().contacts.is_empty());
     until("switched off", || !*chips[0].on.lock().unwrap());
@@ -393,4 +403,45 @@ fn a_photo_reaches_someone_who_turns_up_later_and_survives_a_lock() {
     assert!(v[1].p.photo(id.clone()).ok().flatten().is_none());
     v[1].p.unlock("correct horse battery".into());
     assert!(v[1].p.photo(id).unwrap().is_some());
+}
+
+#[test]
+fn moving_to_an_own_crowd_keeps_people_and_leaves_the_rest_behind() {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let r = Room::default();
+    let v: Vec<One> = (0..3).map(|_| {
+        let radio = { let _in = rt.enter(); r.enter(Crowd::open().link_key()) };
+        let e = Arc::new(Eyes::default());
+        One { p: Phone::open(None, 2, e.clone(), None, radio).unwrap(), e }
+    }).collect();
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    v[2].p.post("hello strangers".into(), None).unwrap();
+    v[0].p.chat("before".into(), None, None).unwrap();
+    until("both", || v.iter().all(|a| a.see().posts.len() == 1 && a.see().chat.len() == 1));
+    let me = v[0].see().my_code;
+
+    assert!(v[0].p.move_to(Some("ABCD".into())).is_err() && v[0].p.move_to(None).is_err(), "no such crowd, and already there");
+    assert_eq!(v[0].see().chat.len(), 1);
+    let code = new_crowd_code();
+    v[0].p.move_to(Some(code.clone())).unwrap();
+    until("alone, but the same", || { let s = v[0].see(); s.near == 0 && s.crowd.as_ref() == Some(&code) && s.my_code == me && s.contacts.len() == 2 && s.chat.len() == 1 && s.posts.is_empty() });
+    // Nothing passes between the crowds.
+    v[0].p.chat("after".into(), None, None).unwrap();
+    v[0].p.post("own crowd only".into(), None).unwrap();
+    v[2].p.post("still here".into(), None).unwrap();
+    until("Ben hears Cy", || v[1].see().posts.len() == 2);
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(v[1].see().chat.len() == 1 && v[0].see().posts.len() == 1 && v[0].see().near == 0);
+
+    // Ben follows, typing the code his own way, and gets what he missed.
+    v[1].p.move_to(Some(code.to_lowercase().replace('-', " "))).unwrap();
+    until("together again", || v[1].see().chat.len() == 2 && v[0].see().near == 1 && v[1].see().posts.iter().any(|l| l.text == "own crowd only"));
+    assert_eq!(v[1].see().posts.len(), 1);
+    v[1].p.chat("made it".into(), None, None).unwrap();
+    until("both ways", || v[0].see().chat.len() == 3);
+    assert_eq!(v[2].see().chat.len(), 1, "Cy stayed behind");
+    // And back to where Cy is.
+    v[1].p.move_to(None).unwrap();
+    until("Cy hears it", || v[2].see().chat.iter().any(|l| l.text == "made it"));
 }

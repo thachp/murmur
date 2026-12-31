@@ -596,6 +596,18 @@ impl Phone {
     /// about 20 minutes first, so the old and new are hard to link.
     /// Returns how many nearby were told to stop trusting the old one.
     pub fn burn(&self, quiet: bool) -> Result<u32, Oops> { self.burn_for(quiet.then(quiet_time)) }
+    /// Go to another crowd without closing the app. The people we've met and their messages come along,
+    /// but they can only reach us once they're there too. `crowd`: None for the open one.
+    pub fn move_to(&self, crowd: Option<String>) -> Result<(), Oops> {
+        self.send(move |a| {
+            let Some(c) = crowd.as_deref().map_or_else(|| Some(Crowd::open()), Crowd::join) else { return oops("That crowd code isn't right. Check every letter.") };
+            if crowd.as_deref().map(crowd::tidy) == a.crowd.as_deref().map(crowd::tidy) { return oops("You're already in that crowd."); }
+            a.s.move_to(c).map_err(|e| Oops::Say { text: e.to_string() })?;
+            (a.crowd, a.nearby) = (crowd, vec![]);
+            a.save();
+            Ok(())
+        })
+    }
     /// End the quiet time early.
     pub fn come_back(&self) -> Result<(), Oops> { self.act(|a| a.s.come_back().map_err(|e| Oops::Say { text: e.to_string() })) }
     /// Erase everything and stop. Close the app afterwards.

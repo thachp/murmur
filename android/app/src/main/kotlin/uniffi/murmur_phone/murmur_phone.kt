@@ -721,9 +721,12 @@ internal interface UniffiCallbackInterfaceAntennaMethod0 : com.sun.jna.Callback 
     fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceAntennaMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceCallMethod0 : com.sun.jna.Callback {
@@ -757,26 +760,29 @@ internal open class UniffiVTableCallbackInterfaceWatcher(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "ready", "power", "wifi")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "ready", "moved", "power", "wifi")
 internal open class UniffiVTableCallbackInterfaceAntenna(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `ready`: UniffiCallbackInterfaceAntennaMethod0? = null,
-    @JvmField internal var `power`: UniffiCallbackInterfaceAntennaMethod1? = null,
-    @JvmField internal var `wifi`: UniffiCallbackInterfaceAntennaMethod2? = null,
+    @JvmField internal var `moved`: UniffiCallbackInterfaceAntennaMethod1? = null,
+    @JvmField internal var `power`: UniffiCallbackInterfaceAntennaMethod2? = null,
+    @JvmField internal var `wifi`: UniffiCallbackInterfaceAntennaMethod3? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `ready`: UniffiCallbackInterfaceAntennaMethod0? = null,
-        `power`: UniffiCallbackInterfaceAntennaMethod1? = null,
-        `wifi`: UniffiCallbackInterfaceAntennaMethod2? = null,
-    ): UniffiVTableCallbackInterfaceAntenna(`uniffiFree`,`uniffiClone`,`ready`,`power`,`wifi`,), Structure.ByValue
+        `moved`: UniffiCallbackInterfaceAntennaMethod1? = null,
+        `power`: UniffiCallbackInterfaceAntennaMethod2? = null,
+        `wifi`: UniffiCallbackInterfaceAntennaMethod3? = null,
+    ): UniffiVTableCallbackInterfaceAntenna(`uniffiFree`,`uniffiClone`,`ready`,`moved`,`power`,`wifi`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAntenna) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `ready` = other.`ready`
+        `moved` = other.`moved`
         `power` = other.`power`
         `wifi` = other.`wifi`
     }
@@ -869,6 +875,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet_again(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_move_to(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_photo(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_plan(
@@ -916,6 +924,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_air_written(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_antenna_ready(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_antenna_moved(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_antenna_power(
     ): Int
@@ -989,6 +999,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet_again(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_move_to(`ptr`: Long,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_photo(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1052,6 +1064,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_init_callback_vtable_antenna(`vtable`: UniffiVTableCallbackInterfaceAntenna,
     ): Unit
     external fun uniffi_murmur_phone_fn_method_antenna_ready(`ptr`: Long,`air`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_antenna_moved(`ptr`: Long,`air`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_antenna_power(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1290,6 +1304,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_again() and 0xFFFF) != 28422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_move_to() and 0xFFFF) != 28568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 1887) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1362,10 +1379,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_antenna_ready() and 0xFFFF) != 60239) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_power() and 0xFFFF) != 63234) {
+    if ((lib.uniffi_murmur_phone_checksum_method_antenna_moved() and 0xFFFF) != 8008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_wifi() and 0xFFFF) != 31936) {
+    if ((lib.uniffi_murmur_phone_checksum_method_antenna_power() and 0xFFFF) != 60917) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_antenna_wifi() and 0xFFFF) != 2282) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_call_write() and 0xFFFF) != 15642) {
@@ -2259,6 +2279,11 @@ public interface Antenna {
     fun `ready`(`air`: Air)
     
     /**
+     * From now on use the names of this one, as we're in another crowd.
+     */
+    fun `moved`(`air`: Air)
+    
+    /**
      * Be found and look for others, or stop both.
      */
     fun `power`(`on`: kotlin.Boolean)
@@ -2398,6 +2423,22 @@ open class AntennaImpl: Disposable, AutoCloseable, Antenna
 
     
     /**
+     * From now on use the names of this one, as we're in another crowd.
+     */override fun `moved`(`air`: Air)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_antenna_moved(
+        it,
+        
+        FfiConverterTypeAir.lower(`air`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Be found and look for others, or stop both.
      */override fun `power`(`on`: kotlin.Boolean)
         = 
@@ -2458,7 +2499,19 @@ internal object uniffiCallbackInterfaceAntenna {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `power`: UniffiCallbackInterfaceAntennaMethod1 {
+    internal object `moved`: UniffiCallbackInterfaceAntennaMethod1 {
+        override fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`moved`(
+                    FfiConverterTypeAir.lift(`air`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `power`: UniffiCallbackInterfaceAntennaMethod2 {
         override fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -2470,7 +2523,7 @@ internal object uniffiCallbackInterfaceAntenna {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `wifi`: UniffiCallbackInterfaceAntennaMethod2 {
+    internal object `wifi`: UniffiCallbackInterfaceAntennaMethod3 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -2498,6 +2551,7 @@ internal object uniffiCallbackInterfaceAntenna {
         uniffiFree,
         uniffiClone,
         `ready`,
+        `moved`,
         `power`,
         `wifi`,
     )
@@ -3388,6 +3442,12 @@ public interface PhoneInterface {
     fun `meetAgain`(`code`: kotlin.String, `name`: kotlin.String)
     
     /**
+     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * but they can only reach us once they're there too. `crowd`: None for the open one.
+     */
+    fun `moveTo`(`crowd`: kotlin.String?)
+    
+    /**
      * The photo in this message, or None while it isn't all here.
      */
     fun `photo`(`id`: kotlin.String): kotlin.ByteArray?
@@ -3713,6 +3773,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         
         FfiConverterString.lower(`code`),
         FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * but they can only reach us once they're there too. `crowd`: None for the open one.
+     */
+    @Throws(Oops::class)override fun `moveTo`(`crowd`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_move_to(
+        it,
+        
+        FfiConverterOptionalString.lower(`crowd`),_status)
 }
     }
     

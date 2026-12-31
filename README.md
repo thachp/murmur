@@ -228,6 +228,11 @@ first screen goes straight there, without a code:
 - It's off in high-risk mode, as a stranger could write "run to X" there. Laptops and older versions pass
   it on without showing it.
 
+From there you can start your own crowd, or join one with a code, without closing the app: tap +, then
+"Start or join a crowd". The people you've met and your messages come along; public messages stay behind.
+Others can only reach you once they've joined the same crowd. On an iPhone, someone who
+connects by Bluetooth can still find the old crowd's random-looking name until the app is closed.
+
 Hold a message to reply to it; your answer shows who and what it's about, under the name each person
 knows them by. Versions from before replies don't show them.
 

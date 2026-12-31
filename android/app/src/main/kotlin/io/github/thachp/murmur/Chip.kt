@@ -40,10 +40,11 @@ class Chip(private val app: Context) : Antenna {
     private val hand = Handler(HandlerThread("bluetooth").apply { start() }.looper)
     private val wifi = app.getSystemService(WifiManager::class.java)?.createMulticastLock("murmur")?.apply { setReferenceCounted(false) }
 
-    private lateinit var air: Air
-    private lateinit var service: UUID
-    private lateinit var inbox: UUID
-    private lateinit var outbox: UUID
+    // Read on Bluetooth's own threads too, and replaced when we move to another crowd.
+    @Volatile private lateinit var air: Air
+    @Volatile private lateinit var service: UUID
+    @Volatile private lateinit var inbox: UUID
+    @Volatile private lateinit var outbox: UUID
     @Volatile private var wanted = false
     @Volatile private var running = false
     private var server: BluetoothGattServer? = null
@@ -57,13 +58,24 @@ class Chip(private val app: Context) : Antenna {
     private val connecting = Semaphore(1)
 
     override fun ready(air: Air) {
-        this.air = air
-        val n = air.names()
-        service = UUID.fromString(n.service); inbox = UUID.fromString(n.inbox); outbox = UUID.fromString(n.outbox)
+        name(air)
         val f = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         val heard = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { hand.post(::settle) } }
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(heard, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(heard, f)
         hand.post(::watch)
+    }
+    private fun name(air: Air) {
+        this.air = air
+        val n = air.names()
+        service = UUID.fromString(n.service); inbox = UUID.fromString(n.inbox); outbox = UUID.fromString(n.outbox)
+    }
+    /** Stop under the old names, start under the new. */
+    override fun moved(air: Air) {
+        hand.post {
+            if (running) { running = false; end() }
+            name(air)
+            settle()
+        }
     }
     override fun power(on: Boolean) { wanted = on; hand.post(::settle) }
     override fun wifi() = true

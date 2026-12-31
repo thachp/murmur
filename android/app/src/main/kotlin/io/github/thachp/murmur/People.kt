@@ -95,6 +95,33 @@ fun Invite(close: () -> Unit) = Over("Invite", close) {
         Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.", color = Quiet, fontSize = 15.sp, textAlign = TextAlign.Center)
     }
 }
+/** From the open crowd to one with a code, without closing the app. `started`: a new one, so now it's time to invite people. */
+@Composable
+fun OwnCrowd(close: () -> Unit, started: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    fun go(c: String, then: () -> Unit) {
+        if (busy) return
+        busy = true
+        Model.go { val ok = act { it.moveTo(c); true } == true; busy = false; if (ok) then() }
+    }
+    fun join(c: String) = go(c) { close(); Model.say("You're in. The people you've met can reach you once they join too.") }
+    Over("Your own crowd", { if (!busy) close() }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            Say("You'll leave the chat with people nearby. The people you've met stay on your list, but you can only reach each other once they join the same crowd.", color = Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            Big("Start a new crowd", Sky, OnSky, on = !busy) { go(newCrowdCode(), started) }
+            Say("Or join one", 18, bold = true, modifier = Modifier.fillMaxWidth().padding(top = 20.dp))
+            Big("Scan an invitation", Raised, Paper, on = !busy) { scanning = true }
+            Field(code, "Crowd code", capitals = true) { code = it }
+            Big("Join", Raised, Paper, on = code.isNotBlank() && !busy) { join(code) }
+            if (busy) CircularProgressIndicator()
+        }
+    }
+    if (scanning) Over("Scan the invitation", { scanning = false }) {
+        Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; join(s.code) } else Model.say("That's a different kind of code.") }
+    }
+}
 @Composable
 private fun Section(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel), content = content)
 @Composable
@@ -156,7 +183,7 @@ fun Meet(close: () -> Unit) = Full(close) {
                     Lens { t ->
                         when (val s = readQr(t)) {
                             is Scanned.Person -> if (s.code == m.now.myCode) m.say("That's your own code.") else found = s.code
-                            is Scanned.Crowd -> m.say("That's a crowd invitation. You're already in a crowd.")
+                            is Scanned.Crowd -> m.say(if (m.now.crowd == null) "That's a crowd invitation. Tap +, then Start or join a crowd." else "That's a crowd invitation. You're already in a crowd.")
                             is Scanned.Other -> m.say("That isn't a Crowdhum code.")
                         }
                     }

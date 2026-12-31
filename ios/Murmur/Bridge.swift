@@ -865,6 +865,11 @@ public protocol Antenna: AnyObject, Sendable {
     func ready(air: Air) 
     
     /**
+     * From now on use the names of this one, as we're in another crowd.
+     */
+    func moved(air: Air) 
+    
+    /**
      * Be found and look for others, or stop both.
      */
     func power(on: Bool) 
@@ -944,6 +949,18 @@ open func ready(air: Air)  {try! rustCall() {
 }
     
     /**
+     * From now on use the names of this one, as we're in another crowd.
+     */
+open func moved(air: Air)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_antenna_moved(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAir_lower(air),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Be found and look for others, or stop both.
      */
 open func power(on: Bool)  {try! rustCall() {
@@ -1008,6 +1025,31 @@ fileprivate struct UniffiCallbackInterfaceAntenna {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.ready(
+                     air: try FfiConverterTypeAir_lift(air)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        moved: { (
+            uniffiHandle: UInt64,
+            air: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.moved(
                      air: try FfiConverterTypeAir_lift(air)
                 )
             }
@@ -1627,6 +1669,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func meetAgain(code: String, name: String) throws 
     
     /**
+     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * but they can only reach us once they're there too. `crowd`: None for the open one.
+     */
+    func moveTo(crowd: String?) throws 
+    
+    /**
      * The photo in this message, or None while it isn't all here.
      */
     func photo(id: String) throws  -> Data?
@@ -1870,6 +1918,19 @@ open func meetAgain(code: String, name: String)throws   {try rustCallWithError(F
             self.uniffiCloneHandle(),
         FfiConverterString.lower(code),
         FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * but they can only reach us once they're there too. `crowd`: None for the open one.
+     */
+open func moveTo(crowd: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_move_to(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(crowd),uniffiCallStatus
     )
 }
 }
@@ -4923,6 +4984,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_meet_again() != 28422) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_move_to() != 28568) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_photo() != 1887) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4995,10 +5059,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_antenna_ready() != 60239) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_antenna_power() != 63234) {
+    if (uniffi_murmur_phone_checksum_method_antenna_moved() != 8008) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 31936) {
+    if (uniffi_murmur_phone_checksum_method_antenna_power() != 60917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 2282) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_call_write() != 15642) {

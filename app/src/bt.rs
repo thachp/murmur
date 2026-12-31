@@ -11,12 +11,14 @@ use tokio::sync::{mpsc, Notify};
 
 pub type LinkId = u32;
 #[derive(Debug)]
-pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// For the user.
+pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// Everything after this is from the crowd we moved to.
+    Moved, /// For the user.
     Note(String) }
 #[derive(Debug)]
 pub enum BtCmd { Send(LinkId, Vec<u8>), Drop(LinkId), /// Hang up everywhere; new links form by themselves.
     Reset, /// Reset, and come back as someone new.
-    Renew, On, Off, /// Answer with a note on how the radio is doing.
+    Renew, /// Hang up, and only talk to this crowd from now on.
+    Crowd([u8; 32]), On, Off, /// Answer with a note on how the radio is doing.
     Status }
 /// How the rest of the app talks to a radio, real or pretend.
 pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::UnboundedReceiver<BtEvent> }
@@ -33,12 +35,12 @@ struct Tally { seen: u32, called: u32, answered: u32, ups: u32, wrote: u64, read
 
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
-pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: [u8; 32], tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, /// Not for now, whoever calls.
+pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: Arc<Mutex<[u8; 32]>>, tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, /// Not for now, whoever calls.
     off: Arc<AtomicBool>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd, tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), events }
+        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), events }
     }
     fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
@@ -57,7 +59,7 @@ impl Links {
     fn open(&self, client: Option<String>, size: usize) -> Option<(LinkId, Arc<Notify>)> {
         if self.off.load(Ordering::Relaxed) { return None; }
         let wake = Arc::new(Notify::new());
-        let one = One { link: Link::new(self.crowd, self.tag(), client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
+        let one = One { link: Link::new(*self.crowd.lock().unwrap_or_else(|e| e.into_inner()), self.tag(), client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
         self.with(|a| {
             if a.len() >= MAX_LINKS { return None; }
             let id = loop { let i = rand::random(); if !a.contains_key(&i) { break i; } };
@@ -100,10 +102,12 @@ impl Links {
         match c {
             BtCmd::Send(id, m) => self.with(|a| if let Some(o) = a.get_mut(id) { o.link.send(m.clone()); o.wake.notify_one(); }),
             BtCmd::Drop(id) => self.close(*id),
-            BtCmd::Reset | BtCmd::Renew | BtCmd::Off => {
+            BtCmd::Reset | BtCmd::Renew | BtCmd::Off | BtCmd::Crowd(_) => {
+                if let BtCmd::Crowd(k) = c { *self.crowd.lock().unwrap_or_else(|e| e.into_inner()) = *k; }
                 if let BtCmd::Off = c { self.off.store(true, Ordering::Relaxed); }
                 if let BtCmd::Renew = c { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) = rand::random(); }
                 for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); }
+                if let BtCmd::Crowd(_) = c { let _ = self.events.send(BtEvent::Moved); }
             }
             BtCmd::On => self.off.store(false, Ordering::Relaxed),
             BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
@@ -213,20 +217,26 @@ mod radio {
     pub fn start(crowd: [u8; 32]) -> Radio {
         let ((cmds, mut rx), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
         let links = Links::new(crowd, ev.clone());
-        let (power, on) = watch::channel(true);
-        let ids = names(&crowd).map(Uuid::from_u128);
+        let ids = |crowd: &[u8; 32]| names(crowd).map(Uuid::from_u128);
+        // On or off, and the names to go by.
+        let (state, now) = watch::channel((true, ids(&crowd)));
         let l = links.clone();
         tokio::spawn(async move {
             loop {
                 tokio::select! {
-                    c = rx.recv() => { let Some(c) = c else { let _ = power.send(false); return }; match c { BtCmd::On => { let _ = power.send(true); } BtCmd::Off => { let _ = power.send(false); } _ => {} } l.command(&c); }
+                    c = rx.recv() => { 
+                        let Some(c) = c else { state.send_modify(|s| s.0 = false); return };
+                        // First the links, so that nobody new is met under the old name.
+                        l.command(&c);
+                        match c { BtCmd::On => state.send_modify(|s| s.0 = true), BtCmd::Off => state.send_modify(|s| s.0 = false), BtCmd::Crowd(k) => state.send_modify(|s| s.1 = ids(&k)), _ => {} }
+                    }
                     _ = sleep(Duration::from_secs(5)) => l.close_silent(),
                 }
             }
         });
-        let (l, e, o) = (links.clone(), ev.clone(), on.clone());
-        tokio::spawn(async move { if let Err(x) = be_found(l, ids, o).await { let _ = e.send(BtEvent::Note(format!("Others can't find this {} by Bluetooth: {x}. It can still find them.", if PHONE { "phone" } else { "computer" }))); } });
-        tokio::spawn(async move { if let Err(x) = find(links, ids, on).await { let _ = ev.send(BtEvent::Note(format!("Can't look for others by Bluetooth: {x}."))); } });
+        let (l, e, n) = (links.clone(), ev.clone(), now.clone());
+        tokio::spawn(async move { if let Err(x) = be_found(l, n).await { let _ = e.send(BtEvent::Note(format!("Others can't find this {} by Bluetooth: {x}. It can still find them.", if PHONE { "phone" } else { "computer" }))); } });
+        tokio::spawn(async move { if let Err(x) = find(links, now).await { let _ = ev.send(BtEvent::Note(format!("Can't look for others by Bluetooth: {x}."))); } });
         Radio { cmds, events }
     }
     const OFF: &str = if PHONE { "Bluetooth is off, or Crowdhum isn't allowed to use it" } else { "Bluetooth is off, or your terminal isn't allowed to use it" };
@@ -234,35 +244,49 @@ mod radio {
     /// How long to wait for Bluetooth to come on. On a phone, someone may still be reading the question that asks for it.
     const PATIENCE: Duration = Duration::from_secs(if PHONE { 3600 } else { 30 });
 
-    async fn be_found(links: Links, [service, inn, out]: [Uuid; 3], mut on: watch::Receiver<bool>) -> Res<()> {
+    async fn be_found(links: Links, mut state: watch::Receiver<(bool, [Uuid; 3])>) -> Res<()> {
         let (tx, mut rx) = mpsc::channel(256);
         // Can only be created once per run, so it's kept and paused instead.
         let mut b = Beacon::new(tx).await?;
         let t = Instant::now();
         while !b.is_powered().await.unwrap_or(false) { if t.elapsed() > PATIENCE { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
-        b.add_service(&Service { uuid: service, primary: true, characteristics: vec![
+        let slots = |[service, inn, out]: [Uuid; 3]| Service { uuid: service, primary: true, characteristics: vec![
             // Acknowledged writes only; the Windows library crashes on the other kind.
             Slot { uuid: inn, properties: vec![Can::Write], permissions: vec![Allow::Writeable], ..Default::default() },
             Slot { uuid: out, properties: vec![Can::Read], permissions: vec![Allow::Readable], ..Default::default() },
-        ] }).await?;
-        while !*on.borrow() { if on.changed().await.is_err() { return Ok(()); } }
-        b.start_advertising("", &[service]).await?;
+        ] };
+        while !state.borrow().0 { if state.changed().await.is_err() { return Ok(()); } }
+        let mut ids = state.borrow_and_update().1;
+        // The library can't take these away again. After a move the old ones stay, unannounced and unanswered, until the app closes.
+        let mut added = vec![ids];
+        b.add_service(&slots(ids)).await?;
+        b.start_advertising("", &[ids[0]]).await?;
         sleep(Duration::from_secs(1)).await;
         if !b.is_advertising().await? { return Err("the Bluetooth chip refused".into()); }
         // Long reads arrive as several requests for the same chunk.
         let mut last: HashMap<String, Vec<u8>> = HashMap::new();
         loop {
             tokio::select! {
-                c = on.changed() => { if c.is_err() { let _ = b.stop_advertising().await; return Ok(()); } let up = *on.borrow(); let _ = if up { b.start_advertising("", &[service]).await } else { b.stop_advertising().await }; }
+                c = state.changed() => {
+                    if c.is_err() { let _ = b.stop_advertising().await; return Ok(()); }
+                    let (up, new) = *state.borrow_and_update();
+                    if new != ids {
+                        let _ = b.stop_advertising().await;
+                        ids = new;
+                        last.clear();
+                        if !added.contains(&ids) { b.add_service(&slots(ids)).await?; added.push(ids); }
+                    }
+                    let _ = if up { b.start_advertising("", &[ids[0]]).await } else { b.stop_advertising().await };
+                }
                 e = rx.recv() => match e {
                     None => return Ok(()),
                     Some(PeripheralEvent::WriteRequest { request, value, responder, .. }) => {
                         let _ = responder.send(WriteRequestResponse { response: RequestResponse::Success });
-                        if *on.borrow() && request.characteristic == inn { links.written(&request.client, &value); }
+                        if state.borrow().0 && request.characteristic == ids[1] { links.written(&request.client, &value); }
                     }
                     Some(PeripheralEvent::ReadRequest { request, offset, responder }) => {
                         if last.len() > 32 { last.clear(); }
-                        let whole = if offset == 0 { let v = links.read(&request.client); last.insert(request.client, v.clone()); v } else { last.get(&request.client).cloned().unwrap_or_default() };
+                        let whole = if request.characteristic != ids[2] { vec![2] } else if offset == 0 { let v = links.read(&request.client); last.insert(request.client, v.clone()); v } else { last.get(&request.client).cloned().unwrap_or_default() };
                         let value = whole.get(offset as usize..).unwrap_or_default().to_vec();
                         let _ = responder.send(ReadRequestResponse { value, response: RequestResponse::Success });
                     }
@@ -278,16 +302,24 @@ mod radio {
         async fn read(&self) -> Option<Vec<u8>> { timeout(STEP, self.p.read(&self.out)).await.ok()?.ok() }
     }
 
-    async fn find(links: Links, [service, inn, out]: [Uuid; 3], mut on: watch::Receiver<bool>) -> Res<()> {
+    async fn find(links: Links, mut state: watch::Receiver<(bool, [Uuid; 3])>) -> Res<()> {
         let radio = Manager::new().await?.adapters().await?.into_iter().next().ok_or("no Bluetooth on this computer")?;
         let t = Instant::now();
         while radio.adapter_state().await? != CentralState::PoweredOn { if t.elapsed() > PATIENCE { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
         // Who we're talking to, and who to leave alone until when.
         let busy: Arc<Mutex<HashMap<PeripheralId, Option<Instant>>>> = Default::default();
+        let mut was = state.borrow().1;
         loop {
-            while !*on.borrow() {
+            while !state.borrow().0 {
                 let _ = radio.stop_scan().await;
-                if on.changed().await.is_err() { return Ok(()); }
+                if state.changed().await.is_err() { return Ok(()); }
+            }
+            let [service, inn, out] = state.borrow_and_update().1;
+            if was != [service, inn, out] {
+                // Those we left alone may well be in the new crowd.
+                was = [service, inn, out];
+                let _ = radio.stop_scan().await;
+                busy.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, u| u.is_none());
             }
             let alone = links.none();
             // Forgetting old sightings also hangs up on them (on a Mac), so never during a call.
@@ -310,7 +342,7 @@ mod radio {
                 sleep(Duration::from_secs(1)).await;
             }
             let ms = rand::thread_rng().gen_range(if alone { 500..3_000 } else { 15_000..40_000 });
-            tokio::select! { _ = sleep(Duration::from_millis(ms)) => {} c = on.changed() => if c.is_err() { return Ok(()); } }
+            tokio::select! { _ = sleep(Duration::from_millis(ms)) => {} c = state.changed() => if c.is_err() { return Ok(()); } }
         }
     }
     async fn look(radio: &Adapter, service: Uuid, forget: bool) -> Res<Vec<Peripheral>> {

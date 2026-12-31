@@ -10,6 +10,8 @@ use tokio::sync::mpsc;
 pub trait Antenna: Send + Sync {
     /// Once, before anything else.
     fn ready(&self, air: Arc<Air>);
+    /// From now on use the names of this one, as we're in another crowd.
+    fn moved(&self, air: Arc<Air>);
     /// Be found and look for others, or stop both.
     fn power(&self, on: bool);
     /// May we also search on Wi-Fi, as laptops do?
@@ -73,7 +75,7 @@ pub fn radio(crowd: [u8; 32], antenna: Arc<dyn Antenna>) -> Radio {
         loop {
             match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
                 Ok(None) => return antenna.power(false),
-                Ok(Some(c)) => { links.command(&c); match c { BtCmd::On => antenna.power(true), BtCmd::Off => antenna.power(false), _ => {} } }
+                Ok(Some(c)) => { links.command(&c); match c { BtCmd::On => antenna.power(true), BtCmd::Off => antenna.power(false), BtCmd::Crowd(k) => antenna.moved(Arc::new(Air { links: links.clone(), names: bt::names(&k) })), _ => {} } }
                 Err(_) => links.close_silent(),
             }
         }

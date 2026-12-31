@@ -114,6 +114,8 @@ pub struct Session {
     pub nets: Nets,
     /// Gone quiet after a burn.
     quiet: Option<Quiet>,
+    /// The radio hasn't left the last crowd yet, so what it says is about that one.
+    moving: bool,
 }
 /// Times are seconds on the clock, since a phone's own timers stop while the app is paused.
 struct Quiet { until: u64, /// Still telling people that the old us is gone. Then everything goes off.
@@ -171,7 +173,7 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None, moving: false })
     }
 
     /// Different computers and phones connected right now.
@@ -228,17 +230,30 @@ impl Session {
     }
     /// Start the network part afresh, with the same people and messages.
     fn renew(&mut self, find: bool) -> Result<(), Box<dyn Error>> {
-        let blank = Engine::new(murmur::Node::random(self.engine.node.policy));
-        let engine = std::mem::replace(&mut self.engine, blank);
-        let (radio, radio_on, quiet) = (self.radio.take(), self.radio_on, self.quiet.take());
         // Any free port; the old one could give us away.
         let nets = self.nets;
         let host = if self.open { "0.0.0.0" } else { "127.0.0.1" };
-        *self = Session::start(engine, format!("/ip4/{host}/tcp/0").parse()?, &self.crowd.clone(), find, self.fixed.clone())?;
+        // Nothing of ours is touched until this has worked.
+        let blank = Engine::new(murmur::Node::random(self.engine.node.policy));
+        let mut new = Session::start(blank, format!("/ip4/{host}/tcp/0").parse()?, &self.crowd, find, self.fixed.clone())?;
+        std::mem::swap(&mut new.engine, &mut self.engine);
+        let (radio, radio_on, quiet, moving) = (self.radio.take(), self.radio_on, self.quiet.take(), self.moving);
+        *self = new;
         if let Some(r) = &radio { let _ = r.cmds.send(BtCmd::Renew); }
         self.radio = radio;
         self.nets = nets;
-        (self.radio_on, self.quiet) = (radio_on, quiet);
+        (self.radio_on, self.quiet, self.moving) = (radio_on, quiet, moving);
+        Ok(())
+    }
+    /// Go to another crowd, with the same people. Those left behind can't reach us any more.
+    pub fn move_to(&mut self, crowd: Crowd) -> Result<(), Box<dyn Error>> {
+        let key = crowd.link_key();
+        let was = std::mem::replace(&mut self.crowd, crowd);
+        // Addresses given by hand were for the last one.
+        let fixed = std::mem::take(&mut self.fixed);
+        if let Err(e) = self.renew(self.finder.is_some()) { (self.crowd, self.fixed) = (was, fixed); return Err(e); }
+        self.engine.leave_crowd();
+        if let Some(r) = &self.radio { self.moving = r.cmds.send(BtCmd::Crowd(key)).is_ok(); }
         Ok(())
     }
     pub fn hand_out(&mut self, plan: Id, pieces: Vec<(Option<Key>, Vec<u8>)>) { let out = self.engine.hand_out(plan, pieces, now()); self.done(out); }
@@ -287,7 +302,9 @@ impl Session {
     }
     fn small_sync(&self, id: LinkId) { self.small(id, &Small::Have(self.engine.have_short(BT_HAVE))); }
     fn on_bt(&mut self, e: BtEvent) -> Vec<Update> {
+        if self.moving && !matches!(e, BtEvent::Moved | BtEvent::Note(_)) { return vec![]; }
         match e {
+            BtEvent::Moved => { self.moving = false; vec![] }
             BtEvent::Note(n) => vec![Update::Note(n)],
             BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.introduce(id); self.small_sync(id); vec![] }
             BtEvent::Down(id) => { self.links.remove(&id); self.engine.left(Via::Bt(id).number()); self.same.remove(&id); vec![] }

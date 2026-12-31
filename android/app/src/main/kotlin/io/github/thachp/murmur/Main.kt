@@ -96,6 +96,7 @@ fun Tabs() {
     var planning by remember { mutableStateOf(Main.demo == "newplan") }
     var meeting by remember { mutableStateOf(Main.demo == "scan" || Main.demo == "mycode") }
     var inviting by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     var offering by remember { mutableStateOf(false) }
     var locking by remember { mutableStateOf(false) }
     // Asked for once Crowdhum is running, when it's clear what for.
@@ -115,7 +116,7 @@ fun Tabs() {
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (planning) NewPlanScreen { planning = false }
@@ -127,6 +128,7 @@ fun Tabs() {
     if (offering) Ask("Keep the people you meet? Without a passphrase, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.", "Set a passphrase" to { locking = true }) { offering = false }
     if (locking) Passphrase { locking = false }
     if (inviting) Invite { inviting = false }
+    if (moving) OwnCrowd({ moving = false }) { moving = false; inviting = true }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -153,7 +155,7 @@ private fun Bar(menu: Boolean, plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
     // The menu's close button takes its place.
     if (!menu) Box(Modifier.align(Alignment.TopCenter).offset(y = (-20).dp).size(76.dp)) {
         val near = Model.now.nearby.isNotEmpty()
-        Box(Modifier.fillMaxSize().background(Ink, CircleShape).padding(5.dp).clip(CircleShape).background(Sky).clickable(role = Role.Button, onClick = plus).semantics { contentDescription = "Warn, plan, meet or invite" + if (near) ". Someone nearby is showing their code" else "" }, Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Ink, CircleShape).padding(5.dp).clip(CircleShape).background(Sky).clickable(role = Role.Button, onClick = plus).semantics { contentDescription = "Warn, plan, meet, or bring a crowd together" + if (near) ". Someone nearby is showing their code" else "" }, Alignment.Center) {
             Icon(Icons.Filled.Add, null, Modifier.size(36.dp), OnSky)
         }
         if (near) Dot(16, Modifier.align(Alignment.TopEnd).padding(4.dp))
@@ -175,7 +177,7 @@ private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clic
 
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
@@ -190,8 +192,9 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
             Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                 Choice("Propose a plan", Icons.Filled.Flag, !lonely) { close(); plan() }
                 Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty()) { close(); meet() }
-                // An open crowd has no code to pass on.
-                Choice("Invite to crowd", Icons.Filled.PersonAdd, Model.now.crowd != null) { close(); invite() }
+                // An open crowd has no code to pass on, but it's a place to start one from.
+                if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); move() }
+                else Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }
             }
             Box(Modifier.size(66.dp).clip(CircleShape).background(lerp(Sky, Raised, t.coerceIn(0f, 1f))).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(36.dp).rotate(45f * t), lerp(OnSky, Paper, t.coerceIn(0f, 1f))) }
         }
@@ -199,7 +202,7 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
 }
 @Composable
 private fun RowScope.Choice(name: String, icon: ImageVector, on: Boolean, dot: Boolean = false, go: () -> Unit) =
-    Box(Modifier.weight(1f).fillMaxHeight().alpha(if (on) 1f else 0.4f).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(on, role = Role.Button, onClick = go)) {
+    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(Raised).clickable(on, role = Role.Button, onClick = go).alpha(if (on) 1f else 0.4f)) {
         Column(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(10.dp).align(Alignment.Center), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.height(6.dp)); Text(name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }

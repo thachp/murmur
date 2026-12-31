@@ -101,6 +101,13 @@ final class Model {
         #endif
         return await act { try $0.photo(id: id) } ?? nil
     }
+    /// To another crowd, with the people we've met. False if it didn't work.
+    func move(to crowd: String) async -> Bool {
+        #if DEBUG
+        if phone == nil { (now.crowd, now.posts, now.near) = (crowd, [], 0); return true }
+        #endif
+        return await act { try $0.moveTo(crowd: crowd) } != nil
+    }
     /// Off this phone only. It comes back if it's confirmed later.
     func clear(_ a: Alert) async {
         #if DEBUG
@@ -229,7 +236,7 @@ extension Model {
         guard let show = args.string(forKey: "demo") else { return false }
         let t = UInt64(Date.now.timeIntervalSince1970)
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
-        now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, crowd: "K7QJ-2MBX-W4TN-6PZD",
+        now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, crowd: show == "nearby" ? nil : "K7QJ-2MBX-W4TN-6PZD",
             contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code],
             chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil, photo: nil), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil, photo: nil), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil, photo: nil), Line(id: "7", from: "Leila", mine: false, only: nil, text: "", at: t - 20, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false)), Line(id: "8", from: "Omid", mine: false, only: "Omid", text: "", at: t - 15, re: nil, photo: Photo(have: 6, of: 15, sending: 0, lost: false))],
             posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil, photo: nil), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil, photo: nil), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."), photo: nil)],
@@ -238,7 +245,7 @@ extension Model {
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)], unread: ["Omid"])
-        tab = show == "newplan" ? .plans : ["scan", "mycode", "met"].contains(show) ? .people : ["public", "live"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
+        tab = show == "newplan" ? .plans : ["scan", "mycode", "met"].contains(show) ? .people : ["public", "live", "nearby"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         running = true
         // To see things arrive.
         if show == "live" { Task {

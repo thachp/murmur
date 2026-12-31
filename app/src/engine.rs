@@ -159,6 +159,15 @@ impl Engine {
     /// Forget what we carry for others.
     pub fn drop_carried(&mut self) { self.carry.clear(); self.away.clear(); self.waiting.clear(); }
 
+    /// We're moving to another crowd. What was public stays behind; what our own people wrote,
+    /// or haven't got yet, comes along.
+    pub fn leave_crowd(&mut self) {
+        self.carry.retain(|_, c| c.read && !c.post);
+        self.away.clear();
+        self.pace.clear();
+        self.board = Board::default();
+    }
+
     /// An envelope arrived from a peer.
     pub fn take(&mut self, env: Envelope, now: u64) -> Out { self.take_from(env, None, now) }
     /// `from`: any number that stands for the phone that sent it.
