@@ -527,6 +527,14 @@ fn what_was_saved_before_the_public_chat_still_opens() {
     let mut e = Engine::new(node());
     e.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
     assert_eq!(e.node.key(), k);
+    // And from before we heard who has our messages.
+    #[derive(serde::Serialize)]
+    struct Old2 { node: Node, open: std::collections::HashSet<Id>, mine: std::collections::HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: murmur::board::Board, album: murmur::photo::Album }
+    let n = node(); let k2 = n.key();
+    let b = postcard::to_stdvec(&Old2 { node: n, open: Default::default(), mine: Default::default(), early: vec![], board: Default::default(), album: Default::default() }).unwrap();
+    let mut two = Engine::new(node());
+    two.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
+    assert_eq!(two.node.key(), k2);
     let mut again = Engine::new(node());
     again.unlock(murmur_app::engine::Private::from_bytes(&e.private_bytes()).unwrap(), now());
     assert_eq!(again.node.key(), k);

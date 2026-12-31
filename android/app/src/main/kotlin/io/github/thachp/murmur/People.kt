@@ -17,7 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -130,6 +133,7 @@ fun OwnCrowd(close: () -> Unit, started: () -> Unit) {
     fun go(c: String, then: () -> Unit) {
         if (busy) return
         busy = true
+        Model.nearby = false
         Model.go { val ok = act { it.moveTo(c); true } == true; busy = false; if (ok) then() }
     }
     fun join(c: String) = go(c) { close(); Model.say("You're in. The people you've met can reach you once they join too.") }
@@ -247,6 +251,7 @@ private fun Name(code: String, done: () -> Unit, cancel: () -> Unit) {
 @Composable
 fun Welcome() {
     val m = Model
+    if (!m.introduced) { Intro(); return }
     var joining by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
@@ -287,6 +292,24 @@ fun Welcome() {
     if (scanning) Over("Scan the invitation", { scanning = false }) {
         Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; go(s.code) } else m.say("That's a different kind of code.") }
     }
+}
+
+/** Once, before anything else: what to expect of it. */
+@Composable
+private fun Intro() = Column(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp).padding(top = 24.dp), Arrangement.spacedBy(28.dp)) {
+        Flock(72)
+        Say("How Crowdhum works", 32, bold = true, modifier = Modifier.semantics { heading() })
+        Point(Icons.Filled.Bluetooth, "Phone to phone", "Works over Bluetooth and Wi-Fi. Messages need no internet or account.")
+        Point(Icons.Filled.Groups, "Only people nearby", "Everyone needs Crowdhum open. Phones in between pass messages on, so a crowd reaches further.")
+        Point(Icons.Filled.Warning, "Warnings need backing", "One person can be wrong. A warning is confirmed once several people say they see it.")
+    }
+    Box(Modifier.padding(24.dp)) { Big("Got it", Sky, OnSky) { Model.gotIt() } }
+}
+@Composable
+private fun Point(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) = Row(Modifier.fillMaxWidth().semantics(true) {}, Arrangement.spacedBy(16.dp)) {
+    Icon(icon, null, Modifier.size(28.dp), Sky)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { Say(title, 18, bold = true); Say(text, 16, Quiet) }
 }
 
 @Composable

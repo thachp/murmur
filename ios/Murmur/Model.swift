@@ -31,6 +31,8 @@ final class Model {
     var saveMaps = UserDefaults.standard.object(forKey: "saveMaps") == nil || UserDefaults.standard.bool(forKey: "saveMaps") { didSet { UserDefaults.standard.set(saveMaps, forKey: "saveMaps") } }
     /// It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new.
     var savesMaps: Bool { saveMaps && !highRisk && now.quiet == nil }
+    /// How it works has been shown. Not a secret, and gone after a wipe.
+    var introduced = UserDefaults.standard.bool(forKey: "introduced") { didSet { UserDefaults.standard.set(introduced, forKey: "introduced") } }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 
     /// Whether we've asked about a passphrase.
@@ -132,11 +134,20 @@ final class Model {
         return await act { try $0.photo(id: id) } ?? nil
     }
     /// To another crowd, with the people we've met. False if it didn't work.
-    func move(to crowd: String) async -> Bool {
+    /// nil: back to the open crowd.
+    func move(to crowd: String?) async -> Bool {
         #if DEBUG
         if phone == nil { (now.crowd, now.posts, now.near) = (crowd, [], 0); return true }
         #endif
-        return await act { try $0.moveTo(crowd: crowd) } != nil
+        guard await act({ try $0.moveTo(crowd: crowd) }) != nil else { return false }
+        nearby = false
+        return true
+    }
+    /// Out of our own crowd, back to chatting with whoever is near.
+    func goNearby() async {
+        guard await move(to: nil) else { return }
+        (nearby, tab) = (true, .chat)
+        say("You're back with people nearby.")
     }
     /// Off this phone only. It comes back if it's confirmed later.
     func clear(_ a: Alert) async {
@@ -268,8 +279,8 @@ extension Model {
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, crowd: show == "nearby" ? nil : "K7QJ-2MBX-W4TN-6PZD",
             contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code],
-            chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil, photo: nil), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil, photo: nil), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil, photo: nil), Line(id: "7", from: "Leila", mine: false, only: nil, text: "", at: t - 20, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false)), Line(id: "8", from: "Omid", mine: false, only: "Omid", text: "", at: t - 15, re: nil, photo: Photo(have: 6, of: 15, sending: 0, lost: false))],
-            posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil, photo: nil), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil, photo: nil), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."), photo: nil)],
+            chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil, photo: nil, got: 0), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil, photo: nil, got: 2), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil, photo: nil, got: 0), Line(id: "7", from: "Leila", mine: false, only: nil, text: "", at: t - 20, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false), got: 0), Line(id: "8", from: "Omid", mine: false, only: "Omid", text: "", at: t - 15, re: nil, photo: Photo(have: 6, of: 15, sending: 0, lost: false), got: 0)],
+            posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil, photo: nil, got: 0), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil, photo: nil, got: 0), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."), photo: nil, got: 2)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),
                      Alert(id: "c", danger: .safe, square: squareAt(lat: 35.6892, lon: 51.389, east: -2, north: -1), sure: true, text: "metro gate open", from: "Sara", at: t - 90, backed: true),
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
@@ -282,7 +293,7 @@ extension Model {
             for i in 0..<20 {
                 try? await Task.sleep(for: .seconds(4))
                 let at = UInt64(Date.now.timeIntervalSince1970)
-                now.chat.append(Line(id: "live\(i)", from: i % 2 == 0 ? "Leila" : "", mine: i % 2 == 1, only: nil, text: i % 2 == 0 ? "On my way" : "See you at the #station", at: at, re: nil, photo: nil))
+                now.chat.append(Line(id: "live\(i)", from: i % 2 == 0 ? "Leila" : "", mine: i % 2 == 1, only: nil, text: i % 2 == 0 ? "On my way" : "See you at the #station", at: at, re: nil, photo: nil, got: 0))
                 if i % 2 == 1 { now.alerts.append(Alert(id: "live\(i)", danger: .fire, square: squareAt(lat: 35.6892, lon: 51.389, east: -1, north: 1), sure: true, text: "", from: "Omid", at: at, backed: true)) }
             }
         } }

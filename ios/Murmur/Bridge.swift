@@ -3039,6 +3039,10 @@ public struct Line: Equatable, Hashable {
      * Set if it's a photo. `text` is empty then.
      */
     public var photo: Photo?
+    /**
+     * How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
+     */
+    public var got: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3054,7 +3058,10 @@ public struct Line: Equatable, Hashable {
          */re: Quote?, 
         /**
          * Set if it's a photo. `text` is empty then.
-         */photo: Photo?) {
+         */photo: Photo?, 
+        /**
+         * How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
+         */got: UInt32) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -3063,6 +3070,7 @@ public struct Line: Equatable, Hashable {
         self.at = at
         self.re = re
         self.photo = photo
+        self.got = got
     }
 
     
@@ -3088,7 +3096,8 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
                 text: FfiConverterString.read(from: &buf), 
                 at: FfiConverterUInt64.read(from: &buf), 
                 re: FfiConverterOptionTypeQuote.read(from: &buf), 
-                photo: FfiConverterOptionTypePhoto.read(from: &buf)
+                photo: FfiConverterOptionTypePhoto.read(from: &buf), 
+                got: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -3101,6 +3110,7 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.at, into: &buf)
         FfiConverterOptionTypeQuote.write(value.re, into: &buf)
         FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
+        FfiConverterUInt32.write(value.got, into: &buf)
     }
 }
 

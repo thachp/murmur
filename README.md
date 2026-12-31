@@ -216,6 +216,10 @@ friends, can't be confirmed, and never make a sound. A message is delivered to
 people who are connected within about an hour, and erased after 3 hours. The other
 person can still copy or photograph it.
 
+The phone apps show **Delivered** under a message once it has arrived: the other phone sends back a small sealed
+note that only you can read, after the message was opened there. A locked phone doesn't, nor do versions from
+before this, so "Sent" can also mean that. It says nothing about whether anyone has looked. Public messages have no such mark.
+
 The phone apps also have a **public chat**, for people you haven't met. "Chat with people nearby" on the
 first screen goes straight there, without a code:
 
@@ -232,6 +236,7 @@ From there you can start your own crowd, or join one with a code, without closin
 "Start or join a crowd". The people you've met and your messages come along; public messages stay behind.
 Others can only reach you once they've joined the same crowd. On an iPhone, someone who
 connects by Bluetooth can still find the old crowd's random-looking name until the app is closed.
+To go back, tap +, then "Back to people nearby" (not in high-risk mode).
 
 Hold a message to reply to it; your answer shows who and what it's about, under the name each person
 knows them by. Versions from before replies don't show them.

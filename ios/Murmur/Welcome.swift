@@ -7,7 +7,8 @@ struct Welcome: View {
     @State private var code = ""
     @State private var need = 3
 
-    var body: some View {
+    var body: some View { if model.introduced { choices } else { Intro() } }
+    private var choices: some View {
         ScrollView {
             VStack(spacing: 14) {
                 HStack(spacing: 14) { Flock().frame(width: 64, height: 64); Text("Crowdhum").font(.system(size: 44, weight: .bold)).tracking(-1.5).accessibilityAddTraits(.isHeader) }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 60)
@@ -47,6 +48,31 @@ struct Welcome: View {
     /// Not the phone's own calendar, which may count years differently.
     private var year: Int { Calendar(identifier: .gregorian).component(.year, from: .now) }
     private func go(_ crowd: String?) { Task { await model.start(crowd: crowd, need: need) } }
+}
+
+/// Once, before anything else: what to expect of it.
+struct Intro: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                Flock().frame(width: 72, height: 72).accessibilityHidden(true)
+                Text("How Crowdhum works").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                point("dot.radiowaves.left.and.right", "Phone to phone", "Works over Bluetooth and Wi-Fi. Messages need no internet or account.")
+                point("person.2.fill", "Only people nearby", "Everyone needs Crowdhum open. Phones in between pass messages on, so a crowd reaches further.")
+                point("exclamationmark.triangle.fill", "Warnings need backing", "One person can be wrong. A warning is confirmed once several people say they see it.")
+            }
+            .padding(24).padding(.top, 24)
+        }
+        .safeAreaInset(edge: .bottom) { Button("Got it") { withAnimation { model.introduced = true } }.buttonStyle(Big(fill: .sky, text: .onSky)).padding(24).background(Color.ink) }
+    }
+    private func point(_ icon: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: icon).font(.title2).foregroundStyle(Color.sky).frame(width: 36).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) { Text(title).font(.headline); Text(text).foregroundStyle(Color.quiet) }
+        }
+        .accessibilityElement(children: .combine)
+    }
 }
 
 struct LockScreen: View {

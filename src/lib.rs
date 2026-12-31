@@ -102,6 +102,8 @@ pub enum Body {
     Photo { to: Option<Key>, at: u64, re: Option<Id>, pieces: u8, print: [u8; 32] },
     /// Piece number `n` of the photo announced by the same author in message `photo`.
     Part { photo: Id, n: u8, data: Vec<u8> },
+    /// "These messages of yours got here." For their author alone, sent automatically.
+    Got { ids: Vec<Id> },
 }
 
 impl Body {
@@ -625,8 +627,8 @@ impl Node {
                 self.seen.insert(id, e);
                 return Ok(Received { chat: true, ..Received::default() });
             }
-            // Kept in the album.
-            Body::Part { .. } => return Err(Reject::NotForUs),
+            // Kept in the album, and by the engine.
+            Body::Part { .. } | Body::Got { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
             Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {

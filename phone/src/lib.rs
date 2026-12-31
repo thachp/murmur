@@ -51,7 +51,8 @@ pub struct Line { pub id: String, /// Empty if it's ours.
     pub from: String, pub mine: bool, /// The other person, if it's between two people.
     pub only: Option<String>, pub text: String, pub at: u64, /// The message it answers.
     pub re: Option<Quote>, /// Set if it's a photo. `text` is empty then.
-    pub photo: Option<Photo> }
+    pub photo: Option<Photo>, /// How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
+    pub got: u32 }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Photo { /// Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
     pub have: u32, pub of: u32, /// Pieces of our own photo that still have to go out.
@@ -216,7 +217,7 @@ impl App {
                 let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
                 Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR) })
             } else { None };
-            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re, photo })
+            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re, photo, got: if mine { self.s.engine.delivered(&m.id()) as u32 } else { 0 } })
         }).collect();
         st.chat.sort_by_key(|l| l.at);
         let chats = self.s.engine.node.chats();
@@ -230,7 +231,7 @@ impl App {
             let Body::Post { text, at, re } = &m.body else { return None };
             let mine = board.is_mine(m);
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None })
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0 })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let gone = &mut self.cleared;
         gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());

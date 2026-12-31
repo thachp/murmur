@@ -142,7 +142,7 @@ fun Chat() {
                 items(lines, { it.id }) { e ->
                     Box(if (still) Modifier else Modifier.animateItem()) {
                         when (val w = e.what) {
-                            is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null, { answering = w.id; runCatching { typing.requestFocus() } }) { tag = it }
+                            is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null, { answering = w.id; runCatching { typing.requestFocus() } }, if (to == To.Anyone) null else news(w, said, to == To.Met)) { tag = it }
                             is Alert -> AlertRow(w) { Model.tab = Tab.AROUND }
                             is Plan -> PlanLine(w)
                         }
@@ -199,9 +199,17 @@ private fun Quoted(q: Quote, ink: Color, name: Color, modifier: Modifier = Modif
     else Column { Say(if (q.mine) "You" else q.from, 13, name, bold = true, lines = 1); Say(t, 15, ink.copy(alpha = 0.8f), lines = 1) }
 }
 
+/** Under our last message that arrived, and any that haven't. Not in public, where we're anonymous. */
+private fun news(l: Line, said: List<Line>, all: Boolean): String? = when {
+    !l.mine || (l.photo?.sending ?: 0u) > 0u || l.photo?.lost == true -> null
+    l.got == 0u -> "Sent"
+    l.id != said.last { it.mine && it.got > 0u }.id -> null
+    else -> if (all) "Delivered to ${l.got}" else "Delivered"
+}
+
 /** Held down, it offers to answer. `hide`: for messages from strangers, not to show them any more. */
 @Composable
-private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
+private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: String?, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
     var asking by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Bitmap?>(null) }
     var large by remember { mutableStateOf(false) }
@@ -232,6 +240,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, tag: (Strin
             if (hide != null) DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide() })
         }
     }
+    if (news != null) Say(news, 12, Quiet, modifier = Modifier.padding(top = 3.dp, end = 6.dp))
     val i = image
     if (large && i != null) Large(i) { large = false }
 }

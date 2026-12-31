@@ -26,6 +26,9 @@ const PIECES_A_TICK: usize = 2;
 /// Most pieces waiting to go out.
 const PIECES_WAITING: usize = 150;
 
+/// Most messages one `Got` can be about.
+const GOT_AT_ONCE: usize = 50;
+
 /// Stands for ourselves among the phones next to us.
 const OURS: u64 = u64::MAX;
 
@@ -71,6 +74,10 @@ pub struct Engine {
     /// The public chat.
     pub board: Board,
     pub album: Album,
+    /// Who has each of our own messages, as far as we've heard.
+    got: HashMap<Id, HashSet<Key>>,
+    /// Other people's messages we've told them we have.
+    thanked: HashSet<Id>,
     /// Pieces of our own photos, sealed and waiting for their turn, by message.
     waiting: VecDeque<(Id, Envelope)>,
     /// Public messages we no longer carry. Without this, others would offer them again and again.
@@ -81,29 +88,34 @@ pub struct Engine {
 
 /// Everything worth protecting. Encrypted while locked.
 #[derive(Serialize, Deserialize)]
-pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album }
-/// How it was before `board` and `album`. Files from then must still open.
+pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album, got: HashMap<Id, HashSet<Key>>, thanked: HashSet<Id> }
+/// How it was before `got` and `thanked`. Files from then must still open.
+#[derive(Deserialize)]
+struct Private2 { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album }
+/// The same, before `board` and `album`.
 #[derive(Deserialize)]
 struct Private1 { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
 
 impl Private {
     pub fn from_bytes(b: &[u8]) -> Option<Self> {
-        postcard::from_bytes(b).ok().or_else(|| postcard::from_bytes::<Private1>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: Board::default(), album: Album::default() }))
+        postcard::from_bytes(b).ok()
+            .or_else(|| postcard::from_bytes::<Private2>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: p.board, album: p.album, got: HashMap::new(), thanked: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Private1>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new() }))
     }
 }
 /// The same, borrowed. Must list the same fields in the same order.
 #[derive(Serialize)]
-struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg>, board: &'a Board, album: &'a Album }
+struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg>, board: &'a Board, album: &'a Album, got: &'a HashMap<Id, HashSet<Key>>, thanked: &'a HashSet<Id> }
 
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, board: Board::default(), album: Album::default(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
     }
 
     /// A copy of everything worth protecting, for saving. Encrypt it at once.
-    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early, board: &self.board, album: &self.album }).expect("serialisable") }
+    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early, board: &self.board, album: &self.album, got: &self.got, thanked: &self.thanked }).expect("serialisable") }
     /// Take the private state out, leaving a blank stranger that only relays.
     pub fn lock(&mut self) -> Private {
         self.owed = self.node.promised();
@@ -111,11 +123,11 @@ impl Engine {
         for c in self.carry.values_mut() { c.read = false; }
         self.pieces_sent.clear();
         Private { node: std::mem::replace(&mut self.node, blank), open: std::mem::take(&mut self.open),
-            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early), board: std::mem::take(&mut self.board), album: std::mem::take(&mut self.album) }
+            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early), board: std::mem::take(&mut self.board), album: std::mem::take(&mut self.album), got: std::mem::take(&mut self.got), thanked: std::mem::take(&mut self.thanked) }
     }
     /// Put it back and read whatever arrived in the meantime.
     pub fn unlock(&mut self, p: Private, now: u64) -> Out {
-        (self.node, self.open, self.mine, self.early, self.board, self.album) = (p.node, p.open, p.mine, p.early, p.board, p.album);
+        (self.node, self.open, self.mine, self.early, self.board, self.album, self.got, self.thanked) = (p.node, p.open, p.mine, p.early, p.board, p.album, p.got, p.thanked);
         self.owed.clear();
         self.announced = None;
         for c in self.carry.values_mut() { c.read = false; }
@@ -222,6 +234,16 @@ impl Engine {
             if self.node.contacts().any(|k| *k == m.author) && m.valid() { if let Body::Part { data, .. } = m.body { self.album.add(m.author, photo, n, data, now); } }
             return;
         }
+        if let Body::Got { ids } = &m.body {
+            if ids.len() > GOT_AT_ONCE || !self.node.contacts().any(|k| *k == m.author) || !m.valid() { return; }
+            let me = self.node.key();
+            // Only for what they were meant to get.
+            for c in self.node.chats().iter().filter(|c| c.author == me && c.body.chat().is_some_and(|c| c.1.map_or(true, |to| to == m.author))) {
+                let id = c.id();
+                if ids.contains(&id) { self.got.entry(id).or_default().insert(m.author); }
+            }
+            return;
+        }
         let id = m.id();
         match self.node.receive(&m, now) {
             Ok(got) => {
@@ -251,6 +273,26 @@ impl Engine {
         for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
         let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Photo { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
         for p in photos { self.queue(p, Some(k), now); }
+    }
+    /// How many people have this message of ours.
+    pub fn delivered(&self, id: &Id) -> usize { self.got.get(id).map_or(0, HashSet::len) }
+    /// Tell people their messages got here, several at a time. A photo has to be here whole.
+    fn thank(&mut self, now: u64, out: &mut Out) {
+        let (chats, me) = (self.node.chats(), self.node.key());
+        let ids: HashSet<Id> = chats.iter().map(Msg::id).collect();
+        self.got.retain(|id, _| ids.contains(id));
+        self.thanked.retain(|id| ids.contains(id));
+        let mut to: HashMap<Key, Vec<Id>> = HashMap::new();
+        for m in chats.iter().filter(|m| m.author != me) {
+            let id = m.id();
+            let whole = match m.body { Body::Photo { pieces, .. } => self.album.have(&m.author, &id) >= pieces as usize, _ => true };
+            if whole && !self.thanked.contains(&id) && self.node.reachable(&m.author, now) { to.entry(m.author).or_default().push(id); }
+        }
+        for (k, mut ids) in to {
+            ids.truncate(GOT_AT_ONCE);
+            let m = self.node.sign(Body::Got { ids: ids.clone() });
+            if let Some(env) = self.node.seal_for_one(&k, &[m], now) { self.thanked.extend(ids); self.launch(env, now, out); }
+        }
     }
     fn announce(&mut self, now: u64, out: &mut Out) {
         let new = self.node.turn_keys(now);
@@ -398,6 +440,7 @@ impl Engine {
         self.album.purge(|a, id| node.chats().iter().any(|m| m.author == *a && matches!(m.body, Body::Photo { .. }) && m.id() == *id), |a| *a == me || node.contacts().any(|k| k == a), now);
         // While locked we have no contacts, so nothing goes out.
         self.announce(now, &mut out);
+        self.thank(now, &mut out);
         for (plan, at, m) in std::mem::take(&mut self.owed) {
             if now < at { self.owed.push((plan, at, m)); continue; }
             if let Some(env) = self.node.seal_for_plan(&plan, &[m], now) { self.launch(env, now, &mut out); }

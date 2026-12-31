@@ -445,3 +445,33 @@ fn moving_to_an_own_crowd_keeps_people_and_leaves_the_rest_behind() {
     v[1].p.move_to(None).unwrap();
     until("Cy hears it", || v[2].see().chat.iter().any(|l| l.text == "made it"));
 }
+
+#[test]
+fn we_hear_who_has_our_messages() {
+    let (_rt, v) = room(3, 2);
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    v[0].p.chat("to all".into(), None, None).unwrap();
+    v[0].p.chat("only Ben".into(), Some(v[1].see().my_code), None).unwrap();
+    v[0].p.send_photo(jpeg(9000), None, None).unwrap();
+    let got = |i: usize, f: &dyn Fn(&Line) -> bool| v[i].see().chat.iter().find(|l| f(l)).map(|l| l.got);
+    until("both have it", || got(0, &|l| l.text == "to all") == Some(2) && got(0, &|l| l.photo.is_some()) == Some(2));
+    until("Ben has his", || got(0, &|l| l.text == "only Ben") == Some(1));
+    // It's between them: the reader isn't told about the others.
+    assert!(v[1].see().chat.iter().all(|l| l.got == 0));
+
+    // Not read while locked, so not said to be.
+    v[1].p.set_passphrase("correct horse".into()).unwrap();
+    v[1].p.lock().unwrap();
+    v[0].p.chat("later".into(), None, None).unwrap();
+    until("Cy only", || got(0, &|l| l.text == "later") == Some(1));
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(got(0, &|l| l.text == "later"), Some(1));
+    assert!(matches!(v[1].p.unlock("correct horse".into()), Unlocked::Open));
+    until("Ben too", || got(0, &|l| l.text == "later") == Some(2));
+
+    // It's remembered through a lock of our own.
+    v[0].p.set_passphrase("battery staple".into()).unwrap();
+    v[0].p.lock().unwrap();
+    v[0].p.unlock("battery staple".into());
+    until("still known", || got(0, &|l| l.text == "to all") == Some(2));
+}

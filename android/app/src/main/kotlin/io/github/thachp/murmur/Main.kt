@@ -97,6 +97,7 @@ fun Tabs() {
     var meeting by remember { mutableStateOf(Main.demo == "scan" || Main.demo == "mycode") }
     var inviting by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
     var offering by remember { mutableStateOf(false) }
     var locking by remember { mutableStateOf(false) }
     // Asked for once Crowdhum is running, when it's clear what for.
@@ -114,11 +115,11 @@ fun Tabs() {
         Column(Modifier.fillMaxSize()) {
             m.now.quiet?.let { Hushed(it) }
             Box(Modifier.weight(1f)) {
-                when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> Chat(); Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
+                when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> key(m.now.crowd) { Chat() }; Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }, { leaving = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (planning) NewPlanScreen { planning = false }
@@ -131,6 +132,8 @@ fun Tabs() {
         *(if (m.canPhoneLock) arrayOf<Pair<String, () -> Unit>>("Lock with fingerprint, face or PIN" to { m.go { lockWithPhone() } }) else arrayOf<Pair<String, () -> Unit>>()), "Set a passphrase" to { locking = true }) { offering = false }
     if (locking) Passphrase { locking = false }
     if (inviting) Invite { inviting = false }
+    if (leaving) Ask("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.",
+        "Back to people nearby" to { m.go { goNearby() } }) { leaving = false }
     if (moving) OwnCrowd({ moving = false }) { moving = false; inviting = true }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -180,7 +183,7 @@ private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clic
 
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit, leave: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
@@ -198,6 +201,10 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
                 // An open crowd has no code to pass on, but it's a place to start one from.
                 if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); move() }
                 else Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }
+            }
+            // There's no public chat to go back to in high-risk mode.
+            if (Model.now.crowd != null && !Model.highRisk) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(role = Role.Button) { close(); leave() }, Arrangement.Center, Alignment.CenterVertically) {
+                Icon(Icons.Filled.Public, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Say("Back to people nearby", 15, bold = true)
             }
             Box(Modifier.size(66.dp).clip(CircleShape).background(lerp(Sky, Raised, t.coerceIn(0f, 1f))).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(36.dp).rotate(45f * t), lerp(OnSky, Paper, t.coerceIn(0f, 1f))) }
         }

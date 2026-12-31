@@ -47,6 +47,18 @@ object Model {
         settings.edit().putBoolean("highRisk", on).apply()
         say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") else "Everyday mode. Erasing everything is in Settings now.")
     }
+    /** How it works has been shown. Not a secret, and gone after a wipe. */
+    var introduced by mutableStateOf(false)
+        private set
+    fun gotIt() { introduced = true; settings.edit().putBoolean("introduced", true).apply() }
+    /** Out of our own crowd, back to chatting with whoever is near. */
+    suspend fun goNearby() {
+        // First, as the chat starts afresh the moment the crowd changes.
+        nearby = true
+        if (act { it.moveTo(null); true } != true) { nearby = false; return }
+        tab = Tab.CHAT
+        say("You're back with people nearby.")
+    }
     /** Get the street map here without being asked. */
     var saveMaps by mutableStateOf(true)
         private set
@@ -78,6 +90,7 @@ object Model {
         Streets.open(app)
         highRisk = settings.getBoolean("highRisk", false)
         saveMaps = settings.getBoolean("saveMaps", true)
+        introduced = settings.getBoolean("introduced", false)
         phoneLocked = Safe.hasKey(app)
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }
@@ -247,8 +260,8 @@ object Model {
         fun sq(e: Int, n: Int) = squareAt(35.6892, 51.389, e, n)
         now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "K7QJ-2MBX-W4TN-6PZD",
             listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code),
-            listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null, null), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null, null), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null, null), Line("7", "Leila", false, null, "", at(-20), null, Photo(15u, 15u, 0u, false)), Line("8", "Omid", false, "Omid", "", at(-15), null, Photo(6u, 15u, 0u, false))),
-            listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null)),
+            listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null, null, 0u), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null, null, 2u), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null, null, 0u), Line("7", "Leila", false, null, "", at(-20), null, Photo(15u, 15u, 0u, false), 0u), Line("8", "Omid", false, "Omid", "", at(-15), null, Photo(6u, 15u, 0u, false), 0u)),
+            listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null, 0u), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null, 0u), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null, 2u)),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
             listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))), listOf("Omid"))
         tab = when (show) { "chat", "public" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }

@@ -5140,6 +5140,11 @@ data class Line (
      * Set if it's a photo. `text` is empty then.
      */
     var `photo`: Photo?
+    , 
+    /**
+     * How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
+     */
+    var `got`: kotlin.UInt
     
 ){
     
@@ -5164,6 +5169,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterULong.read(buf),
             FfiConverterOptionalTypeQuote.read(buf),
             FfiConverterOptionalTypePhoto.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -5175,7 +5181,8 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterString.allocationSize(value.`text`) +
             FfiConverterULong.allocationSize(value.`at`) +
             FfiConverterOptionalTypeQuote.allocationSize(value.`re`) +
-            FfiConverterOptionalTypePhoto.allocationSize(value.`photo`)
+            FfiConverterOptionalTypePhoto.allocationSize(value.`photo`) +
+            FfiConverterUInt.allocationSize(value.`got`)
     )
 
     override fun write(value: Line, buf: ByteBuffer) {
@@ -5187,6 +5194,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterULong.write(value.`at`, buf)
             FfiConverterOptionalTypeQuote.write(value.`re`, buf)
             FfiConverterOptionalTypePhoto.write(value.`photo`, buf)
+            FfiConverterUInt.write(value.`got`, buf)
     }
 }
 

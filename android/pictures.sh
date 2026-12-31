@@ -19,6 +19,11 @@ shot() {
   convert "pictures/$name.png" -resize x900 -quality 45 "pictures/$name.jpg"
   echo "PICTURE $name $(base64 -w0 "pictures/$name.jpg")"
 }
+# Taps the button with this text.
+tap() { adb shell input tap $(adb exec-out uiautomator dump /dev/tty | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | grep -o '[0-9]*,[0-9]*' | tr ',' ' ' | awk '{x+=$1; y+=$2} END {print int(x/2), int(y/2)}'); }
+shot intro
+tap "Got it"
+sleep 2
 shot welcome
 for s in around menu warn chat public plans newplan people scan mycode lock quiet risk settings; do shot $s --es demo $s; done
 # Downloads a real map, so it needs a while.
@@ -47,8 +52,9 @@ adb install -g "$2" >/dev/null
 adb logcat -c
 adb shell am start -W -n $id/.Main >/dev/null
 sleep 5
-at=$(adb exec-out uiautomator dump /dev/tty | grep -o 'text="Start a new crowd"[^>]*bounds="[^"]*"' | grep -o '[0-9]*,[0-9]*' | tr ',' ' ' | awk '{x+=$1; y+=$2} END {print int(x/2), int(y/2)}')
-adb shell input tap $at
+tap "Got it"
+sleep 2
+tap "Start a new crowd"
 sleep 30
 adb logcat -d -s murmur AndroidRuntime | tail -30
 adb shell pidof $id >/dev/null && adb logcat -d -s murmur | grep -q "core started" && echo "the shrunk app runs" || { echo "the shrunk app failed"; exit 1; }

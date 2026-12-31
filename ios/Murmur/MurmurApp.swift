@@ -83,6 +83,7 @@ struct Tabs: View {
     @State private var meeting = false
     @State private var inviting = false
     @State private var moving = false
+    @State private var leaving = false
     @State private var offering = false
     @State private var locking = false
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -114,6 +115,7 @@ struct Tabs: View {
         .sheet(isPresented: $locking) { Passphrase() }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .sheet(isPresented: $moving) { OwnCrowd() }
+        .confirmationDialog("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.", isPresented: $leaving, titleVisibility: .visible) { Button("Back to people nearby") { Task { await model.goNearby() } } }
         .onAppear { model.position = position }
         // Again now and then, as the internet comes and goes.
         .task(id: Looking(cell: position.cell, on: model.savesMaps)) {
@@ -171,6 +173,10 @@ struct Tabs: View {
                     else { choice("Invite to crowd", "person.badge.plus") { inviting = true } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                // There's no public chat to go back to in high-risk mode.
+                if model.now.crowd != nil && !model.highRisk {
+                    Button { menu = false; leaving = true } label: { Label("Back to people nearby", systemImage: "globe").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 52).background(Color.raised, in: .rect(cornerRadius: 18)) }
+                }
                 Button { menu = false } label: {
                     Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(turned ? Color.paper : .onSky).rotationEffect(.degrees(turned ? 45 : 0))
                         .frame(width: 66, height: 66).background(turned ? Color.raised : .sky, in: .circle)

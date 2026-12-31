@@ -71,7 +71,7 @@ struct Chat: View {
                     ForEach(lines) { e in
                         Group {
                             switch e {
-                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil, answer: { answering = l.id; typing = true }) { tag = $0 }
+                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil, answer: { answering = l.id; typing = true }, news: news(l)) { tag = $0 }
                             case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
                             case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
                             }
@@ -152,6 +152,13 @@ struct Chat: View {
         let from: String
         switch to { case .met: from = ""; case .one(let c): from = c; case .anyone: return nil }
         return model.now.unread.contains(from) ? from : nil
+    }
+    /// Under our last message that arrived, and any that haven't. Nobody can tell in public, where we're anonymous.
+    private func news(_ l: Line) -> String? {
+        guard l.mine, to != .anyone, (l.photo?.sending ?? 0) == 0, l.photo?.lost != true else { return nil }
+        guard l.got > 0 else { return "Sent" }
+        guard l.id == said.last(where: { $0.mine && $0.got > 0 })?.id else { return nil }
+        return to == .met ? "Delivered to \(l.got)" : "Delivered"
     }
     /// The message being answered. Gone if it's erased meanwhile.
     private var answered: Line? { answering.flatMap { id in said.first { $0.id == id } } }
@@ -263,6 +270,8 @@ private struct Bubble: View {
     let line: Line
     /// For messages from strangers.
     let hide: (() -> Void)?, answer: () -> Void
+    /// Whether ours got there.
+    let news: String?
     let tag: (String) -> Void
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 3) {
@@ -276,6 +285,7 @@ private struct Bubble: View {
                 .contextMenu {
                     Button("Reply", systemImage: "arrowshape.turn.up.left", action: answer)
                     if let hide { Button("Hide \(line.from)", systemImage: "eye.slash", role: .destructive, action: hide) } }
+            if let news { Text(news).font(.caption).foregroundStyle(Color.quiet).padding(.trailing, 6) }
         }
         .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading).padding(line.mine ? .leading : .trailing, 50)
         .accessibilityElement(children: line.photo == nil ? .combine : .contain)
