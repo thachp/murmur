@@ -229,7 +229,8 @@ fun Welcome() {
     var need by remember { mutableIntStateOf(3) }
     fun go(crowd: String?) { if (!m.starting) m.start(crowd, need) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(top = 60.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Flock(64); Say("Crowdhum", 44, bold = true) }
             Say("Chat and warnings without internet.", 20, Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp))
             if (joining) {
@@ -253,6 +254,9 @@ fun Welcome() {
                 }
             }
             Say("Still being tested. Don't rely on it in danger.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
+        // Not above the keyboard.
+        if (!joining) Text("© ${java.time.Year.now()} The Patrick Project", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Quiet, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
         if (m.starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
     }

@@ -36,12 +36,16 @@ struct Welcome: View {
             }
             .padding(24)
         }
+        // Not above the keyboard.
+        .safeAreaInset(edge: .bottom) { if !joining { Text(verbatim: "© \(year) The Patrick Project").font(.caption).foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.vertical, 8).background(Color.ink) } }
         .disabled(model.starting)
         .overlay { if model.starting { ProgressView().controlSize(.large) } }
         .sheet(isPresented: $scanning) {
             Scanner(title: "Scan the invitation") { if case .crowd(let c) = $0 { scanning = false; go(c); return true }; return false }
         }
     }
+    /// Not the phone's own calendar, which may count years differently.
+    private var year: Int { Calendar(identifier: .gregorian).component(.year, from: .now) }
     private func go(_ crowd: String?) { Task { await model.start(crowd: crowd, need: need) } }
 }
 
