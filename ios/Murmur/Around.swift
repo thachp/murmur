@@ -275,12 +275,13 @@ struct Warn: View {
     @State private var note = ""
 
     var body: some View {
+        let all = model.highRisk ? Danger.allCases : Danger.everyday
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("What do you see?").font(.headline)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { ForEach(Danger.allCases.prefix(9), content: tile) }
-                    HStack(spacing: 8) { ForEach(Danger.allCases.suffix(2), content: tile) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { ForEach(all.prefix(all.count / 3 * 3), content: tile) }
+                    HStack(spacing: 8) { ForEach(all.suffix(all.count % 3), content: tile) }
                     if position.here == nil {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(position.refused ? "Location is off. Turn it on in Settings, so others know where this is." : "Your location is needed, so others know where this is.")

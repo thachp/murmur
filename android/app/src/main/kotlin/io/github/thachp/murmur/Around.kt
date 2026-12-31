@@ -214,7 +214,7 @@ fun Warn(first: Spot, close: () -> Unit) {
     Over("Send a warning", close) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Say("What do you see?", 18, bold = true)
-            for (row in listOf(dangers.subList(0, 3), dangers.subList(3, 6), dangers.subList(6, 9), dangers.subList(9, 11))) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in (if (Model.highRisk) dangers else everydayDangers).chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (d in row) {
                     val on = danger == d
                     Column(Modifier.weight(1f).heightIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) d.fill else Raised).clickable { danger = d }.semantics { selected = on }.padding(6.dp), Arrangement.Center, Alignment.CenterHorizontally) {
