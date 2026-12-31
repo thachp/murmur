@@ -57,6 +57,7 @@ private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewPlanScreen(close: () -> Unit) {
     val c = LocalContext.current
@@ -87,7 +88,7 @@ fun NewPlanScreen(close: () -> Unit) {
                 Small("Time") { TimePickerDialog(c, android.R.style.Theme_Material_Dialog, { _, h, m -> change { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) } }, t[Calendar.HOUR_OF_DAY], t[Calendar.MINUTE], DateFormat.is24HourFormat(c)).show() }
             }
             Say("Show the exact place", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (m in listOf(1, 10, 20, 30, 60, 120)) Small(when (m) { 120 -> "2 hours before"; 60 -> "1 hour before"; else -> "$m min before" }, if (before == m) Paper else Raised, if (before == m) Ink else Paper) { before = m }
             }
             Field(spot, "Exact place, like: courtyard steps", Modifier.padding(top = 8.dp)) { spot = it }

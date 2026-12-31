@@ -147,9 +147,12 @@ object Model {
 
     /** Called by the core, from its own thread. */
     private object Eyes : Watcher {
-        override fun changed(now: Snapshot) = later { this.now = now }
+        override fun changed(now: Snapshot) = later {
+            if (BuildConfig.DEBUG && now.near != this.now.near) { Log.i("murmur", "near: ${now.near}"); go { act { it.status() } } }
+            this.now = now
+        }
         override fun buzz(why: Buzz) = later { this.buzz(why) }
-        override fun note(text: String) = later { say(text) }
+        override fun note(text: String) = later { if (BuildConfig.DEBUG) Log.i("murmur", text); say(text) }
     }
 
     /** Made-up content for pictures: `--es demo chat`. */

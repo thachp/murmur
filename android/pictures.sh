@@ -3,6 +3,8 @@
 set -eu
 id=io.github.thachp.murmur
 mkdir -p pictures
+first=emulator-5554; second=emulator-5556
+export ANDROID_SERIAL=$first
 adb install -r -g "$1" >/dev/null
 adb logcat -c
 shot() {
@@ -17,6 +19,25 @@ shot() {
 shot welcome
 for s in around menu warn chat plans newplan people scan mycode lock quiet; do shot $s --es demo $s; done
 shot real --es autostart yes
-sleep 40
-adb logcat -d | grep -E "AndroidRuntime|murmur|libc " | tail -40 || true
-adb shell pidof $id >/dev/null && adb logcat -d | grep -q "murmur.*core started" && echo "still running after 45 seconds" || { echo "it crashed"; exit 1; }
+
+# Two phones find each other over pretend Bluetooth. Only that: they aren't on the same network.
+adb -s $second install -r -g "$1" >/dev/null
+adb -s $second shell am start -W -n $id/.Main --es autostart yes >/dev/null
+near() { adb -s "$1" logcat -d -s murmur | grep "near: " | tail -1 | grep -q "near: 1"; }
+for i in $(seq 40); do near $first && near $second && break; sleep 5; done
+sleep 45
+for p in $first $second; do echo "== $p"; adb -s $p logcat -d -s murmur AndroidRuntime | tail -25; done
+near $first && near $second && echo "two phones found each other by Bluetooth and stayed connected" || { echo "the two phones didn't connect"; adb logcat -d | grep -iE "gatt|advertis" | tail -40; failed=yes; }
+
+# The one people install is shrunk, which can break it in ways the other isn't.
+adb uninstall $id >/dev/null
+adb install -g "$2" >/dev/null
+adb logcat -c
+adb shell am start -W -n $id/.Main >/dev/null
+sleep 5
+at=$(adb exec-out uiautomator dump /dev/tty | grep -o 'text="Start a new crowd"[^>]*bounds="[^"]*"' | grep -o '[0-9]*,[0-9]*' | tr ',' ' ' | awk '{x+=$1; y+=$2} END {print int(x/2), int(y/2)}')
+adb shell input tap $at
+sleep 30
+adb logcat -d -s murmur AndroidRuntime | tail -30
+adb shell pidof $id >/dev/null && adb logcat -d -s murmur | grep -q "core started" && echo "the shrunk app runs" || { echo "the shrunk app failed"; exit 1; }
+[ -z "${failed:-}" ]
