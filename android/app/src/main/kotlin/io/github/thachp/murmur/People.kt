@@ -285,7 +285,7 @@ fun Welcome() {
             Say("Still being tested. Don't rely on it in danger.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         // Not above the keyboard.
-        if (!joining) Text("© ${java.time.Year.now()} The Patrick Project", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Quiet, fontSize = 12.sp, textAlign = TextAlign.Center)
+        if (!joining) Text("© ${java.time.Year.now()}, A Patrick Project", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Quiet, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
         if (m.starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
     }

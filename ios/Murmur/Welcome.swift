@@ -38,7 +38,7 @@ struct Welcome: View {
             .padding(24)
         }
         // Not above the keyboard.
-        .safeAreaInset(edge: .bottom) { if !joining { Text(verbatim: "© \(year) The Patrick Project").font(.caption).foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.vertical, 8).background(Color.ink) } }
+        .safeAreaInset(edge: .bottom) { if !joining { Text(verbatim: "© \(year), A Patrick Project").font(.caption).foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.vertical, 8).background(Color.ink) } }
         .disabled(model.starting)
         .overlay { if model.starting { ProgressView().controlSize(.large) } }
         .sheet(isPresented: $scanning) {
