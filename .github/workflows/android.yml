@@ -44,8 +44,9 @@ jobs:
           image="system-images;android-34;default;x86_64"
           yes | sdkmanager --install emulator "$image" >/dev/null
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_6
-          emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot >/dev/null 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > emulator.log 2>&1 &
+          emulator -accel-check || true
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; adb devices; ls ~/.android/avd ~/.config/.android/avd; exit 1; }
           sleep 10
           which convert >/dev/null || { sudo apt-get update -q >/dev/null; sudo apt-get install -yq imagemagick >/dev/null; }
           android/pictures.sh android/app/build/outputs/apk/debug/app-debug.apk
