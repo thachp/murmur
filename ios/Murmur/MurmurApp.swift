@@ -56,7 +56,9 @@ struct Root: View {
             else { Tabs() }
             if let note = model.note {
                 Text(note).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.raised, in: .rect(cornerRadius: 14)).padding(.horizontal, 12)
+                    .background(Color.raised, in: .rect(cornerRadius: 14))
+                    // Never over the button that wipes, in the corner.
+                    .padding(.leading, 12).padding(.trailing, model.highRisk ? 156 : 12)
                     .onTapGesture { model.note = nil }
                     .transition(.move(edge: .top).combined(with: .opacity))
             }

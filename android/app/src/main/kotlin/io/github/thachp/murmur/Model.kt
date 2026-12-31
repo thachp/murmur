@@ -31,6 +31,15 @@ object Model {
     /** Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz. */
     var lockOnLeaving by mutableStateOf(true)
     var stayAwake by mutableStateOf(true)
+    /** Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed murmur. */
+    var highRisk by mutableStateOf(false)
+        private set
+    private val settings get() = app.getSharedPreferences("murmur", Context.MODE_PRIVATE)
+    fun risk(on: Boolean) {
+        highRisk = on
+        settings.edit().putBoolean("highRisk", on).apply()
+        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." else "Everyday mode. Erasing everything is in the menu now.")
+    }
     /** Goes up when a permission may have changed. */
     var permissions by mutableIntStateOf(0)
     var here by mutableStateOf<Location?>(null)
@@ -49,6 +58,7 @@ object Model {
         if (::app.isInitialized) return
         app = c.applicationContext
         Streets.open(app)
+        highRisk = settings.getBoolean("highRisk", false)
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }
     }
@@ -128,6 +138,7 @@ object Model {
             val t = Thread { runCatching { phone?.wipe() } }.apply { isDaemon = true; start() }
             t.join(1000)
             Streets.eraseDisk(app)
+            settings.edit().clear().commit()
             app.getSystemService(NotificationManager::class.java).cancelAll()
             android.os.Process.killProcess(android.os.Process.myPid())
         }.start()
@@ -170,8 +181,9 @@ object Model {
             listOf(Line("1", "Leila", false, null, "Is anyone near the station?", at(-300)), Line("2", "", true, null, "Two streets away. It's quiet here.", at(-240)), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60))),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
             listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))))
-        tab = when (show) { "chat" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode" -> Tab.PEOPLE; else -> Tab.AROUND }
+        tab = when (show) { "chat" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
+        highRisk = show == "risk"
         if (show == "streets") here?.let(Streets::save)
     }
 }

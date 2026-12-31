@@ -22,6 +22,7 @@ shot() {
 }
 shot welcome
 for s in around menu warn chat plans newplan people scan mycode lock quiet; do shot $s -demo $s; done
+shot risk -demo people -highRisk YES
 # Downloads a real map, so it needs a while.
 xcrun simctl terminate "$phone" $id 2>/dev/null || true
 xcrun simctl launch "$phone" $id -demo streets >/dev/null

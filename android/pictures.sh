@@ -20,7 +20,7 @@ shot() {
   echo "PICTURE $name $(base64 -w0 "pictures/$name.jpg")"
 }
 shot welcome
-for s in around menu warn chat plans newplan people scan mycode lock quiet; do shot $s --es demo $s; done
+for s in around menu warn chat plans newplan people scan mycode lock quiet risk; do shot $s --es demo $s; done
 # Downloads a real map, so it needs a while.
 crashed; adb shell am force-stop $id; adb shell am start -W -n $id/.Main --es demo streets >/dev/null
 sleep 75

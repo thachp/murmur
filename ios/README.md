@@ -44,6 +44,8 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 - **Become someone new** takes murmur off the air for about 20 minutes, by which time the iPhone
   has a new Bluetooth address. No warnings reach you meanwhile. iOS pauses the app then, so a
   notice reading "Open to continue" tells you when to open it. **Come back now** ends it early.
+- **Everyday or high-risk.** The menu at the top switches. High-risk mode keeps **Hold to wipe** on every screen;
+  in everyday mode, erasing everything is in the menu. The choice is remembered without encryption until you wipe.
 - Hold to wipe ends the app. Text that was on screen may linger in the phone's
   memory for a while; that isn't in our hands.
 

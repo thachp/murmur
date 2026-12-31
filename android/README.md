@@ -23,6 +23,8 @@ which erases what's in it.
   Samsung) still stop apps to save power; allow murmur to run unrestricted in the battery settings.
 - **It finds laptops on the same Wi-Fi by itself**, without Bluetooth.
 - **Danger buzzes differently**: three long, two short when a meeting place opens, one for anything else.
+- **Everyday or high-risk**, as on the iPhone: the menu at the top switches, and high-risk mode keeps
+  **Hold to wipe** on every screen. The choice is remembered without encryption until you wipe.
 - **No screenshots**, and nothing to see in the list of recent apps.
 - After becoming someone new, it comes back by itself when the quiet time is over.
 - The keyboard is asked not to learn what you type, but another company's keyboard could ignore that.

@@ -16,6 +16,13 @@ final class Model {
     var waiting = false
     /// Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz.
     var lockOnLeaving = true { didSet { if !lockOnLeaving { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } } } }
+    /// Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed murmur.
+    var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
+        didSet {
+            UserDefaults.standard.set(highRisk, forKey: "highRisk")
+            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." : "Everyday mode. Erasing everything is in the menu now.")
+        }
+    }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 
     /// To tell whether a danger is close.
@@ -129,6 +136,7 @@ final class Model {
     /// Erase everything and close. Ending the app also clears what the screens held in memory.
     func wipe() {
         now = Model.nothing
+        UserDefaults.standard.removeObject(forKey: "highRisk")
         guard let phone else { Streets.eraseDisk(); exit(0) }
         // In case the core is busy, leave anyway.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) }

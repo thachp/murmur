@@ -29,6 +29,7 @@ struct Small: ButtonStyle {
 
 /// Title, a quiet line under it, and the way out.
 struct Header: View {
+    @Environment(Model.self) private var model
     let title: String, under: String
     var body: some View {
         HStack(alignment: .bottom) {
@@ -37,9 +38,28 @@ struct Header: View {
                 Text(under).font(.subheadline).foregroundStyle(Color.quiet)
             }
             Spacer(minLength: 12)
-            HoldToWipe()
+            Modes()
+            if model.highRisk { HoldToWipe() }
         }
+        .animation(.snappy, value: model.highRisk)
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+    }
+}
+
+/// Calm for a party, or ready for the worst. Two taps to switch.
+struct Modes: View {
+    @Environment(Model.self) private var model
+    @State private var asking = false
+    var body: some View {
+        @Bindable var model = model
+        Menu {
+            Section("Keeps Hold to wipe on every screen") { Toggle("High-risk mode", systemImage: "exclamationmark.shield", isOn: $model.highRisk) }
+            Button("Erase everything", systemImage: "trash", role: .destructive) { asking = true }
+        } label: {
+            Image(systemName: "line.3.horizontal").font(.system(size: 19, weight: .semibold)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(Color.raised, in: .circle)
+        }
+        .accessibilityLabel("Menu")
+        .confirmationDialog("Erase everything and close murmur? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Erase everything", role: .destructive) { model.wipe() } }
     }
 }
 

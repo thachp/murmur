@@ -77,7 +77,8 @@ fun Root() {
         AnimatedVisibility(m.note != null, Modifier.zIndex(5f), enter = slideInVertically { -it } + fadeIn(), exit = fadeOut()) {
             var last by remember { mutableStateOf("") }
             m.note?.let { last = it }
-            Box(Modifier.padding(12.dp).fillMaxWidth().background(Raised, RoundedCornerShape(14.dp)).border(1.dp, Edge, RoundedCornerShape(14.dp)).clickable { m.note = null }.padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }) { Say(last, 15) }
+            // Never over the button that wipes, in the corner.
+            Box(Modifier.padding(start = 12.dp, top = 12.dp, end = if (m.highRisk) 156.dp else 12.dp, bottom = 12.dp).fillMaxWidth().background(Raised, RoundedCornerShape(14.dp)).border(1.dp, Edge, RoundedCornerShape(14.dp)).clickable { m.note = null }.padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }) { Say(last, 15) }
         }
     }
 }
@@ -105,7 +106,7 @@ fun Tabs() {
             Box(Modifier.weight(1f)) {
                 when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> Chat(); Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
-            if (!typing) Bar { if (m.now.quiet == null) menu = true else m.say("You're off the air. Tap Come back now first.") }
+            if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're off the air. Tap Come back now first.") }
         }
         AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }) }
     }
@@ -128,7 +129,7 @@ private fun Hushed(until: ULong) = Column(Modifier.fillMaxWidth().background(Amb
 }
 
 @Composable
-private fun Bar(plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
+private fun Bar(menu: Boolean, plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
     Row(Modifier.fillMaxWidth().border(1.dp, Raised).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Item(Tab.AROUND, "Map", Icons.Filled.Map, Icons.Outlined.Map)
         Item(Tab.CHAT, "Chat", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline)
@@ -136,7 +137,8 @@ private fun Bar(plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
         Item(Tab.PLANS, "Plans", Icons.Filled.Flag, Icons.Outlined.Flag)
         Item(Tab.PEOPLE, "People", Icons.Filled.People, Icons.Outlined.People)
     }
-    Box(Modifier.align(Alignment.TopCenter).offset(y = (-20).dp).size(76.dp)) {
+    // The menu's close button takes its place.
+    if (!menu) Box(Modifier.align(Alignment.TopCenter).offset(y = (-20).dp).size(76.dp)) {
         val near = Model.now.nearby.isNotEmpty()
         Box(Modifier.fillMaxSize().background(Ink, CircleShape).padding(5.dp).clip(CircleShape).background(Sky).clickable(role = Role.Button, onClick = plus).semantics { contentDescription = "Warn, plan, meet or invite" + if (near) ". Someone nearby is showing their code" else "" }, Alignment.Center) {
             Icon(Icons.Filled.Add, null, Modifier.size(36.dp), OnSky)
