@@ -4,8 +4,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 abis=${1:-"arm64-v8a armeabi-v7a"}
-targets=""
-for a in $abis; do targets="$targets -t $a"; done
-# Newer phones load memory in bigger pages.
-export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
-cargo ndk $targets --platform 26 -o android/app/src/main/jniLibs build --release --locked -p murmur-phone --lib
+for a in $abis; do
+    # Newer phones load memory in bigger pages.
+    flags="-C link-arg=-Wl,-z,max-page-size=16384"
+    # The speech code needs this on 32-bit phones. All that run Android 8 have it.
+    [ "$a" != armeabi-v7a ] || flags="$flags -C target-feature=+neon"
+    RUSTFLAGS="$flags" cargo ndk -t "$a" --platform 26 -o android/app/src/main/jniLibs build --release --locked -p murmur-phone --lib
+done
