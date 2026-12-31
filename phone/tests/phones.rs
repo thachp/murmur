@@ -32,7 +32,7 @@ fn until(what: &str, f: impl Fn() -> bool) {
 fn all_meet(v: &[One], names: &[&str]) {
     until("ready", || v.iter().all(|a| !a.see().my_code.is_empty()));
     for (i, a) in v.iter().enumerate() { for (j, b) in v.iter().enumerate() { if i != j {
-        let Scanned::Person { code } = read_qr(person_qr(b.see().my_code)) else { panic!() };
+        let Scanned::Person { code, .. } = read_qr(person_qr(b.see().my_code)) else { panic!() };
         a.p.meet(code, names[j].into()).unwrap();
     } } }
     until("everyone reachable", || v.iter().all(|a| a.see().contacts.len() == v.len() - 1 && a.see().contacts.iter().all(|c| c.reachable)));
@@ -86,6 +86,51 @@ fn a_call_for_help_reaches_friends_by_name_and_strangers_without() {
     assert!(cy.danger == Some(Danger::Help) && !cy.sure && cy.from == "Someone you haven't met");
     until("buzz", || *v[1].e.buzzes.lock().unwrap() == [Buzz::Danger { at: Square { x: 5, y: -6 } }]);
     assert!(v[0].e.buzzes.lock().unwrap().is_empty() && v[2].e.buzzes.lock().unwrap().is_empty());
+}
+
+#[test]
+fn one_scan_adds_both() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    v[0].p.set_name("  Patrick\u{202e} ".into()).unwrap();
+    v[1].p.set_name("Liz".into()).unwrap();
+    until("named", || v[0].see().my_name == "Patrick" && v[1].see().my_name == "Liz");
+    let scan = |p: &One| { let Scanned::Person { code, name, ticket } = read_qr(p.p.my_qr().unwrap()) else { panic!() }; (code, name, ticket) };
+    let (code, name, ticket) = scan(&v[0]);
+    assert!(code == v[0].see().my_code && name == "Patrick" && ticket.is_some());
+    assert_eq!(v[1].p.meet_scanned(code.clone(), name, false, ticket.clone(), true), Ok(Added::Asked));
+    until("asked", || v[0].see().asking.len() == 1);
+    let who = v[0].see().asking[0].clone();
+    // Asking isn't enough to be trusted.
+    assert!(who.name == "Liz" && who.code == v[1].see().my_code && v[0].see().contacts.is_empty());
+    v[0].p.meet(who.code, who.name).unwrap();
+    until("both reachable", || v[..2].iter().all(|p| p.see().contacts.len() == 1 && p.see().contacts[0].reachable));
+    assert!(v[0].see().asking.is_empty() && v[2].see().asking.is_empty());
+    v[1].p.chat("it worked".into(), None, None).unwrap();
+    until("chat", || v[0].see().chat.iter().any(|l| l.text == "it worked" && l.from == "Liz"));
+
+    // Someone who photographed the same code, posing as a person already waiting.
+    v[2].p.set_name("Zoe".into()).unwrap();
+    assert_eq!(v[2].p.meet_scanned(code.clone(), "Patrick".into(), false, ticket, true), Ok(Added::Asked));
+    until("asked again", || v[0].see().asking.len() == 1);
+    v[1].p.set_name("zoe".into()).unwrap();
+    v[0].p.remove(v[1].see().my_code).unwrap();
+    v[1].p.remove(code).unwrap();
+    let (code, name, ticket) = scan(&v[0]);
+    v[1].p.meet_scanned(code.clone(), name.clone(), false, ticket.clone(), true).unwrap();
+    until("neither", || v[0].see().asking.is_empty() && v[0].e.notes.lock().unwrap().iter().any(|n| n.starts_with("Two people say they're zoe")));
+
+    // High-risk mode: nothing goes back, and a plain code has no name.
+    v[1].p.remove(code.clone()).unwrap();
+    assert_eq!(v[1].p.meet_scanned(code, name, false, ticket, false), Ok(Added::ScanBack));
+    assert_eq!(read_qr(person_qr(v[0].see().my_code)), Scanned::Person { code: v[0].see().my_code, name: String::new(), ticket: None });
+    assert_eq!(read_qr("MURMUR:MET2:ABC:DEF:".into()), Scanned::Other);
+
+    // In different crowds the scanner hears it at once.
+    let (code, name, ticket) = scan(&v[0]);
+    v[1].p.remove(code.clone()).unwrap();
+    v[1].p.move_to(None).unwrap();
+    assert_eq!(v[1].p.meet_scanned(code, name, false, ticket, true), Ok(Added::Elsewhere));
 }
 
 #[test]
@@ -230,6 +275,7 @@ fn everyday_mode_remembers_people_and_crowd_without_a_passphrase() {
     assert!(matches!(reopen_with(keep.clone(), eyes(), radio()), Resumed::Wiped));
     v[0].p.remember(true);
     all_meet(&v, &["Ana", "Ben"]);
+    v[0].p.set_name("Ana".into()).unwrap();
     let (me, [a, b]) = (v[0].see().my_code, v);
     // Closed without warning. Whoever we met is saved straight away.
     drop(a.p);
@@ -242,7 +288,7 @@ fn everyday_mode_remembers_people_and_crowd_without_a_passphrase() {
     let a = One { p: phone, e };
     until("back", || a.see().contacts.len() == 1);
     let s = a.see();
-    assert!(s.my_code == me && s.contacts[0].name == "Ben" && s.crowd == Some(code.clone()) && !s.can_lock && s.need == 2);
+    assert!(s.my_code == me && s.contacts[0].name == "Ben" && s.crowd == Some(code.clone()) && !s.can_lock && s.need == 2 && s.my_name == "Ana");
     until("in touch again", || a.see().near >= 1 && a.see().contacts[0].reachable && b.see().contacts[0].reachable);
     b.p.chat("still you?".into(), None, None).unwrap();
     until("still trusted", || a.see().chat.iter().any(|l| l.text == "still you?" && l.from == "Ben"));

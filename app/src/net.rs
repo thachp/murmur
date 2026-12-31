@@ -348,6 +348,8 @@ impl Session {
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }
+    /// Ask someone whose code we scanned to add us too.
+    pub fn ask(&mut self, k: Key, secret: [u8; 16], name: String) { let out = self.engine.ask(k, secret, name, now()); self.done(out); }
     pub fn lock(&mut self) -> Private {
         self.showing = None;
         // Reconnecting frees, and so erases, buffers that held our contact code.

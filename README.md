@@ -215,6 +215,15 @@ the file is useless elsewhere. But whoever can open your phone can open the app,
 still erased after 3 hours; if the app is closed by then, that happens when it's next opened. In high-risk mode
 nothing is kept without a lock, and switching to it erases the file.
 
+## One scan for two
+
+On phones in everyday mode, one scan is enough. The code on the screen also holds the name you chose, if any, a
+secret made for that code, and a few bytes of a hash of the crowd's code. Whoever scans it can use the secret to ask your phone to add
+them too, and tell it their name. You still have to say yes: the secret only shows that they saw your screen, and
+someone could photograph it from afar. It's good for half an hour. If two people ask under the same name, neither is
+added. If the scanner is in another crowd, their phone says so at once. In high-risk mode, and on laptops, the code
+holds nothing but your contact code, nothing is sent back, and both of you have to scan.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of

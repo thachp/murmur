@@ -20,7 +20,7 @@ enum class Tab { AROUND, CHAT, PLANS, PEOPLE }
 
 /** Holds what the core last said, and passes on what the person does. Lives as long as the app does. */
 object Model {
-    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", null, listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
+    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", "", null, listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
     var now by mutableStateOf(nothing)
     var running by mutableStateOf(false)
     var starting by mutableStateOf(false)
@@ -282,8 +282,8 @@ object Model {
         val code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         here = Location("demo").apply { latitude = 35.6892; longitude = 51.389 }
         fun sq(e: Int, n: Int) = squareAt(35.6892, 51.389, e, n)
-        now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "K7QJ-2MBX-W4TN-6PZD",
-            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code),
+        now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "Patrick", "K7QJ-2MBX-W4TN-6PZD",
+            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code), if (show == "asked") listOf(Asking("z", "Liz")) else listOf(),
             listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null, null, 0u), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null, null, 2u), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null, null, 0u), Line("7", "Leila", false, null, "", at(-20), null, Photo(15u, 15u, 0u, false), 0u), Line("8", "Omid", false, "Omid", "", at(-15), null, Photo(6u, 15u, 0u, false), 0u)),
             listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null, 0u), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null, 0u), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null, 2u)),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("h", Danger.HELP, sq(1, -1), false, "", "Leila", at(-20), false), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),

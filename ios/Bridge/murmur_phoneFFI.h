@@ -399,9 +399,19 @@ void uniffi_murmur_phone_fn_method_phone_meet(uint64_t ptr, RustBuffer code, Rus
 void uniffi_murmur_phone_fn_method_phone_meet_again(uint64_t ptr, RustBuffer code, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_SCANNED
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_SCANNED
+RustBuffer uniffi_murmur_phone_fn_method_phone_meet_scanned(uint64_t ptr, RustBuffer code, RustBuffer name, int8_t again, RustBuffer ticket, int8_t back, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MOVE_TO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MOVE_TO
 void uniffi_murmur_phone_fn_method_phone_move_to(uint64_t ptr, RustBuffer crowd, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MY_QR
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MY_QR
+RustBuffer uniffi_murmur_phone_fn_method_phone_my_qr(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PHOTO
@@ -454,6 +464,11 @@ void uniffi_murmur_phone_fn_method_phone_save(uint64_t ptr, RustCallStatus *_Non
 uint32_t uniffi_murmur_phone_fn_method_phone_send_photo(uint64_t ptr, RustBuffer jpeg, RustBuffer to, RustBuffer re, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_NAME
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_NAME
+void uniffi_murmur_phone_fn_method_phone_set_name(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_PASSPHRASE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_PASSPHRASE
 void uniffi_murmur_phone_fn_method_phone_set_passphrase(uint64_t ptr, RustBuffer pass, RustCallStatus *_Nonnull out_status
@@ -467,6 +482,11 @@ uint32_t uniffi_murmur_phone_fn_method_phone_show_code(uint64_t ptr, RustCallSta
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STATUS
 void uniffi_murmur_phone_fn_method_phone_status(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TURN_DOWN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TURN_DOWN
+void uniffi_murmur_phone_fn_method_phone_turn_down(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_UNLOCK
@@ -1156,9 +1176,21 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_meet_again(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_SCANNED
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_SCANNED
+uint16_t uniffi_murmur_phone_checksum_method_phone_meet_scanned(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MOVE_TO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MOVE_TO
 uint16_t uniffi_murmur_phone_checksum_method_phone_move_to(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MY_QR
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MY_QR
+uint16_t uniffi_murmur_phone_checksum_method_phone_my_qr(void
     
 );
 #endif
@@ -1222,6 +1254,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_send_photo(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SET_NAME
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SET_NAME
+uint16_t uniffi_murmur_phone_checksum_method_phone_set_name(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SET_PASSPHRASE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SET_PASSPHRASE
 uint16_t uniffi_murmur_phone_checksum_method_phone_set_passphrase(void
@@ -1237,6 +1275,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_show_code(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_STATUS
 uint16_t uniffi_murmur_phone_checksum_method_phone_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_TURN_DOWN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_TURN_DOWN
+uint16_t uniffi_murmur_phone_checksum_method_phone_turn_down(void
     
 );
 #endif

@@ -47,6 +47,8 @@ pub enum Event {
     Holding(Id),
     /// The organiser of this plan dealt us a useless piece.
     Useless(Id),
+    /// They scanned our code, are called this, and would like us to add them too.
+    Asks(Key, String),
     /// A contact dropped their identity.
     Gone(Key),
 }
@@ -71,6 +73,8 @@ pub struct Engine {
     /// While locked: key pieces still owed to a plan, and nothing else about it.
     owed: Vec<(Id, u64, Msg)>,
     announced: Option<u64>,
+    /// Secrets in the codes we've shown, and until when they count. Never saved.
+    offers: Vec<([u8; 32], u64)>,
     /// The public chat.
     pub board: Board,
     pub album: Album,
@@ -107,11 +111,14 @@ impl Private {
 #[derive(Serialize)]
 struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg>, board: &'a Board, album: &'a Album, got: &'a HashMap<Id, HashSet<Key>>, thanked: &'a HashSet<Id> }
 
+/// Codes shown lately that can still be answered.
+const MAX_OFFERS: usize = 8;
+fn meeting(secret: &[u8; 16]) -> [u8; 32] { seal::hash("murmur/meet/v0", &[secret]) }
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, offers: vec![], board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
     }
 
     /// A copy of everything worth protecting, for saving. Encrypt it at once.
@@ -122,6 +129,7 @@ impl Engine {
         let blank = Node::random(self.node.policy);
         for c in self.carry.values_mut() { c.read = false; }
         self.pieces_sent.clear();
+        self.offers.clear();
         Private { node: std::mem::replace(&mut self.node, blank), open: std::mem::take(&mut self.open),
             mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early), board: std::mem::take(&mut self.board), album: std::mem::take(&mut self.album), got: std::mem::take(&mut self.got), thanked: std::mem::take(&mut self.thanked) }
     }
@@ -177,6 +185,7 @@ impl Engine {
         self.carry.retain(|_, c| c.read && !c.post);
         self.away.clear();
         self.pace.clear();
+        self.offers.clear();
         self.board = Board::default();
     }
 
@@ -188,6 +197,12 @@ impl Engine {
         let id = env_id(&env);
         if self.carry.contains_key(&id) || self.away.contains_key(&id) { return out; }
         let Some(until) = seal::carry_until(&env, now) else { return out };
+        if let Some(m) = self.asked(&env, now) {
+            if self.carry.values().filter(|c| !c.post).count() < CARRY_CAP { self.carry.insert(id, Carried { env: env.clone(), until, read: true, post: false, piece: false, from: None }); }
+            if let Body::Met { name, .. } = m.body { out.events.push(Event::Asks(m.author, name)); }
+            out.send.push(env);
+            return out;
+        }
         let inside = self.node.open(&env);
         if let Some([m @ Msg { body: Body::Post { .. }, .. }]) = inside.as_deref() {
             if !self.board.receive_from(m, from, now) { self.turn_away(id, until); return out; }
@@ -426,6 +441,27 @@ impl Engine {
         self.reread(now, &mut out);
         self.spots(&mut out);
         Some(out)
+    }
+
+    /// We're showing a code with this secret in it.
+    pub fn offer(&mut self, secret: [u8; 16], until: u64) {
+        if self.offers.len() >= MAX_OFFERS { self.offers.remove(0); }
+        self.offers.push((meeting(&secret), until));
+    }
+    /// Codes shown until now don't count any more.
+    pub fn no_offers(&mut self) { self.offers.clear(); }
+    fn asked(&self, env: &[u8], now: u64) -> Option<Msg> {
+        let b = seal::open(env, self.offers.iter().filter(|(_, t)| *t > now).map(|(s, _)| *s))?;
+        let [m] = <[Msg; 1]>::try_from(postcard::from_bytes::<Vec<Msg>>(&b).ok()?).ok()?;
+        let Body::Met { to, at, .. } = &m.body else { return None };
+        (*to == self.node.key() && m.author != *to && *at <= now + CLOCK_SKEW && now < at + CARRY_FOR && m.valid()).then_some(m)
+    }
+    /// We scanned `k`'s code and added them. Ask them to add us too, with the secret from the code.
+    pub fn ask(&mut self, k: Key, secret: [u8; 16], name: String, now: u64) -> Out {
+        let mut out = Out::default();
+        let m = self.node.sign(Body::Met { to: k, name, at: now });
+        if let Some(env) = postcard::to_stdvec(&[m][..]).ok().and_then(|b| seal::seal(&b, &[seal::Reader::Secret(meeting(&secret))], now)) { self.launch(env, now, &mut out); }
+        out
     }
 
     /// Call every few seconds.

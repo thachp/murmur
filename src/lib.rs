@@ -105,6 +105,9 @@ pub enum Body {
     Part { photo: Id, n: u8, data: Vec<u8> },
     /// "These messages of yours got here." For their author alone, sent automatically.
     Got { ids: Vec<Id> },
+    /// "I scanned your code, and this is what I'm called." Sealed with the one-time secret in that code,
+    /// so only someone who saw it can ask. Nobody is trusted because of it: the person has to say yes.
+    Met { to: Key, name: String, at: u64 },
 }
 
 impl Body {
@@ -632,7 +635,7 @@ impl Node {
                 return Ok(Received { chat: true, ..Received::default() });
             }
             // Kept in the album, and by the engine.
-            Body::Part { .. } | Body::Got { .. } => return Err(Reject::NotForUs),
+            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
             Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {

@@ -885,7 +885,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet_again(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_meet_scanned(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_move_to(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_my_qr(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_photo(
     ): Int
@@ -907,11 +911,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_send_photo(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_set_name(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_set_passphrase(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_show_code(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_status(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_turn_down(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_unlock(
     ): Int
@@ -1011,8 +1019,12 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet_again(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_meet_scanned(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`again`: Byte,`ticket`: RustBuffer.ByValue,`back`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_move_to(`ptr`: Long,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_my_qr(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_photo(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1033,11 +1045,15 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_send_photo(`ptr`: Long,`jpeg`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_murmur_phone_fn_method_phone_set_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_set_passphrase(`ptr`: Long,`pass`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_show_code(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_murmur_phone_fn_method_phone_status(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_turn_down(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_unlock(`ptr`: Long,`pass`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1283,7 +1299,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_new_crowd_code() and 0xFFFF) != 10613) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_func_person_qr() and 0xFFFF) != 57772) {
+    if ((lib.uniffi_murmur_phone_checksum_func_person_qr() and 0xFFFF) != 64783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_read_qr() and 0xFFFF) != 24081) {
@@ -1343,7 +1359,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_again() and 0xFFFF) != 28422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_scanned() and 0xFFFF) != 27830) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_move_to() and 0xFFFF) != 28568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_my_qr() and 0xFFFF) != 59358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 1887) {
@@ -1376,6 +1398,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_send_photo() and 0xFFFF) != 58634) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_set_name() and 0xFFFF) != 41326) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_set_passphrase() and 0xFFFF) != 10941) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1383,6 +1408,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_status() and 0xFFFF) != 22088) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_turn_down() and 0xFFFF) != 2478) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_unlock() and 0xFFFF) != 15000) {
@@ -3484,10 +3512,22 @@ public interface PhoneInterface {
     fun `meetAgain`(`code`: kotlin.String, `name`: kotlin.String)
     
     /**
+     * `meet` or, with `again`, `meet_again`, for a code just scanned. `back`: also ask them to add us,
+     * which tells them our name. Not in high-risk mode.
+     */
+    fun `meetScanned`(`code`: kotlin.String, `name`: kotlin.String, `again`: kotlin.Boolean, `ticket`: kotlin.String?, `back`: kotlin.Boolean): Added
+    
+    /**
      * Go to another crowd without closing the app. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
     fun `moveTo`(`crowd`: kotlin.String?)
+    
+    /**
+     * Our code with our name, and a secret with which whoever scans it can ask to be added too.
+     * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
+     */
+    fun `myQr`(): kotlin.String
     
     /**
      * The photo in this message, or None while it isn't all here.
@@ -3538,6 +3578,11 @@ public interface PhoneInterface {
      */
     fun `sendPhoto`(`jpeg`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt
     
+    /**
+     * What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
+     */
+    fun `setName`(`name`: kotlin.String)
+    
     fun `setPassphrase`(`pass`: kotlin.String)
     
     /**
@@ -3550,6 +3595,11 @@ public interface PhoneInterface {
      * How Bluetooth is doing; the answer arrives as a note.
      */
     fun `status`()
+    
+    /**
+     * Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
+     */
+    fun `turnDown`(`code`: kotlin.String)
     
     fun `unlock`(`pass`: kotlin.String): Unlocked
     
@@ -3828,6 +3878,29 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * `meet` or, with `again`, `meet_again`, for a code just scanned. `back`: also ask them to add us,
+     * which tells them our name. Not in high-risk mode.
+     */
+    @Throws(Oops::class)override fun `meetScanned`(`code`: kotlin.String, `name`: kotlin.String, `again`: kotlin.Boolean, `ticket`: kotlin.String?, `back`: kotlin.Boolean): Added {
+            return FfiConverterTypeAdded.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_meet_scanned(
+        it,
+        
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`name`),
+        FfiConverterBoolean.lower(`again`),
+        FfiConverterOptionalString.lower(`ticket`),
+        FfiConverterBoolean.lower(`back`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Go to another crowd without closing the app. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
@@ -3842,6 +3915,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 }
     }
     
+    
+
+    
+    /**
+     * Our code with our name, and a secret with which whoever scans it can ask to be added too.
+     * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
+     */
+    @Throws(Oops::class)override fun `myQr`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_my_qr(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -4014,6 +4105,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     
 
     
+    /**
+     * What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
+     */
+    @Throws(Oops::class)override fun `setName`(`name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_set_name(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(Oops::class)override fun `setPassphrase`(`pass`: kotlin.String)
         = 
     callWithHandle {
@@ -4055,6 +4163,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     UniffiLib.uniffi_murmur_phone_fn_method_phone_status(
         it,
         _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
+     */
+    @Throws(Oops::class)override fun `turnDown`(`code`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_turn_down(
+        it,
+        
+        FfiConverterString.lower(`code`),_status)
 }
     }
     
@@ -4928,6 +5053,47 @@ public object FfiConverterTypeAlert: FfiConverterRustBuffer<Alert> {
 
 
 /**
+ * `name`: what they call themselves, or empty.
+ */
+data class Asking (
+    var `code`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAsking: FfiConverterRustBuffer<Asking> {
+    override fun read(buf: ByteBuffer): Asking {
+        return Asking(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Asking) = (
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`name`)
+    )
+
+    override fun write(value: Asking, buf: ByteBuffer) {
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`name`, buf)
+    }
+}
+
+
+
+/**
  * How many squares away something is. Positive is east and north.
  */
 data class Away (
@@ -5673,6 +5839,11 @@ data class Snapshot (
     var `myCode`: kotlin.String
     , 
     /**
+     * What we call ourselves, or empty. Only goes into `Phone::my_qr`.
+     */
+    var `myName`: kotlin.String
+    , 
+    /**
      * None in the open crowd.
      */
     var `crowd`: kotlin.String?
@@ -5683,6 +5854,11 @@ data class Snapshot (
      * Codes shown by people next to us whom we haven't met.
      */
     var `nearby`: List<kotlin.String>
+    , 
+    /**
+     * They scanned our code and wait for us to add them.
+     */
+    var `asking`: List<Asking>
     , 
     var `chat`: List<Line>
     , 
@@ -5722,9 +5898,11 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterUInt.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeContact.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeAsking.read(buf),
             FfiConverterSequenceTypeLine.read(buf),
             FfiConverterSequenceTypeLine.read(buf),
             FfiConverterSequenceTypeAlert.read(buf),
@@ -5741,9 +5919,11 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterUInt.allocationSize(value.`need`) +
             FfiConverterOptionalULong.allocationSize(value.`quiet`) +
             FfiConverterString.allocationSize(value.`myCode`) +
+            FfiConverterString.allocationSize(value.`myName`) +
             FfiConverterOptionalString.allocationSize(value.`crowd`) +
             FfiConverterSequenceTypeContact.allocationSize(value.`contacts`) +
             FfiConverterSequenceString.allocationSize(value.`nearby`) +
+            FfiConverterSequenceTypeAsking.allocationSize(value.`asking`) +
             FfiConverterSequenceTypeLine.allocationSize(value.`chat`) +
             FfiConverterSequenceTypeLine.allocationSize(value.`posts`) +
             FfiConverterSequenceTypeAlert.allocationSize(value.`alerts`) +
@@ -5759,9 +5939,11 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterUInt.write(value.`need`, buf)
             FfiConverterOptionalULong.write(value.`quiet`, buf)
             FfiConverterString.write(value.`myCode`, buf)
+            FfiConverterString.write(value.`myName`, buf)
             FfiConverterOptionalString.write(value.`crowd`, buf)
             FfiConverterSequenceTypeContact.write(value.`contacts`, buf)
             FfiConverterSequenceString.write(value.`nearby`, buf)
+            FfiConverterSequenceTypeAsking.write(value.`asking`, buf)
             FfiConverterSequenceTypeLine.write(value.`chat`, buf)
             FfiConverterSequenceTypeLine.write(value.`posts`, buf)
             FfiConverterSequenceTypeAlert.write(value.`alerts`, buf)
@@ -5807,6 +5989,53 @@ public object FfiConverterTypeSquare: FfiConverterRustBuffer<Square> {
             FfiConverterShort.write(value.`y`, buf)
     }
 }
+
+
+
+/**
+ * What happened after scanning someone. They're added in every case.
+ */
+
+enum class Added {
+    
+    /**
+     * Their phone asks them to add us too.
+     */
+    ASKED,
+    /**
+     * They still have to scan our code.
+     */
+    SCAN_BACK,
+    /**
+     * They're in another crowd, so we can't reach each other.
+     */
+    ELSEWHERE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAdded: FfiConverterRustBuffer<Added> {
+    override fun read(buf: ByteBuffer) = try {
+        Added.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Added) = 4UL
+
+    override fun write(value: Added, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -6171,10 +6400,12 @@ public object FfiConverterTypeResumed : FfiConverterRustBuffer<Resumed>{
 sealed class Scanned {
     
     /**
-     * Someone's contact code.
+     * Someone's contact code. `name`: what they call themselves, or empty. `ticket`: for `meet_scanned`.
      */
     data class Person(
-        val `code`: kotlin.String) : Scanned()
+        val `code`: kotlin.String, 
+        val `name`: kotlin.String, 
+        val `ticket`: kotlin.String?) : Scanned()
         
     {
         
@@ -6215,6 +6446,8 @@ public object FfiConverterTypeScanned : FfiConverterRustBuffer<Scanned>{
         return when(buf.getInt()) {
             1 -> Scanned.Person(
                 FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
                 )
             2 -> Scanned.Crowd(
                 FfiConverterString.read(buf),
@@ -6230,6 +6463,8 @@ public object FfiConverterTypeScanned : FfiConverterRustBuffer<Scanned>{
             (
                 4UL
                 + FfiConverterString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`name`)
+                + FfiConverterOptionalString.allocationSize(value.`ticket`)
             )
         }
         is Scanned.Crowd -> {
@@ -6252,6 +6487,8 @@ public object FfiConverterTypeScanned : FfiConverterRustBuffer<Scanned>{
             is Scanned.Person -> {
                 buf.putInt(1)
                 FfiConverterString.write(value.`code`, buf)
+                FfiConverterString.write(value.`name`, buf)
+                FfiConverterOptionalString.write(value.`ticket`, buf)
                 Unit
             }
             is Scanned.Crowd -> {
@@ -6869,6 +7106,34 @@ public object FfiConverterSequenceTypeAlert: FfiConverterRustBuffer<List<Alert>>
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAsking: FfiConverterRustBuffer<List<Asking>> {
+    override fun read(buf: ByteBuffer): List<Asking> {
+        val len = buf.getInt()
+        return List<Asking>(len) {
+            FfiConverterTypeAsking.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Asking>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAsking.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Asking>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAsking.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeBit: FfiConverterRustBuffer<List<Bit>> {
     override fun read(buf: ByteBuffer): List<Bit> {
         val len = buf.getInt()
@@ -7062,7 +7327,10 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     )
     }
     
- fun `personQr`(`code`: kotlin.String): kotlin.String {
+
+        /**
+         * Someone's code and nothing else: no name, and they won't hear that it was scanned. See `Phone::my_qr`.
+         */ fun `personQr`(`code`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_murmur_phone_fn_func_person_qr(

@@ -95,7 +95,7 @@ fun Tabs() {
     var menu by remember { mutableStateOf(Main.demo == "menu") }
     var warning by remember { mutableStateOf(if (Main.demo == "warn") Spot(1, 2) else null) }
     var planning by remember { mutableStateOf(Main.demo == "newplan") }
-    var meeting by remember { mutableStateOf(Main.demo == "scan" || Main.demo == "mycode") }
+    var meeting by remember { mutableStateOf(Main.demo in listOf("scan", "mycode", "asked", "found")) }
     var inviting by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -108,6 +108,7 @@ fun Tabs() {
     }
     // Again now and then, as the internet comes and goes.
     LaunchedEffect(m.savesMaps, m.here == null) { if (Main.demo == null) while (true) { Streets.auto(); kotlinx.coroutines.delay(20_000) } }
+    LaunchedEffect(m.now.asking.size) { if (m.now.asking.isNotEmpty() && !meeting) m.say("Someone scanned your code. Tap +, then Meet someone, to add them.") }
     BackHandler(m.tab != Tab.AROUND) { m.tab = Tab.AROUND }
     val typing = keyboardUp()
     Box(Modifier.fillMaxSize()) {
@@ -152,7 +153,7 @@ private fun Bar(menu: Boolean, plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
     }
     // The menu's close button takes its place.
     if (!menu) Box(Modifier.align(Alignment.TopCenter).offset(y = (-20).dp).size(76.dp)) {
-        val near = Model.now.nearby.isNotEmpty()
+        val near = Model.now.nearby.isNotEmpty() || Model.now.asking.isNotEmpty()
         Box(Modifier.fillMaxSize().background(Ink, CircleShape).padding(5.dp).clip(CircleShape).background(Sky).clickable(role = Role.Button, onClick = plus).semantics { contentDescription = "Warn, plan, meet, or bring a crowd together" + if (near) ". Someone nearby is showing their code" else "" }, Alignment.Center) {
             Icon(Icons.Filled.Add, null, Modifier.size(36.dp), OnSky)
         }
@@ -189,7 +190,7 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
             }
             Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                 Choice("Propose a plan", Icons.Filled.Flag, !lonely) { close(); plan() }
-                Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty()) { close(); meet() }
+                Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty() || Model.now.asking.isNotEmpty()) { close(); meet() }
                 // An open crowd has no code to pass on, but it's a place to start one from.
                 if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); move() }
                 else Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }

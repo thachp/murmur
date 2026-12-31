@@ -220,6 +220,8 @@ impl App {
             Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
                 out!("{n} dropped their identity. Anything from the old one no longer counts. Meet again to reconnect.");
             },
+            // Only for codes with a secret in them, which laptops don't show.
+            Update::Engine(Event::Asks(..)) => {}
             Update::Engine(Event::Chat(m)) => out!("{}", self.chat_line(&m)),
             Update::Engine(Event::Confirmed(id) | Event::SpotOpen(id)) => if let Some(d) = self.describe(&id) { out!("\x07{d}"); },
         }

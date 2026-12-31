@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
@@ -88,6 +89,7 @@ fun Options(close: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
             Section { Toggle("High-risk mode", m.highRisk) { m.risk(it) } }
             Say("Hold to wipe on every screen, no public chat.", 14, Quiet)
+            if (!m.highRisk) { MyName(); Say("Filled in for people you meet by scanning. Nobody else sees it.", 14, Quiet) }
             Section {
                 if (now.canLock) {
                     Act("Lock now") { m.byHand = true; m.go { act { it.lock() } } }
@@ -177,16 +179,25 @@ fun Passphrase(close: () -> Unit) {
 @Composable
 fun Meet(close: () -> Unit) = Full(close) {
     val m = Model
-    var mine by remember { mutableStateOf(Main.demo == "mycode") }
-    var found by remember { mutableStateOf<String?>(null) }
+    var mine by remember { mutableStateOf(Main.demo == "mycode" || Main.demo == "asked") }
+    var found by remember { mutableStateOf(if (Main.demo == "found") Someone("x", "Liz") else null) }
+    // Both are done, unless someone else is waiting.
+    var leaving by remember { mutableStateOf(false) }
     var laptop by remember { mutableStateOf(false) }
     var cheering by remember { mutableStateOf(false) }
+    fun scanned(a: Added) {
+        found = null
+        if (a == Added.ELSEWHERE) return close()
+        cheering = !m.highRisk
+        if (a == Added.ASKED) leaving = true else mine = true
+    }
     val view = LocalView.current
     if (cheering) LaunchedEffect(Unit) {
         view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
         delay(1300)
         cheering = false
     }
+    if (leaving) LaunchedEffect(Unit) { if (!m.highRisk) delay(1300); leaving = false; if (m.now.asking.isEmpty() && found == null) close() }
     if (m.now.locked) LaunchedEffect(Unit) { close() }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -198,10 +209,20 @@ fun Meet(close: () -> Unit) = Full(close) {
             }
             val f = found
             // Not in high-risk mode, where a buzz should only ever mean danger.
-            if (f != null) Name(f, { found = null; mine = true; cheering = !m.highRisk }) { found = null }
+            val a = m.now.asking.firstOrNull()
+            if (f != null) Name(f, false, { scanned(it) }) { found = null }
+            else if (a != null) key(a.code) { Name(Someone(a.code, a.name), true, { cheering = !m.highRisk; leaving = true }) { m.go { act { it.turnDown(a.code) } } } }
             else if (mine) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-                Qr(personQr(m.now.myCode), 300)
-                Say("Let them scan this, face to face", color = Quiet)
+                var card by remember { mutableStateOf<String?>(null) }
+                // A new secret now and then, and at once when the name changes.
+                LaunchedEffect(m.now.myName, m.highRisk) {
+                    val plain = personQr(m.now.myCode)
+                    while (true) { card = if (m.highRisk) plain else m.act { it.myQr() } ?: plain; delay(300_000) }
+                }
+                if (!m.highRisk) MyName()
+                val q = card
+                if (q != null) Qr(q, 300) else Spacer(Modifier.size(300.dp))
+                Say(if (m.highRisk) "Let them scan this, face to face" else "Let them scan this, face to face. Then you tap Add too.", color = Quiet)
                 if (laptop) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Say("Sent to laptops nearby. Every letter must match on their screen:", 15, Paper); Code(m.now.myCode) }
                 Small(if (laptop) "Send it again" else "They're on a laptop") {
                     laptop = true
@@ -211,14 +232,14 @@ fun Meet(close: () -> Unit) = Full(close) {
                 Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
                     Lens { t ->
                         when (val s = readQr(t)) {
-                            is Scanned.Person -> if (s.code == m.now.myCode) m.say("That's your own code.") else found = s.code
+                            is Scanned.Person -> if (s.code == m.now.myCode) m.say("That's your own code.") else found = Someone(s.code, s.name, s.ticket)
                             is Scanned.Crowd -> m.say(if (m.now.crowd == null) "That's a crowd invitation. Tap +, then Start or join a crowd." else "That's a crowd invitation. You're already in a crowd.")
                             is Scanned.Other -> m.say("That isn't a Crowdhum code.")
                         }
                     }
                 }
                 Say("Scan the code on their phone or laptop", color = Quiet)
-                m.now.nearby.take(2).forEach { k -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Say("Shown nearby. Does every letter match their screen?", 15, Paper, bold = true); Code(k); Small("It matches") { found = k } } }
+                m.now.nearby.take(2).forEach { k -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Say("Shown nearby. Does every letter match their screen?", 15, Paper, bold = true); Code(k); Small("It matches") { found = Someone(k, "") } } }
             }
         }
         AnimatedVisibility(cheering, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.55f), 0.3f) + fadeIn(), exit = fadeOut()) { Icon(Icons.Filled.CheckCircle, null, Modifier.background(Ink, CircleShape).size(150.dp), Mint) }
@@ -227,25 +248,59 @@ fun Meet(close: () -> Unit) = Full(close) {
 @Composable
 private fun Code(c: String) = Text(spaced(c), color = Paper, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
 
+/** Someone whose code we have. */
+private class Someone(val code: String, val name: String, val ticket: String? = null)
+
+/** What we call ourselves. Goes into our code and nowhere else. */
 @Composable
-private fun Name(code: String, done: () -> Unit, cancel: () -> Unit) {
-    var name by remember { mutableStateOf("") }
+fun MyName() {
+    val m = Model
+    val focus = LocalFocusManager.current
+    var name by remember(m.now.myName) { mutableStateOf(m.now.myName) }
+    fun save() { val n = name; focus.clearFocus(); m.go { act { it.setName(n) } } }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Field(name, "Your name, so they needn't type it", Modifier.weight(1f), done = { save() }) { name = it }
+        if (name.trim() != m.now.myName) Small("Save") { save() }
+    }
+}
+
+/** `asking`: they scanned us, rather than we them. */
+@Composable
+private fun Name(who: Someone, asking: Boolean, done: (Added) -> Unit, cancel: () -> Unit) {
+    val code = who.code
+    var name by remember { mutableStateOf(who.name) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // With a name filled in, one tap is enough.
+    LaunchedEffect(Unit) { if (who.name.isEmpty()) focus.requestFocus() }
     // One person must never count as two, or they could confirm a warning alone.
     var twice by remember { mutableStateOf(false) }
     fun save(again: Boolean = false) {
         val n = name
         if (!again && Model.now.contacts.any { it.name.equals(n.trim(), true) && it.code != code }) { twice = true; return }
-        if (n.isNotBlank()) Model.go { if (act { if (again) it.meetAgain(code, n) else it.meet(code, n) } != null) { say("$n is added. Now let them scan yours."); done() } }
+        if (n.isBlank()) return
+        val back = !Model.highRisk
+        Model.go {
+            if (asking) {
+                if (act { if (again) it.meetAgain(code, n) else it.meet(code, n) } != null) { say("You and $n have added each other."); done(Added.ASKED) }
+                return@go
+            }
+            val got = act { it.meetScanned(code, n, again, who.ticket, back) } ?: return@go
+            say(when (got) {
+                Added.ASKED -> "$n is added. Now they tap Add on their phone."
+                Added.SCAN_BACK -> "$n is added. Now let them scan yours."
+                Added.ELSEWHERE -> "$n is added, but you're in different crowds. Join the same one to reach each other."
+            })
+            done(got)
+        }
     }
     if (twice) Ask("You already know someone called $name. Is this the same person? They get a new code when they erase Crowdhum, or when it closes without a lock in high-risk mode.",
         "Same person, new code" to { save(true) }, "Someone else, I'll pick another name" to { focus.requestFocus() }) { twice = false }
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-        Say("What will you call them?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())
+        Say(if (asking) "${who.name.ifEmpty { "Someone" }} scanned your code" else if (who.name.isEmpty()) "What will you call them?" else "Add ${who.name}?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())
+        if (asking) Say("Only add them if you just saw them scan it.", 16, Quiet, modifier = Modifier.fillMaxWidth())
         Field(name, "Nickname, only you see it", Modifier.focusRequester(focus), done = { save() }) { name = it }
         Big("Add them", on = name.isNotBlank(), tap = { save() })
-        Link("Cancel", tap = cancel)
+        Link(if (asking) "Don't add them" else "Cancel", tap = cancel)
     }
 }
 

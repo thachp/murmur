@@ -117,12 +117,13 @@ struct Tabs: View {
             #endif
             while !Task.isCancelled { streets.auto(position.here, model); try? await Task.sleep(for: .seconds(20)) }
         }
+        .onChange(of: model.now.asking.count) { was, n in if n > was, !meeting { model.say("Someone scanned your code. Tap +, then Meet someone, to add them.") } }
         .onChange(of: model.saveMaps) { streets.again() }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { planning = true } }
-        .onAppear { if ["scan", "mycode", "met"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
+        .onAppear { if ["scan", "mycode", "met", "asked", "found"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
     }
@@ -177,7 +178,7 @@ struct Tabs: View {
         .onDisappear { turned = false }
         .transition(.opacity).accessibilityAddTraits(.isModal)
     }
-    private var codeNearby: Bool { !model.now.nearby.isEmpty }
+    private var codeNearby: Bool { !model.now.nearby.isEmpty || !model.now.asking.isEmpty }
     private func choice(_ name: String, _ icon: String, on: Bool = true, _ go: @escaping () -> Void) -> some View {
         Button { menu = false; go() } label: {
             VStack(spacing: 6) { Image(systemName: icon).font(.title2).frame(height: 28); Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center) }

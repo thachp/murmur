@@ -1669,10 +1669,22 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func meetAgain(code: String, name: String) throws 
     
     /**
+     * `meet` or, with `again`, `meet_again`, for a code just scanned. `back`: also ask them to add us,
+     * which tells them our name. Not in high-risk mode.
+     */
+    func meetScanned(code: String, name: String, again: Bool, ticket: String?, back: Bool) throws  -> Added
+    
+    /**
      * Go to another crowd without closing the app. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
     func moveTo(crowd: String?) throws 
+    
+    /**
+     * Our code with our name, and a secret with which whoever scans it can ask to be added too.
+     * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
+     */
+    func myQr() throws  -> String
     
     /**
      * The photo in this message, or None while it isn't all here.
@@ -1723,6 +1735,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func sendPhoto(jpeg: Data, to: String?, re: String?) throws  -> UInt32
     
+    /**
+     * What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
+     */
+    func setName(name: String) throws 
+    
     func setPassphrase(pass: String) throws 
     
     /**
@@ -1735,6 +1752,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * How Bluetooth is doing; the answer arrives as a note.
      */
     func status() 
+    
+    /**
+     * Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
+     */
+    func turnDown(code: String) throws 
     
     func unlock(pass: String)  -> Unlocked
     
@@ -1929,6 +1951,24 @@ open func meetAgain(code: String, name: String)throws   {try rustCallWithError(F
 }
     
     /**
+     * `meet` or, with `again`, `meet_again`, for a code just scanned. `back`: also ask them to add us,
+     * which tells them our name. Not in high-risk mode.
+     */
+open func meetScanned(code: String, name: String, again: Bool, ticket: String?, back: Bool)throws  -> Added  {
+    return try  FfiConverterTypeAdded_lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_meet_scanned(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(name),
+        FfiConverterBool.lower(again),
+        FfiConverterOptionString.lower(ticket),
+        FfiConverterBool.lower(back),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Go to another crowd without closing the app. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
@@ -1939,6 +1979,19 @@ open func moveTo(crowd: String?)throws   {try rustCallWithError(FfiConverterType
         FfiConverterOptionString.lower(crowd),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Our code with our name, and a secret with which whoever scans it can ask to be added too.
+     * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
+     */
+open func myQr()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_my_qr(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -2063,6 +2116,18 @@ open func sendPhoto(jpeg: Data, to: String?, re: String?)throws  -> UInt32  {
 })
 }
     
+    /**
+     * What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
+     */
+open func setName(name: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_set_name(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
 open func setPassphrase(pass: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_set_passphrase(
@@ -2092,6 +2157,18 @@ open func status()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_status(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
+     */
+open func turnDown(code: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_turn_down(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 }
 }
@@ -2711,6 +2788,63 @@ public func FfiConverterTypeAlert_lift(_ buf: RustBuffer) throws -> Alert {
 #endif
 @Sendable public func FfiConverterTypeAlert_lower(_ value: Alert) -> RustBuffer {
     return FfiConverterTypeAlert.lower(value)
+}
+
+
+/**
+ * `name`: what they call themselves, or empty.
+ */
+public struct Asking: Equatable, Hashable {
+    public var code: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, name: String) {
+        self.code = code
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Asking: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAsking: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Asking {
+        return
+            try Asking(
+                code: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Asking, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsking_lift(_ buf: RustBuffer) throws -> Asking {
+    return try FfiConverterTypeAsking.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAsking_lower(_ value: Asking) -> RustBuffer {
+    return FfiConverterTypeAsking.lower(value)
 }
 
 
@@ -3693,6 +3827,10 @@ public struct Snapshot: Equatable, Hashable {
     public var quiet: UInt64?
     public var myCode: String
     /**
+     * What we call ourselves, or empty. Only goes into `Phone::my_qr`.
+     */
+    public var myName: String
+    /**
      * None in the open crowd.
      */
     public var crowd: String?
@@ -3701,6 +3839,10 @@ public struct Snapshot: Equatable, Hashable {
      * Codes shown by people next to us whom we haven't met.
      */
     public var nearby: [String]
+    /**
+     * They scanned our code and wait for us to add them.
+     */
+    public var asking: [Asking]
     public var chat: [Line]
     /**
      * The public chat, where anyone in the crowd can write.
@@ -3720,11 +3862,17 @@ public struct Snapshot: Equatable, Hashable {
          * We've gone quiet after becoming someone new, until then.
          */quiet: UInt64?, myCode: String, 
         /**
+         * What we call ourselves, or empty. Only goes into `Phone::my_qr`.
+         */myName: String, 
+        /**
          * None in the open crowd.
          */crowd: String?, contacts: [Contact], 
         /**
          * Codes shown by people next to us whom we haven't met.
-         */nearby: [String], chat: [Line], 
+         */nearby: [String], 
+        /**
+         * They scanned our code and wait for us to add them.
+         */asking: [Asking], chat: [Line], 
         /**
          * The public chat, where anyone in the crowd can write.
          */posts: [Line], alerts: [Alert], plans: [Plan], 
@@ -3738,9 +3886,11 @@ public struct Snapshot: Equatable, Hashable {
         self.need = need
         self.quiet = quiet
         self.myCode = myCode
+        self.myName = myName
         self.crowd = crowd
         self.contacts = contacts
         self.nearby = nearby
+        self.asking = asking
         self.chat = chat
         self.posts = posts
         self.alerts = alerts
@@ -3771,9 +3921,11 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 need: FfiConverterUInt32.read(from: &buf), 
                 quiet: FfiConverterOptionUInt64.read(from: &buf), 
                 myCode: FfiConverterString.read(from: &buf), 
+                myName: FfiConverterString.read(from: &buf), 
                 crowd: FfiConverterOptionString.read(from: &buf), 
                 contacts: FfiConverterSequenceTypeContact.read(from: &buf), 
                 nearby: FfiConverterSequenceString.read(from: &buf), 
+                asking: FfiConverterSequenceTypeAsking.read(from: &buf), 
                 chat: FfiConverterSequenceTypeLine.read(from: &buf), 
                 posts: FfiConverterSequenceTypeLine.read(from: &buf), 
                 alerts: FfiConverterSequenceTypeAlert.read(from: &buf), 
@@ -3790,9 +3942,11 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.need, into: &buf)
         FfiConverterOptionUInt64.write(value.quiet, into: &buf)
         FfiConverterString.write(value.myCode, into: &buf)
+        FfiConverterString.write(value.myName, into: &buf)
         FfiConverterOptionString.write(value.crowd, into: &buf)
         FfiConverterSequenceTypeContact.write(value.contacts, into: &buf)
         FfiConverterSequenceString.write(value.nearby, into: &buf)
+        FfiConverterSequenceTypeAsking.write(value.asking, into: &buf)
         FfiConverterSequenceTypeLine.write(value.chat, into: &buf)
         FfiConverterSequenceTypeLine.write(value.posts, into: &buf)
         FfiConverterSequenceTypeAlert.write(value.alerts, into: &buf)
@@ -3869,6 +4023,91 @@ public func FfiConverterTypeSquare_lift(_ buf: RustBuffer) throws -> Square {
 @Sendable public func FfiConverterTypeSquare_lower(_ value: Square) -> RustBuffer {
     return FfiConverterTypeSquare.lower(value)
 }
+
+
+/**
+ * What happened after scanning someone. They're added in every case.
+ */
+
+public enum Added: Equatable, Hashable {
+    
+    /**
+     * Their phone asks them to add us too.
+     */
+    case asked
+    /**
+     * They still have to scan our code.
+     */
+    case scanBack
+    /**
+     * They're in another crowd, so we can't reach each other.
+     */
+    case elsewhere
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Added: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdded: FfiConverterRustBuffer {
+    typealias SwiftType = Added
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Added {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .asked
+        
+        case 2: return .scanBack
+        
+        case 3: return .elsewhere
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Added, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .asked:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .scanBack:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .elsewhere:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdded_lift(_ buf: RustBuffer) throws -> Added {
+    return try FfiConverterTypeAdded.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAdded_lower(_ value: Added) -> RustBuffer {
+    return FfiConverterTypeAdded.lower(value)
+}
+
 
 
 /**
@@ -4266,9 +4505,9 @@ public func FfiConverterTypeResumed_lift(_ buf: RustBuffer) throws -> Resumed {
 public enum Scanned: Equatable, Hashable {
     
     /**
-     * Someone's contact code.
+     * Someone's contact code. `name`: what they call themselves, or empty. `ticket`: for `meet_scanned`.
      */
-    case person(code: String
+    case person(code: String, name: String, ticket: String?
     )
     /**
      * An invitation to a crowd.
@@ -4297,7 +4536,7 @@ public struct FfiConverterTypeScanned: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .person(code: try FfiConverterString.read(from: &buf)
+        case 1: return .person(code: try FfiConverterString.read(from: &buf), name: try FfiConverterString.read(from: &buf), ticket: try FfiConverterOptionString.read(from: &buf)
         )
         
         case 2: return .crowd(code: try FfiConverterString.read(from: &buf)
@@ -4313,9 +4552,11 @@ public struct FfiConverterTypeScanned: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .person(code):
+        case let .person(code,name,ticket):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(code, into: &buf)
+            FfiConverterString.write(name, into: &buf)
+            FfiConverterOptionString.write(ticket, into: &buf)
             
         
         case let .crowd(code):
@@ -4814,6 +5055,31 @@ fileprivate struct FfiConverterSequenceTypeAlert: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAsking: FfiConverterRustBuffer {
+    typealias SwiftType = [Asking]
+
+    public static func write(_ value: [Asking], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAsking.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Asking] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Asking]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAsking.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBit: FfiConverterRustBuffer {
     typealias SwiftType = [Bit]
 
@@ -4981,6 +5247,9 @@ public func newCrowdCode() -> String  {
     )
 })
 }
+/**
+ * Someone's code and nothing else: no name, and they won't hear that it was scanned. See `Phone::my_qr`.
+ */
 public func personQr(code: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -5140,7 +5409,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_new_crowd_code() != 10613) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_func_person_qr() != 57772) {
+    if (uniffi_murmur_phone_checksum_func_person_qr() != 64783) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_read_qr() != 24081) {
@@ -5200,7 +5469,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_meet_again() != 28422) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_meet_scanned() != 27830) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_move_to() != 28568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_my_qr() != 59358) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_photo() != 1887) {
@@ -5233,6 +5508,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_send_photo() != 58634) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_set_name() != 41326) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_set_passphrase() != 10941) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5240,6 +5518,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_status() != 22088) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_turn_down() != 2478) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_unlock() != 15000) {

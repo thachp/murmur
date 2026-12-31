@@ -52,6 +52,7 @@ struct Options: View {
             List {
                 Group {
                 Section { Toggle("High-risk mode", isOn: $model.highRisk) } footer: { Text("Hold to wipe on every screen, no public chat.").foregroundStyle(Color.quiet) }
+                if !model.highRisk { Section { MyName() } footer: { Text("Filled in for people you meet by scanning. Nobody else sees it.").foregroundStyle(Color.quiet) } }
                 Section {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }.foregroundStyle(Color.sky)
@@ -100,7 +101,9 @@ struct Meet: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var mine = false
-    @State private var found: String?
+    @State private var found: Person?
+    /// The code on the screen, with our name and a fresh secret.
+    @State private var card: String?
     @State private var laptop = false
     @State private var cheering = false
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -112,7 +115,8 @@ struct Meet: View {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).background(Color.raised, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close")
             }
             .padding(16)
-            if let found { Name(code: found) { self.found = nil; mine = true; cheer() } cancel: { self.found = nil } }
+            if let found { Name(who: found, asking: false) { scanned($0) } cancel: { self.found = nil } }
+            else if let a = model.now.asking.first { Name(who: Person(code: a.code, name: a.name), asking: true) { _ in finish() } cancel: { Task { await model.act { try $0.turnDown(code: a.code) } } }.id(a.code) }
             else if mine { code } else { scan }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -128,7 +132,8 @@ struct Meet: View {
         .sensoryFeedback(.success, trigger: cheering) { _, on in on }
         .onChange(of: model.now.locked) { _, l in if l { dismiss() } }
         #if DEBUG
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "mycode" { mine = true } }
+        .onAppear { if ["mycode", "asked"].contains(UserDefaults.standard.string(forKey: "demo")) { mine = true } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "found" { found = Person(code: "x", name: "Liz") } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "met" { mine = true; Task { try? await Task.sleep(for: .seconds(2)); cheer() } } }
         #endif
     }
@@ -140,11 +145,25 @@ struct Meet: View {
         Task { try? await Task.sleep(for: .seconds(1.3)); withAnimation { cheering = false } }
     }
 
+    private func scanned(_ a: Added) {
+        found = nil
+        switch a {
+        case .asked: finish()
+        case .scanBack: mine = true; cheer()
+        case .elsewhere: dismiss()
+        }
+    }
+    /// Both are done, unless someone else is waiting.
+    private func finish() {
+        cheer()
+        Task { try? await Task.sleep(for: .seconds(model.highRisk ? 0 : 1.3)); if model.now.asking.isEmpty && found == nil { dismiss() } }
+    }
+
     private var scan: some View {
         VStack(spacing: 16) {
             Lens { t in
                 switch readQr(text: t) {
-                case .person(let c): if c == model.now.myCode { model.say("That's your own code.") } else { found = c }
+                case .person(let c, let n, let t): if c == model.now.myCode { model.say("That's your own code.") } else { found = Person(code: c, name: n, ticket: t) }
                 case .crowd: model.say(model.now.crowd == nil ? "That's a crowd invitation. Tap +, then Start or join a crowd." : "That's a crowd invitation. You're already in a crowd.")
                 case .other: model.say("That isn't a Crowdhum code.")
                 }
@@ -155,7 +174,7 @@ struct Meet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Shown nearby. Does every letter match their screen?").font(.subheadline.weight(.semibold))
                     Text(spaced(c)).font(.callout.monospaced())
-                    Button("It matches") { found = c }.buttonStyle(Small())
+                    Button("It matches") { found = Person(code: c, name: "") }.buttonStyle(Small())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -166,8 +185,9 @@ struct Meet: View {
     private var code: some View {
         ScrollView {
             VStack(spacing: 20) {
-                QR(text: personQr(code: model.now.myCode)).frame(maxWidth: 300).padding(.top, 40)
-                Text("Let them scan this, face to face").foregroundStyle(Color.quiet)
+                if !model.highRisk { MyName().padding(.horizontal, 16).background(Color.panel, in: .rect(cornerRadius: 14)) }
+                if let card { QR(text: card).frame(maxWidth: 300) } else { ProgressView().frame(width: 300, height: 300) }
+                Text(model.highRisk ? "Let them scan this, face to face" : "Let them scan this, face to face. Then you tap Add too.").foregroundStyle(Color.quiet).multilineTextAlignment(.center)
                 if laptop {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Sent to laptops nearby. Every letter must match on their screen:").font(.subheadline)
@@ -186,26 +206,62 @@ struct Meet: View {
             }
             .padding(.horizontal, 24)
         }
+        // A new secret now and then, and at once when the name changes.
+        .task(id: "\(model.now.myName) \(model.highRisk)") {
+            let plain = personQr(code: model.now.myCode)
+            while !Task.isCancelled {
+                card = model.highRisk ? plain : await model.act { try $0.myQr() } ?? plain
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+    }
+}
+
+/// Someone whose code we have.
+private struct Person { let code: String, name: String; var ticket: String? }
+
+/// What we call ourselves. Goes into our code and nowhere else.
+struct MyName: View {
+    @Environment(Model.self) private var model
+    @State private var name = ""
+    @FocusState private var typing: Bool
+    private var new: Bool { name.trimmingCharacters(in: .whitespacesAndNewlines) != model.now.myName }
+    var body: some View {
+        HStack {
+            TextField("Your name, so they needn't type it", text: $name).autocorrectionDisabled().textContentType(.givenName).focused($typing).submitLabel(.done).onSubmit(save)
+            if new { Button("Save", action: save).buttonStyle(Small()) }
+        }
+        .frame(minHeight: 52)
+        .onChange(of: model.now.myName, initial: true) { _, n in name = n }
+    }
+    private func save() {
+        typing = false
+        let n = name
+        if new { Task { await model.act { try $0.setName(name: n) } } }
     }
 }
 
 private struct Name: View {
     @Environment(Model.self) private var model
-    let code: String
-    let done: () -> Void, cancel: () -> Void
+    let who: Person
+    /// They scanned us, rather than we them.
+    let asking: Bool
+    let done: (Added) -> Void, cancel: () -> Void
     @State private var name = ""
     @State private var twice = false
     @FocusState private var typing: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("What will you call them?").font(.title2.bold())
+            Text(asking ? "\(who.name.isEmpty ? "Someone" : who.name) scanned your code" : who.name.isEmpty ? "What will you call them?" : "Add \(who.name)?").font(.title2.bold())
+            if asking { Text("Only add them if you just saw them scan it.").foregroundStyle(Color.quiet) }
             TextField("Nickname, only you see it", text: $name).autocorrectionDisabled().focused($typing).onSubmit { save() }
                 .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
             Button("Add them") { save() }.buttonStyle(Big()).disabled(name.isEmpty)
-            Button("Cancel", action: cancel).frame(maxWidth: .infinity, minHeight: 44)
+            Button(asking ? "Don't add them" : "Cancel", action: cancel).frame(maxWidth: .infinity, minHeight: 44)
             Spacer()
         }
-        .padding(20).onAppear { typing = true }
+        // With a name filled in, one tap is enough.
+        .padding(20).onAppear { name = who.name; typing = who.name.isEmpty }
         // One person must never count as two, or they could confirm a warning alone.
         .confirmationDialog("You already know someone called \(name). Is this the same person? They get a new code when they erase Crowdhum, or when it closes without a lock in high-risk mode.", isPresented: $twice, titleVisibility: .visible) {
             Button("Same person, new code") { save(again: true) }
@@ -213,10 +269,22 @@ private struct Name: View {
         }
     }
     private func save(again: Bool = false) {
-        let (c, n) = (code, name)
+        let (c, n, ticket, back) = (who.code, name, who.ticket, !model.highRisk)
         let same = n.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !again, model.now.contacts.contains(where: { $0.name.lowercased() == same && $0.code != c }) { twice = true; return }
-        Task { if await model.act({ again ? try $0.meetAgain(code: c, name: n) : try $0.meet(code: c, name: n) }) != nil { model.say("\(n) is added. Now let them scan yours."); done() } }
+        Task {
+            if asking {
+                if await model.act({ again ? try $0.meetAgain(code: c, name: n) : try $0.meet(code: c, name: n) }) != nil { model.say("You and \(n) have added each other."); done(.asked) }
+            } else if let got = await model.act({ try $0.meetScanned(code: c, name: n, again: again, ticket: ticket, back: back) }) {
+                let text = switch got {
+                case .asked: "\(n) is added. Now they tap Add on their phone."
+                case .scanBack: "\(n) is added. Now let them scan yours."
+                case .elsewhere: "\(n) is added, but you're in different crowds. Join the same one to reach each other."
+                }
+                model.say(text)
+                done(got)
+            }
+        }
     }
 }
 
