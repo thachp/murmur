@@ -213,7 +213,8 @@ friends, can't be confirmed, and never make a sound. A message is delivered to
 people who are connected within about an hour, and erased after 3 hours. The other
 person can still copy or photograph it.
 
-The phone apps also have a **public chat**, for people you haven't met:
+The phone apps also have a **public chat**, for people you haven't met. "Chat with people nearby" on the
+first screen goes straight there, without a code:
 
 - Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with murmur.
 - Your messages there aren't tied to you. They're signed with a passing key, shown to others as

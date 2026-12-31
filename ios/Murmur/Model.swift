@@ -9,6 +9,8 @@ final class Model {
     var running = false
     var starting = false
     var tab = Tab.around
+    /// Came in to chat with people nearby, so chat begins in public.
+    var nearby = false
     var note: String?
     /// The bottom bar makes room for the keyboard.
     var typing = false
@@ -53,8 +55,9 @@ final class Model {
         let eyes = Eyes(model: self)
         do {
             phone = try await onWork { try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep, antenna: nil) }
+            nearby = crowd == nil && !highRisk
             running = true
-            tab = .people
+            tab = nearby ? .chat : .people
             UIApplication.shared.isIdleTimerDisabled = stayAwake
         } catch { tell(error) }
     }

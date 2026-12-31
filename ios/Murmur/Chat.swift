@@ -117,6 +117,7 @@ struct Chat: View {
             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
+        .onChange(of: model.nearby, initial: true) { _, on in if on, !model.highRisk { to = .anyone } }
         .onChange(of: looking, initial: true) { _, l in if let l { Task { await model.read(l) } } }
         .onChange(of: typing) { _, on in model.typing = on }
         .onDisappear { model.typing = false; ear.cancel() }

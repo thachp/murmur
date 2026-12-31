@@ -19,9 +19,14 @@ struct Welcome: View {
                     Button("Scan an invitation") { scanning = true }.buttonStyle(Big(fill: .raised, text: .paper))
                     Button("Go back") { joining = false; code = "" }.frame(minHeight: 44)
                 } else {
-                    Button("Join with a crowd code") { joining = true }.buttonStyle(Big())
+                    // In high-risk mode there's no public chat, and a crowd with a code is safer.
+                    if !model.highRisk {
+                        Button { go(nil) } label: { Label("Chat with people nearby", systemImage: "globe").font(.title3.bold()).padding(.vertical, 8) }.buttonStyle(Big(fill: .sky, text: .onSky))
+                        Text("No code needed. Anyone near you with murmur can read it.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.bottom, 22)
+                    }
+                    Button("Join with a crowd code") { joining = true }.buttonStyle(model.highRisk ? Big() : Big(fill: .raised, text: .paper))
                     Button("Start a new crowd") { go(newCrowdCode()) }.buttonStyle(Big(fill: .raised, text: .paper))
-                    Button("Open crowd, visible to anyone with murmur") { go(nil) }.font(.subheadline).frame(minHeight: 44)
+                    if model.highRisk { Button("Open crowd, visible to anyone with murmur") { go(nil) }.font(.subheadline).frame(minHeight: 44) }
                     Stepper(value: $need, in: 2...6) {
                         VStack(alignment: .leading) { Text("\(need) people to confirm a warning") }
                     }

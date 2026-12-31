@@ -25,6 +25,8 @@ object Model {
     var running by mutableStateOf(false)
     var starting by mutableStateOf(false)
     var tab by mutableStateOf(Tab.AROUND)
+    /** Came in to chat with people nearby, so chat begins in public. */
+    var nearby = false
     var note by mutableStateOf<String?>(null)
     /** Closed earlier with a passphrase set; it has to be typed to go on. */
     var waiting by mutableStateOf(false)
@@ -75,8 +77,9 @@ object Model {
         try {
             val c = Chip(app)
             phone = withContext(work) { Phone.start(crowd, need.toUInt(), Eyes, Safe.keep(app), c) }
+            nearby = crowd == null && !highRisk
+            tab = if (nearby) Tab.CHAT else Tab.PEOPLE
             up(c)
-            tab = Tab.PEOPLE
         } catch (e: Exception) { tell(e) }
         starting = false
     }

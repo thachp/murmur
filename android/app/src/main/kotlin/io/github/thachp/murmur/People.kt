@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -210,9 +211,14 @@ fun Welcome() {
                 Big("Scan an invitation", Raised, Paper) { scanning = true }
                 Link("Go back") { joining = false; code = "" }
             } else {
-                Big("Join with a crowd code") { joining = true }
+                // In high-risk mode there's no public chat, and a crowd with a code is safer.
+                if (!m.highRisk) {
+                    Big("Chat with people nearby", Sky, OnSky, icon = Icons.Filled.Public, modifier = Modifier.heightIn(min = 68.dp)) { go(null) }
+                    Say("No code needed. Anyone near you with murmur can read it.", 15, Quiet, modifier = Modifier.padding(bottom = 22.dp))
+                }
+                Big("Join with a crowd code", if (m.highRisk) Paper else Raised, if (m.highRisk) Ink else Paper) { joining = true }
                 Big("Start a new crowd", Raised, Paper) { go(newCrowdCode()) }
-                Link("Open crowd, visible to anyone with murmur") { go(null) }
+                if (m.highRisk) Link("Open crowd, visible to anyone with murmur") { go(null) }
                 Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Say("$need people to confirm a warning", modifier = Modifier.weight(1f))
                     Small("\u2212", on = need > 2) { need-- }

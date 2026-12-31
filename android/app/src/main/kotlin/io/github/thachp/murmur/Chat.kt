@@ -53,7 +53,7 @@ private fun tags(text: String): Set<String> = if ('#' in text) splitTags(text).m
 fun Chat() {
     val now = Model.now
     val still = Model.highRisk
-    var to by remember { mutableStateOf<To>(if (Main.demo == "public") To.Anyone else To.Met) }
+    var to by remember { mutableStateOf<To>(if (Main.demo == "public" || (Model.nearby && !Model.highRisk)) To.Anyone else To.Met) }
     // Only messages with this hashtag.
     var tag by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
