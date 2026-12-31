@@ -36,6 +36,9 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 - **Street map.** One tap saves the streets around you, about 20 km across, for use without
   internet. The server that has the maps sees your internet address and that rough area.
   Anyone with the map can pass the file on. Wiping deletes it too.
+- **Type by speaking.** In Chat, hold the microphone while you talk, or tap to start and stop. The words
+  land in the message box to check before sending. It works without internet: the sound becomes text on
+  the phone and is never saved or sent. English only for now. Mistakes are common with noise around.
 - Warnings use squares of about 100 meters, worked out from the phone's own
   location. Laptops show the same squares as plain numbers.
 - **Become someone new** takes murmur off the air for about 20 minutes, by which time the iPhone
@@ -54,5 +57,7 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 - `ios/Murmur/Map/`: the map's look and lettering. Streets are © OpenStreetMap contributors (ODbL),
   cut from the daily maps of the [Protomaps](https://protomaps.com) project and drawn by
   [MapLibre](https://maplibre.org). `ios/map-style/make.mjs` makes `streets.json`.
+- `ios/Murmur/Voice/`: the speech files, from [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
+  Its code is in `vendor/tinyasr`, and runs in the shared core.
 - `ios/pictures.sh`: opens every screen on a simulated iPhone. GitHub runs it on
   each push.

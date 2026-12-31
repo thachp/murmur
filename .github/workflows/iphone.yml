@@ -3,7 +3,7 @@ name: iphone
 on:
   push:
     branches: ["**"]
-    paths: ["ios/**", "phone/**", "app/src/**", "src/**", "Cargo.*", ".github/workflows/iphone.yml"]
+    paths: ["ios/**", "phone/**", "app/src/**", "src/**", "vendor/**", "Cargo.*", ".github/workflows/iphone.yml"]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

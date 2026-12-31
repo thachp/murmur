@@ -28,7 +28,7 @@ Remove the old app first. That erases what's in it.
 
 ## How it's put together
 
-- The street map uses the files in `ios/Murmur/Map/`, shared with the iPhone app.
+- The street map and voice typing use the files in `ios/Murmur/Map/` and `ios/Murmur/Voice/`, shared with the iPhone app.
 - `phone/` (Rust): the shared rules and encryption. `phone/src/air.rs` is where Android's Bluetooth plugs in.
 - `android/app/src/main/kotlin/io/github/thachp/murmur/`: the screens, and `Chip.kt` for the Bluetooth.
   `kotlin/uniffi/` is generated; run `android/make-bridge.sh` after changing `phone/src`.
