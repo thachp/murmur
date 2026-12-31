@@ -176,6 +176,7 @@ extension Model {
     func demo() -> Bool {
         let args = UserDefaults.standard
         if args.string(forKey: "autostart") != nil {
+            if let f = args.string(forKey: "speech") { Task.detached { Ear.tryVoice(f) } }
             Task { await start(crowd: newCrowdCode(), need: 2); print("murmur core started: \(running)") }
             return true
         }

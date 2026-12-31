@@ -26,7 +26,7 @@ final class Ear {
             try s.setActive(true)
             let from = engine.inputNode.outputFormat(forBus: 0)
             guard from.sampleRate > 0, let h = Heard(from: from) else { return model.say("The microphone didn't start.") }
-            engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: from) { b, _ in h.take(b) }
+            engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: from, block: h.block())
             heard = h
             try engine.start()
         } catch { end(); return model.say("The microphone didn't start.") }
@@ -34,13 +34,23 @@ final class Ear {
         seconds = 0
         // Ready by the time they've finished speaking.
         voice = Task.detached(priority: .userInitiated) {
-            guard let w = Bundle.main.path(forResource: "words", ofType: "pack"), let s = Bundle.main.path(forResource: "speech", ofType: "pack") else { throw Oops.Say(text: "The files for voice typing are missing.") }
-            return try Voice.load(words: w, speech: s)
+            try Self.load()
         }
         clock = Task {
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; seconds += 1; if seconds >= Self.longest { return full() } }
         }
     }
+    private nonisolated static func load() throws -> Voice {
+        guard let w = Bundle.main.path(forResource: "words", ofType: "pack"), let s = Bundle.main.path(forResource: "speech", ofType: "pack") else { throw Oops.Say(text: "The files for voice typing are missing.") }
+        return try Voice.load(words: w, speech: s)
+    }
+    #if DEBUG
+    /// For the simulated phone, which has no voice to listen to: a sound file in, a text file out.
+    nonisolated static func tryVoice(_ path: String) {
+        let said = (try? Data(contentsOf: URL(filePath: path))).map { d in (try? load().text(sound: d.dropFirst(78), language: "en")) ?? "failed" } ?? "no file"
+        try? said.write(toFile: path + ".txt", atomically: true, encoding: .utf8)
+    }
+    #endif
     /// Stop listening. The words, or nil if there weren't any.
     func finish(_ model: Model) async -> String? {
         guard doing == .listening, let voice, let sound = heard?.done() else { return nil }
@@ -72,6 +82,8 @@ private final class Heard: @unchecked Sendable {
     private let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
     private let change: AVAudioConverter
     init?(from: AVAudioFormat) { guard let c = AVAudioConverter(from: from, to: to) else { return nil }; change = c }
+    /// Made here, so it isn't tied to the screen's thread. It runs on the audio system's.
+    func block() -> AVAudioNodeTapBlock { { b, _ in self.take(b) } }
     func take(_ b: AVAudioPCMBuffer) {
         guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * 16_000 / b.format.sampleRate) + 64) else { return }
         var given = false
