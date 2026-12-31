@@ -178,7 +178,7 @@ private fun RowScope.Item(t: Tab, name: String, on: ImageVector, off: ImageVecto
 }
 /** Something new: a message, or someone nearby showing their code. */
 @Composable
-fun Dot(size: Int, modifier: Modifier) = Box(modifier.size(size.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
+fun Dot(size: Int, modifier: Modifier, fill: Color = Paper) = Box(modifier.size(size.dp).background(fill, CircleShape).border(2.dp, Ink, CircleShape))
 private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clickable(role = role, onClick = tap).semantics { selected = on }
 
 /** Right above the thumb, with the warning biggest, as it can't wait. */

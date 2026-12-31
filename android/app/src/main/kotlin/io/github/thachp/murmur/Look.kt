@@ -96,11 +96,11 @@ fun Header(title: String, under: String) = Row(Modifier.fillMaxWidth().padding(s
     if (Model.highRisk) { Spacer(Modifier.width(8.dp)); HoldToWipe() }
 }
 
-/** The cog. */
+/** The cog. `plain`: without the circle, where it's next to other circles. */
 @Composable
-private fun Modes() {
+fun Modes(plain: Boolean = false) {
     var open by remember { mutableStateOf(Main.demo == "settings") }
-    Box(Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Settings" }, Alignment.Center) { Icon(Icons.Filled.Settings, null, tint = Paper) }
+    Box(Modifier.size(46.dp).clip(CircleShape).background(if (plain) Color.Transparent else Raised).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Settings" }, Alignment.Center) { Icon(Icons.Filled.Settings, null, tint = if (plain) Quiet else Paper) }
     if (open) Options { open = false }
 }
 

@@ -210,7 +210,8 @@ struct Tabs: View {
 /// Someone nearby is showing their code.
 struct Dot: View {
     let size: CGFloat
-    var body: some View { Circle().fill(Color.paper).frame(width: size, height: size).overlay { Circle().stroke(Color.ink, lineWidth: 2) } }
+    var fill = Color.paper
+    var body: some View { Circle().fill(fill).frame(width: size, height: size).overlay { Circle().stroke(Color.ink, lineWidth: 2) } }
 }
 /// Impossible to miss, since no warnings get through.
 struct Hushed: View {

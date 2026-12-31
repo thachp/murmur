@@ -51,20 +51,35 @@ struct Chat: View {
     var body: some View {
         let lines = lines, tagged = tagged, still = reduce || model.highRisk
         VStack(spacing: 0) {
-            Header(title: "Chat", under: said.isEmpty ? "None yet" : said.count == 1 ? "1 message" : "\(said.count) messages")
-            row {
-                chip("Everyone you've met", on: to == .met, icon: "person.3.fill", new: to != .met && model.now.unread.contains("")) { go(.met) }
-                // Strangers could use it to send people into a trap, so not when that matters.
-                if !model.highRisk { chip("Public", on: to == .anyone, icon: "globe", title: true) { go(.anyone) } }
-                ForEach(model.now.contacts) { c in chip(c.name, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
-            }
-            if !tagged.isEmpty || tag != nil {
-                row {
-                    if let tag, !tagged.contains(tag) { label(tag) }
-                    ForEach(tagged, id: \.self) { label($0) }
+            // The wipe button has to be easy to hit, so it isn't squeezed in next to the people.
+            if model.highRisk { HStack { Spacer(); Modes(); HoldToWipe() }.padding(.horizontal, 20).padding(.top, 8) }
+            HStack(alignment: .top, spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 4) {
+                        face("Everyone", icon: "person.3.fill", on: to == .met, new: to != .met && model.now.unread.contains(""), spoken: "Everyone you've met") { go(.met) }
+                        // Strangers could use it to send people into a trap, so not when that matters.
+                        if !model.highRisk { face("Public", icon: "globe", on: to == .anyone) { go(.anyone) } }
+                        ForEach(model.now.contacts) { c in face(c.name, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
+                    }
+                    .padding(.leading, 8).padding(.trailing, 20)
                 }
+                .scrollIndicators(.hidden)
+                // More people than fit fade out, rather than being cut off.
+                .mask { HStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20) } }
+                if !model.highRisk { Modes(plain: true).padding(.top, 4).padding(.horizontal, 8) }
             }
+            .padding(.top, 8).padding(.bottom, 10)
             Divider()
+            if !tagged.isEmpty || tag != nil {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) {
+                        if let tag, !tagged.contains(tag) { label(tag) }
+                        ForEach(tagged, id: \.self) { label($0) }
+                    }
+                    .padding(.horizontal, 8)
+                }
+                .scrollIndicators(.hidden)
+            }
             ScrollView {
                 LazyVStack(spacing: 12) {
                     if lines.isEmpty { Text(empty).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 30) }
@@ -193,22 +208,25 @@ struct Chat: View {
         if model.now.contacts.isEmpty { return "Meet someone first: tap +, then Meet someone." }
         return to == .met ? "Only people you've met can read this. Messages are erased after 3 hours." : "Only the two of you can read this. Messages are erased after 3 hours."
     }
-    private func row(@ViewBuilder _ chips: () -> some View) -> some View {
-        ScrollView(.horizontal) { HStack(spacing: 8, content: chips).padding(.horizontal, 16) }.scrollIndicators(.hidden).padding(.bottom, 12)
-    }
-    private func chip(_ name: String, on: Bool, icon: String? = nil, title: Bool = false, new: Bool = false, tap: @escaping () -> Void) -> some View {
+    /// Someone to talk to: a circle with a picture or their first letter, and the name under it.
+    private func face(_ name: String, icon: String? = nil, on: Bool, new: Bool = false, spoken: String? = nil, tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
-            HStack(spacing: 6) { if let icon { Image(systemName: icon) }; if icon == nil || title { Text(name) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.ink : Color.paper)
-                .background(on ? Color.paper : .clear, in: .capsule).overlay { if !on { Capsule().stroke(Color.edge) } }
-                .overlay(alignment: .topTrailing) { if new { Dot(size: 14).padding(1) } }
+            VStack(spacing: 5) {
+                Group { if let icon { Image(systemName: icon).font(.system(size: icon == "globe" ? 22 : 17)) } else { Text(name.prefix(1).uppercased()).font(.system(size: 20, weight: .semibold)) } }
+                    .foregroundStyle(Color.paper).frame(width: 48, height: 48).background(Color.raised, in: .circle)
+                    .overlay { if on { Circle().stroke(Color.sky, lineWidth: 2.5) } }
+                    .overlay(alignment: .topTrailing) { if new { Dot(size: 14, fill: .sky) } }
+                Text(name).font(.caption.weight(on ? .semibold : .regular)).foregroundStyle(on ? Color.paper : .quiet).lineLimit(1)
+            }
+            .padding(.top, 2).frame(width: 66).contentShape(.rect)
         }
-        .accessibilityLabel(new ? "\(name), new messages" : name).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityLabel((spoken ?? name) + (new ? ", new messages" : "")).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func label(_ t: String) -> some View {
         let on = tag == t
         return Button { tag = on ? nil : t } label: {
-            HStack(spacing: 6) { Text("#" + t).lineLimit(1); if on { Image(systemName: "xmark").font(.caption.bold()) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 36)
-                .foregroundStyle(on ? Color.onSky : .sky).background(on ? Color.sky : .raised, in: .capsule).padding(.vertical, 4).contentShape(.rect)
+            HStack(spacing: 6) { Text("#" + t).lineLimit(1); if on { Image(systemName: "xmark").font(.caption.bold()) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 10).frame(minHeight: 36)
+                .foregroundStyle(on ? Color.onSky : .sky).background(on ? Color.sky : .clear, in: .capsule).padding(.vertical, 4).contentShape(.rect)
         }
         .accessibilityLabel("Hashtag \(t)").accessibilityAddTraits(on ? .isSelected : [])
     }

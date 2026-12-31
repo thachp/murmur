@@ -48,10 +48,12 @@ struct Header: View {
 
 /// The cog.
 struct Modes: View {
+    /// Without the circle, where it's next to other circles.
+    var plain = false
     @State private var open = false
     var body: some View {
         Button { open = true } label: {
-            Image(systemName: "gearshape.fill").font(.system(size: 20)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(Color.raised, in: .circle)
+            Image(systemName: "gearshape.fill").font(.system(size: 20)).foregroundStyle(plain ? Color.quiet : .paper).frame(width: 44, height: 44).background(plain ? Color.clear : .raised, in: .circle).contentShape(.circle)
         }
         .accessibilityLabel("Settings")
         .sheet(isPresented: $open) { Options() }

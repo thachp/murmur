@@ -24,9 +24,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
@@ -127,14 +134,24 @@ fun Chat() {
         }
     }
     Column {
-        Header("Chat", if (said.isEmpty()) "None yet" else if (said.size == 1) "1 message" else "${said.size} messages")
-        Chips {
-            Chip("Everyone you've met", to == To.Met, Icons.Filled.Groups, new = to != To.Met && "" in now.unread) { go(To.Met) }
-            if (!still) Chip("Public", to == To.Anyone, Icons.Filled.Public, true) { go(To.Anyone) }
-            now.contacts.forEach { c -> Chip(c.name, to == To.One(c.code), new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
+        // The wipe button has to be easy to hit, so it isn't squeezed in next to the people.
+        if (still) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) { Modes(); HoldToWipe() }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)) {
+            // More people than fit fade out, rather than being cut off.
+            Row(Modifier.weight(1f).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+                drawContent()
+                val w = 20.dp.toPx()
+                drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+            }.horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 20.dp), Arrangement.spacedBy(4.dp)) {
+                Face("Everyone", to == To.Met, Icons.Filled.Groups, to != To.Met && "" in now.unread, "Everyone you've met") { go(To.Met) }
+                // Strangers could use it to send people into a trap, so not when that matters.
+                if (!still) Face("Public", to == To.Anyone, Icons.Filled.Public) { go(To.Anyone) }
+                now.contacts.forEach { c -> Face(c.name, to == To.One(c.code), new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
+            }
+            if (!still) Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp)) { Modes(plain = true) }
         }
-        if (tagged.isNotEmpty() || tag != null) Chips { (listOfNotNull(tag.takeIf { it !in tagged }) + tagged).forEach { t -> Label(t, tag == t) { tag = if (tag == t) null else t } } }
         HorizontalDivider()
+        if (tagged.isNotEmpty() || tag != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), Arrangement.spacedBy(4.dp)) { (listOfNotNull(tag.takeIf { it !in tagged }) + tagged).forEach { t -> Label(t, tag == t) { tag = if (tag == t) null else t } } }
         if (lines.isEmpty()) Say(when { tag != null -> "Nothing with this hashtag any more."; to == To.Anyone -> "No messages yet. They're erased after 3 hours."; now.contacts.isEmpty() -> "Meet someone first: tap +, then Meet someone."; to == To.Met -> "Only people you've met can read this. Messages are erased after 3 hours."; else -> "Only the two of you can read this. Messages are erased after 3 hours." },
             color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().then(away).padding(horizontal = 40.dp, vertical = 60.dp))
         // Another chat is another list, not lots of messages coming in.
@@ -184,18 +201,23 @@ fun Chat() {
     }
 }
 
+/** Someone to talk to: a circle with a picture or their first letter, and the name under it. */
 @Composable
-private fun Chips(chips: @Composable RowScope.() -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), content = chips)
-/** `title`: the name too, next to the icon. */
-@Composable
-private fun Chip(name: String, on: Boolean, icon: ImageVector? = null, title: Boolean = false, new: Boolean = false, tap: () -> Unit) = Box { Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).then(if (on) Modifier.background(Paper) else Modifier.border(1.dp, Edge, CircleShape)).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    if (icon != null) Icon(icon, if (title) null else name, Modifier.size(if (title) 20.dp else 26.dp), if (on) Ink else Paper)
-    if (icon == null || title) Say(name, 15, if (on) Ink else Paper, bold = true, lines = 1)
+private fun Face(name: String, on: Boolean, icon: ImageVector? = null, new: Boolean = false, spoken: String = name, tap: () -> Unit) = Column(
+    Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = tap).clearAndSetSemantics { contentDescription = if (new) "$spoken, new messages" else spoken; selected = on; role = Role.Button; onClick { tap(); true } }.padding(top = 2.dp, bottom = 2.dp),
+    Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+    Box {
+        Box(Modifier.size(50.dp).background(Raised, CircleShape).then(if (on) Modifier.border(2.5.dp, Sky, CircleShape) else Modifier), Alignment.Center) {
+            if (icon != null) Icon(icon, null, Modifier.size(26.dp), Paper)
+            // A whole character, even if it's an emoji.
+            else Say(if (name.isEmpty()) "" else String(Character.toChars(name.codePointAt(0))).uppercase(), 20, Paper, bold = true, lines = 1)
+        }
+        if (new) Dot(14, Modifier.align(Alignment.TopEnd), Sky)
+    }
+    Say(name, 12, if (on) Paper else Quiet, bold = on, lines = 1)
 }
-    if (new) Dot(14, Modifier.align(Alignment.TopEnd).semantics { contentDescription = "New messages" })
-}
 @Composable
-private fun Label(tag: String, on: Boolean, tap: () -> Unit) = Row(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (on) Sky else Raised).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun Label(tag: String, on: Boolean, tap: () -> Unit) = Row(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (on) Sky else Color.Transparent).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     Say("#$tag", 15, if (on) OnSky else Sky, bold = true, lines = 1)
     if (on) Icon(Icons.Filled.Close, null, Modifier.size(16.dp), OnSky)
 }
