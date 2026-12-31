@@ -131,6 +131,9 @@ struct StreetMap: UIViewRepresentable {
     var picked: Spot?
     /// Changing it brings the map back to where you are.
     let center: Int
+    var showing = false
+    /// Whether a warning is new here, so worth a pulse. True only once.
+    var fresh: (Alert) -> Bool = { _ in false }
     let tap: (Spot) -> Void
 
     func makeCoordinator() -> Drawer { Drawer(self) }
@@ -246,10 +249,24 @@ struct StreetMap: UIViewRepresentable {
             let p = MLNPointFeature()
             p.coordinate = map.here
             you.shape = p
+            if map.showing { for (spot, a) in map.marks where map.fresh(a) { pulse(m, spot, a) } }
             let r = 12
             grid.shape = MLNShapeCollectionFeature(shapes: (-r...r + 1).flatMap { i in
                 [[Spot(east: i, north: -r), Spot(east: i, north: r + 1)], [Spot(east: -r, north: i), Spot(east: r + 1, north: i)]].map { l in let c = l.map(corner); return MLNPolylineFeature(coordinates: c, count: 2) }
             })
+        }
+        private func pulse(_ m: MLNMapView, _ s: Spot, _ a: Alert) {
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            let v = UIView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+            v.center = m.convert(middle(s), toPointTo: m)
+            v.isUserInteractionEnabled = false
+            v.layer.cornerRadius = 10
+            v.layer.borderWidth = 4
+            v.layer.borderColor = UIColor(a.danger == .safe ? Color.mint : .amber).cgColor
+            m.addSubview(v)
+            UIView.animate(withDuration: 1, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                UIView.modifyAnimations(withRepeatCount: 3, autoreverses: false) { v.transform = .init(scaleX: 2.8, y: 2.8); v.alpha = 0 }
+            } completion: { _ in v.removeFromSuperview() }
         }
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let m = g.view as? MLNMapView else { return }

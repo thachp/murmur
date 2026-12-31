@@ -3,9 +3,15 @@ import SwiftUI
 struct Chat: View {
     @Environment(Model.self) private var model
     @Environment(\.scenePhase) private var phase
-    /// Nil: everyone we've met.
-    @State private var to: Contact?
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    /// Everyone we've met, anyone in the crowd, or one person by their code.
+    private enum To: Hashable { case met, anyone, one(String) }
+    @State private var to = To.met
+    /// Only messages with this hashtag.
+    @State private var tag: String?
     @State private var text = ""
+    /// What's typed stays with whom it was for, so it can't go to strangers by mistake.
+    @State private var drafts: [To: String] = [:]
     @FocusState private var typing: Bool
     @State private var ear = Ear()
 
@@ -17,9 +23,12 @@ struct Chat: View {
         var id: String { switch self { case .line(let l): "l" + l.id; case .alert(let a): "a" + a.id; case .plan(let p): "p" + p.id } }
         var at: UInt64 { switch self { case .line(let l): l.at; case .alert(let a): a.at; case .plan(let p): p.at } }
     }
+    private var person: Contact? { if case .one(let c) = to { model.now.contacts.first { $0.code == c } } else { nil } }
+    private var said: [Line] { to == .anyone ? model.now.posts : model.now.chat.filter { $0.only == person?.name } }
     private var lines: [Entry] {
-        var all = model.now.chat.filter { $0.only == to?.name }.map(Entry.line)
-        if to == nil {
+        if let tag { return said.filter { tags(in: $0.text).contains(tag) }.map(Entry.line) }
+        var all = said.map(Entry.line)
+        if to == .met {
             // A stranger's only once confirmed, or anyone could fill the chat.
             let met = Set(model.now.contacts.map(\.name))
             func ours(_ from: String, _ sure: Bool) -> Bool { sure || from.isEmpty || met.contains(from) }
@@ -28,40 +37,61 @@ struct Chat: View {
         }
         return all.sorted { $0.at < $1.at }
     }
+    /// Hashtags in use here, those from the most people first, so one person can't fill the row.
+    private var tagged: [String] {
+        var by: [String: (people: Set<String>, last: UInt64)] = [:]
+        for l in said { for t in tags(in: l.text) { by[t, default: ([], 0)].people.insert(l.from); by[t]!.last = max(by[t]!.last, l.at) } }
+        return by.sorted { ($0.value.people.count, $0.value.last, $0.key) > ($1.value.people.count, $1.value.last, $1.key) }.prefix(8).map(\.key)
+    }
 
     var body: some View {
+        let lines = lines, tagged = tagged, still = reduce || model.highRisk
         VStack(spacing: 0) {
             Header(title: "Chat", under: "Erased after 3 hours")
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    chip("Everyone you've met", nil, icon: "person.3.fill")
-                    ForEach(model.now.contacts) { chip($0.name, $0) }
-                }
-                .padding(.horizontal, 16)
+            row {
+                chip("Everyone you've met", on: to == .met, icon: "person.3.fill") { go(.met) }
+                // Strangers could use it to send people into a trap, so not when that matters.
+                if !model.highRisk { chip("Public", on: to == .anyone, icon: "globe", title: true) { go(.anyone) } }
+                ForEach(model.now.contacts) { c in chip(c.name, on: to == .one(c.code)) { go(.one(c.code)) } }
             }
-            .scrollIndicators(.hidden).padding(.bottom, 12)
+            if !tagged.isEmpty || tag != nil {
+                row {
+                    if let tag, !tagged.contains(tag) { label(tag) }
+                    ForEach(tagged, id: \.self) { label($0) }
+                }
+            }
             Divider()
             ScrollView {
                 LazyVStack(spacing: 12) {
                     if lines.isEmpty { Text(empty).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 30) }
                     ForEach(lines) { e in
-                        switch e {
-                        case .line(let l): Bubble(line: l)
-                        case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
-                        case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
+                        Group {
+                            switch e {
+                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil) { tag = $0 }
+                            case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
+                            case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
+                            }
                         }
+                        .transition(.offset(y: 40).combined(with: .opacity))
                     }
                 }
                 .padding(16)
+                .animation(still ? nil : .spring(duration: 0.35, bounce: 0.2), value: lines.last?.id)
             }
             .defaultScrollAnchor(lines.isEmpty ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
+            // Another chat is another list, not lots of messages coming in.
+            .id("\(to)\(tag ?? "")")
+            if to == .anyone {
+                Label(model.now.crowd == nil ? "Anyone nearby can read and write here" : "Anyone in your crowd can read and write here", systemImage: "globe")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 8)
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 if ear.doing == .nothing {
-                    TextField(to.map { "Message only \($0.name)" } ?? "Message \(model.now.contacts.count) people you've met", text: $text, axis: .vertical)
+                    TextField(hint, text: $text, axis: .vertical)
                         // Off, so the phone doesn't learn words from here.
                         .autocorrectionDisabled().lineLimit(1...5).focused($typing)
-                        .padding(.horizontal, 18).padding(.vertical, 12).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
+                        .padding(.horizontal, 18).padding(.vertical, 12).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(to == .anyone ? Color.amber : .edge) }
                 } else {
                     HStack {
                         Text(ear.doing == .writing ? "Writing it down..." : "Listening, \(Ear.longest - ear.seconds) seconds left").monospacedDigit()
@@ -70,7 +100,7 @@ struct Chat: View {
                     }
                     .padding(.horizontal, 18).frame(minHeight: 48).background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }
                 }
-                if text.isEmpty { Mic(ear: ear, on: !model.now.contacts.isEmpty) { [was = to?.code] t in if was == nil || was == to?.code { text = t } } } else {
+                if text.isEmpty { Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } } } else {
                     Button(action: send) { Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 48, height: 48).foregroundStyle(Color.onSky).background(Color.sky, in: .circle) }
                         .accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
                 }
@@ -81,35 +111,74 @@ struct Chat: View {
         .onChange(of: typing) { _, on in model.typing = on }
         .onDisappear { model.typing = false; ear.cancel() }
         .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
-        .onChange(of: model.now.contacts) { _, all in 
-            guard let t = to else { return }
-            to = all.first { $0.code == t.code }
+        .onChange(of: model.highRisk) { _, on in if on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
+        .onChange(of: model.now.locked) { _, on in if on { drafts = [:] } }
+        .onChange(of: model.now.contacts) { _, all in
+            drafts = drafts.filter { d in if case .one(let c) = d.key { all.contains { $0.code == c } } else { true } }
             // They're gone. What was meant for them alone must not go to everyone.
-            if to == nil { text = ""; ear.cancel() }
+            if case .one = to, person == nil { text = ""; go(.met) }
+        }
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "public", !model.highRisk { to = .anyone } }
+        #endif
+    }
+    private func go(_ next: To) {
+        guard next != to else { tag = nil; return }
+        ear.cancel()
+        drafts[to] = text.isEmpty ? nil : text
+        text = drafts[next] ?? ""
+        (to, tag) = (next, nil)
+    }
+    /// Is there anyone it could go to?
+    private var heard: Bool { to == .anyone || !model.now.contacts.isEmpty }
+    private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && heard }
+    private var hint: String {
+        switch to {
+        case .anyone: "Message everyone nearby"
+        case .one: "Message only \(person?.name ?? "")"
+        case .met: "Message \(model.now.contacts.count) people you've met"
         }
     }
-    private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.now.contacts.isEmpty }
     private var empty: String {
+        if tag != nil { return "Nothing with this hashtag any more." }
+        if to == .anyone { return "Nothing here yet. Say hi, or start a #hashtag." }
         if model.now.contacts.isEmpty { return "Meet someone first: tap +, then Meet someone." }
-        return to == nil ? "Only people you've met can read this." : "Only the two of you can read this."
+        return to == .met ? "Only people you've met can read this." : "Only the two of you can read this."
     }
-    private func chip(_ name: String, _ c: Contact?, icon: String? = nil) -> some View {
-        let on = to?.code == c?.code
-        return Button { to = c } label: {
-            Group { if let icon { Image(systemName: icon) } else { Text(name) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.ink : Color.paper)
+    private func row(@ViewBuilder _ chips: () -> some View) -> some View {
+        ScrollView(.horizontal) { HStack(spacing: 8, content: chips).padding(.horizontal, 16) }.scrollIndicators(.hidden).padding(.bottom, 12)
+    }
+    private func chip(_ name: String, on: Bool, icon: String? = nil, title: Bool = false, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            HStack(spacing: 6) { if let icon { Image(systemName: icon) }; if icon == nil || title { Text(name) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.ink : Color.paper)
                 .background(on ? Color.paper : .clear, in: .capsule).overlay { if !on { Capsule().stroke(Color.edge) } }
         }
         .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
+    private func label(_ t: String) -> some View {
+        let on = tag == t
+        return Button { tag = on ? nil : t } label: {
+            HStack(spacing: 6) { Text("#" + t).lineLimit(1); if on { Image(systemName: "xmark").font(.caption.bold()) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 36)
+                .foregroundStyle(on ? Color.onSky : .sky).background(on ? Color.sky : .raised, in: .capsule).padding(.vertical, 4).contentShape(.rect)
+        }
+        .accessibilityLabel("Hashtag \(t)").accessibilityAddTraits(on ? .isSelected : [])
+    }
     private func send() {
-        let (t, code) = (text, to?.code)
+        let (t, whom, code) = (text, to, person?.code)
+        // Whoever it was for just left.
+        if case .one = whom, code == nil { return }
         Task {
-            guard let away = await model.act({ try $0.chat(text: t, to: code) }) else { return }
-            text = ""
+            var away: UInt32 = 0
+            if whom == .anyone { guard await model.act({ try $0.post(text: t) }) != nil else { return } }
+            else { guard let n = await model.act({ try $0.chat(text: t, to: code) }) else { return }; away = n }
+            if to == whom { text = "" } else { drafts[whom] = nil }
+            // Or it would look as if it wasn't sent.
+            if let tag, !tags(in: t).contains(tag) { self.tag = nil }
             if away > 0 { model.say(away == 1 ? "One person can't get it yet. They will if they turn up within the hour." : "\(away) people can't get it yet. They will if they turn up within the hour.") }
         }
     }
 }
+private func tags(in text: String) -> Set<String> { text.contains("#") ? Set(splitTags(text: text).compactMap(\.tag)) : [] }
 
 private struct PlanLine: View {
     @Environment(Model.self) private var model
@@ -131,13 +200,34 @@ private struct PlanLine: View {
 
 private struct Bubble: View {
     let line: Line
+    /// For messages from strangers.
+    let hide: (() -> Void)?
+    let tag: (String) -> Void
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 3) {
-            if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(Color.sky).padding(.leading, 14) }
-            Text(line.text).padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(line.mine ? Color.onSky : Color.paper)
+            if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(hide == nil ? Color.sky : .quiet).padding(.leading, 14) }
+            Text(words).padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
                 .background(line.mine ? Color.sky : Color.raised, in: .rect(cornerRadius: 18))
+                .contextMenu { if let hide { Button("Hide \(line.from)", systemImage: "eye.slash", role: .destructive, action: hide) } }
         }
         .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading).padding(line.mine ? .leading : .trailing, 50)
         .accessibilityElement(children: .combine)
+        // The only links in here are the hashtags made below; nothing is ever opened.
+        .environment(\.openURL, OpenURLAction { u in
+            if let t = u.absoluteString.dropFirst(4).removingPercentEncoding { tag(t) }
+            return .handled
+        })
+    }
+    private var words: AttributedString {
+        guard line.text.contains("#") else { return AttributedString(line.text) }
+        return splitTags(text: line.text).reduce(into: AttributedString()) { all, b in
+            var s = AttributedString(b.text)
+            if let t = b.tag?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+                s.link = URL(string: "tag:" + t)
+                s.font = .body.bold()
+                if line.mine { s.underlineStyle = .single }
+            }
+            all += s
+        }
     }
 }

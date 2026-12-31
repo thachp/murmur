@@ -460,3 +460,49 @@ fn a_cheating_organiser_is_noticed() {
     for e in cheat.hand_out(id, vec![(Some(me.node.key()), others[0].clone())], t).send { events.extend(me.take(e, t).events); }
     assert!(events.iter().any(|e| matches!(e, Event::Useless(i) if *i == id)) && !me.node.holds_piece(&id));
 }
+
+#[test]
+fn public_chat_reaches_strangers_without_crowding_out_warnings() {
+    let t = now();
+    let mut v: Vec<Engine> = (0..3).map(|_| Engine::new(node())).collect();
+    let (ok, out) = v[0].post("anyone here?".into(), t);
+    assert!(ok);
+    pass(&mut v, out.send, t);
+    assert!(v.iter().all(|e| e.board.posts().count() == 1));
+    // A flood of public messages, each from someone new.
+    let one = &mut v[1];
+    let flood: Vec<Vec<u8>> = (0..600).map(|i| Engine::new(node()).post(format!("buy {i}"), t).1.send.remove(0)).collect();
+    let passed: usize = flood.iter().map(|e| one.take(e.clone(), t).send.len()).sum();
+    assert!(passed <= 20, "{passed} passed on at once");
+    assert!(one.missing_from(&Default::default(), t).len() <= 150);
+    // What was dropped isn't asked for again, as the others think we have it.
+    let have: std::collections::HashSet<Id> = one.have().into_iter().collect();
+    assert!(have.len() >= 600);
+    // Warnings still get through, and go first.
+    let shout = node().shout(police_at(t), t).unwrap();
+    assert_eq!(one.take(shout.clone(), t).send, [shout.clone()]);
+    assert_eq!(one.missing_from(&Default::default(), t)[0], shout);
+    assert_eq!(one.missing_short(&Default::default(), 5, t)[0], shout);
+    // Locking hides them, and unlocking brings them back with ours still ours.
+    let (_, out) = v[2].post("mine".into(), t);
+    drop(out);
+    let n = v[2].board.posts().count();
+    let p = v[2].lock();
+    assert_eq!(v[2].board.posts().count(), 0);
+    v[2].unlock(p, t);
+    assert_eq!((v[2].board.posts().count(), v[2].board.posts().filter(|m| v[2].board.is_mine(m)).count()), (n, 1));
+}
+
+#[test]
+fn what_was_saved_before_the_public_chat_still_opens() {
+    #[derive(serde::Serialize)]
+    struct Old { node: Node, open: std::collections::HashSet<Id>, mine: std::collections::HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
+    let n = node(); let k = n.key();
+    let b = postcard::to_stdvec(&Old { node: n, open: Default::default(), mine: Default::default(), early: vec![] }).unwrap();
+    let mut e = Engine::new(node());
+    e.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
+    assert_eq!(e.node.key(), k);
+    let mut again = Engine::new(node());
+    again.unlock(murmur_app::engine::Private::from_bytes(&e.private_bytes()).unwrap(), now());
+    assert_eq!(again.node.key(), k);
+}

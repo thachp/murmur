@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.zIndex
 import uniffi.murmur_phone.*
 import kotlin.math.abs
 
@@ -114,18 +115,22 @@ fun AlertRow(a: Alert, tap: (() -> Unit)? = null) {
 /** You in the middle, three squares each way. */
 @Composable
 fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, tap: (Spot) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-    for (row in 0..6) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    // Marked squares on top, so their pulse isn't covered by the next ones.
+    for (row in 0..6) Row(Modifier.zIndex(if ((0..6).any { Spot(it - 3, 3 - row) in marks }) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (col in 0..6) {
             val s = Spot(col - 3, 3 - row)
             val a = marks[s]
             val d = a?.danger
             val sure = a?.sure == true
             val shape = RoundedCornerShape(6.dp)
-            Box(Modifier.weight(1f).aspectRatio(1f).clip(shape).background(if (sure) d?.fill ?: Amber else Raised)
+            Box(Modifier.weight(1f).aspectRatio(1f).zIndex(if (a != null) 1f else 0f)) {
+            Box(Modifier.fillMaxSize().clip(shape).background(if (sure) d?.fill ?: Amber else Raised)
                 .then(if (a != null && !sure) Modifier.padding(1.dp).dashed(Quiet, 6.dp) else Modifier).then(if (picked == s) Modifier.border(3.dp, Sky, shape) else Modifier)
                 .clickable { tap(s) }.semantics { contentDescription = (d?.let { "${it.title}, ${if (sure) "confirmed" else "unconfirmed"}, " } ?: "") + words(s) }, Alignment.Center) {
                 if (d != null) Icon(d.icon, null, tint = if (sure) OnAmber else Quiet)
                 else if (s == Spot()) Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(12.dp).background(Sky, CircleShape)); Say("You", 11, Sky, bold = true, lines = 1) }
+            }
+            if (a != null) Pulse(a, Modifier.matchParentSize())
             }
         }
     }

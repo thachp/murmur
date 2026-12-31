@@ -1603,6 +1603,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func comeBack() throws 
     
+    /**
+     * Stop showing public messages from whoever wrote this one.
+     */
+    func hide(id: String) throws 
+    
     func lock() throws 
     
     /**
@@ -1611,6 +1616,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func meet(code: String, name: String) throws 
     
     func plan(p: NewPlan) throws 
+    
+    /**
+     * To anyone in the crowd, met or not. Not signed by us.
+     */
+    func post(text: String) throws 
     
     /**
      * Wipe our piece of a plan's meeting place.
@@ -1772,6 +1782,18 @@ open func comeBack()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
 }
 }
     
+    /**
+     * Stop showing public messages from whoever wrote this one.
+     */
+open func hide(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_hide(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
 open func lock()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_lock(
@@ -1798,6 +1820,18 @@ open func plan(p: NewPlan)throws   {try rustCallWithError(FfiConverterTypeOops_l
     uniffi_murmur_phone_fn_method_phone_plan(
             self.uniffiCloneHandle(),
         FfiConverterTypeNewPlan_lower(p),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * To anyone in the crowd, met or not. Not signed by us.
+     */
+open func post(text: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_post(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 }
 }
@@ -2558,6 +2592,63 @@ public func FfiConverterTypeAway_lift(_ buf: RustBuffer) throws -> Away {
 }
 
 
+/**
+ * A stretch of a message. `tag` is set if it's a hashtag, in small letters and without the #.
+ */
+public struct Bit: Equatable, Hashable {
+    public var text: String
+    public var tag: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, tag: String?) {
+        self.text = text
+        self.tag = tag
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Bit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bit {
+        return
+            try Bit(
+                text: FfiConverterString.read(from: &buf), 
+                tag: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Bit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterOptionString.write(value.tag, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBit_lift(_ buf: RustBuffer) throws -> Bit {
+    return try FfiConverterTypeBit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBit_lower(_ value: Bit) -> RustBuffer {
+    return FfiConverterTypeBit.lower(value)
+}
+
+
 public struct Bounds: Equatable, Hashable {
     public var south: Double
     public var west: Double
@@ -3184,6 +3275,10 @@ public struct Snapshot: Equatable, Hashable {
      */
     public var nearby: [String]
     public var chat: [Line]
+    /**
+     * The public chat, where anyone in the crowd can write.
+     */
+    public var posts: [Line]
     public var alerts: [Alert]
     public var plans: [Plan]
 
@@ -3198,7 +3293,10 @@ public struct Snapshot: Equatable, Hashable {
          */crowd: String?, contacts: [Contact], 
         /**
          * Codes shown by people next to us whom we haven't met.
-         */nearby: [String], chat: [Line], alerts: [Alert], plans: [Plan]) {
+         */nearby: [String], chat: [Line], 
+        /**
+         * The public chat, where anyone in the crowd can write.
+         */posts: [Line], alerts: [Alert], plans: [Plan]) {
         self.locked = locked
         self.triesLeft = triesLeft
         self.canLock = canLock
@@ -3210,6 +3308,7 @@ public struct Snapshot: Equatable, Hashable {
         self.contacts = contacts
         self.nearby = nearby
         self.chat = chat
+        self.posts = posts
         self.alerts = alerts
         self.plans = plans
     }
@@ -3241,6 +3340,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 contacts: FfiConverterSequenceTypeContact.read(from: &buf), 
                 nearby: FfiConverterSequenceString.read(from: &buf), 
                 chat: FfiConverterSequenceTypeLine.read(from: &buf), 
+                posts: FfiConverterSequenceTypeLine.read(from: &buf), 
                 alerts: FfiConverterSequenceTypeAlert.read(from: &buf), 
                 plans: FfiConverterSequenceTypePlan.read(from: &buf)
         )
@@ -3258,6 +3358,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceTypeContact.write(value.contacts, into: &buf)
         FfiConverterSequenceString.write(value.nearby, into: &buf)
         FfiConverterSequenceTypeLine.write(value.chat, into: &buf)
+        FfiConverterSequenceTypeLine.write(value.posts, into: &buf)
         FfiConverterSequenceTypeAlert.write(value.alerts, into: &buf)
         FfiConverterSequenceTypePlan.write(value.plans, into: &buf)
     }
@@ -4197,6 +4298,31 @@ fileprivate struct FfiConverterSequenceTypeAlert: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBit: FfiConverterRustBuffer {
+    typealias SwiftType = [Bit]
+
+    public static func write(_ value: [Bit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeContact: FfiConverterRustBuffer {
     typealias SwiftType = [Contact]
 
@@ -4324,6 +4450,14 @@ public func resume(keep: Keep, pass: String, watcher: Watcher, antenna: Antenna?
     )
 })
 }
+public func splitTags(text: String) -> [Bit]  {
+    return try!  FfiConverterSequenceTypeBit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_split_tags(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 /**
  * What a map file covers, or None if it isn't a street map we can show.
  */
@@ -4396,6 +4530,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_resume() != 52840) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_split_tags() != 12270) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4417,6 +4554,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_come_back() != 37416) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_lock() != 19759) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4424,6 +4564,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_plan() != 7763) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_post() != 47730) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_refuse() != 10473) {

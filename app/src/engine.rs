@@ -1,6 +1,6 @@
 //! Glue between the rules (`murmur::Node`) and any transport. Only sealed
 //! envelopes go in and out. Everyone carries envelopes for others, readable or not.
-use murmur::{seal::{self, CARRY_FOR}, *};
+use murmur::{board::{seal_post, Board}, seal::{self, CARRY_FOR}, *};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -11,6 +11,14 @@ const READABLE_ROOM: usize = 500;
 const REFRESH: u64 = CARRY_FOR * 3 / 4;
 /// Repeat our newest reading key this often, for people who were away.
 const ANNOUNCE: u64 = CARRY_FOR / 2;
+
+/// Room for public messages, apart from the rest so they can't crowd out a warning.
+const POSTS_CARRIED: usize = 150;
+/// Public messages passed on the moment they come in: this many at once, then one a second.
+/// The others wait for the next time phones compare what they have.
+const POSTS_AT_ONCE: f64 = 20.0;
+/// Most public messages remembered as turned away.
+const TURNED_AWAY: usize = 1000;
 
 pub type Envelope = Vec<u8>;
 
@@ -35,7 +43,7 @@ pub enum Event {
 #[derive(Default)]
 pub struct Out { pub send: Vec<Envelope>, pub events: Vec<Event> }
 
-struct Carried { env: Envelope, until: u64, read: bool }
+struct Carried { env: Envelope, until: u64, read: bool, post: bool }
 
 pub struct Engine {
     pub node: Node,
@@ -49,26 +57,39 @@ pub struct Engine {
     /// While locked: key pieces still owed to a plan, and nothing else about it.
     owed: Vec<(Id, u64, Msg)>,
     announced: Option<u64>,
+    /// The public chat.
+    pub board: Board,
+    /// Public messages we no longer carry. Without this, others would offer them again and again.
+    away: HashMap<Id, u64>,
+    /// How many more may be passed on at once, and as of when.
+    pace: (f64, u64),
 }
 
 /// Everything worth protecting. Encrypted while locked.
 #[derive(Serialize, Deserialize)]
-pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
+pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board }
+/// How it was before `board`. Files from then must still open.
+#[derive(Deserialize)]
+struct Private1 { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
 
-impl Private { pub fn from_bytes(b: &[u8]) -> Option<Self> { postcard::from_bytes(b).ok() } }
+impl Private {
+    pub fn from_bytes(b: &[u8]) -> Option<Self> {
+        postcard::from_bytes(b).ok().or_else(|| postcard::from_bytes::<Private1>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: Board::default() }))
+    }
+}
 /// The same, borrowed. Must list the same fields in the same order.
 #[derive(Serialize)]
-struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg> }
+struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg>, board: &'a Board }
 
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, board: Board::default(), away: HashMap::new(), pace: (POSTS_AT_ONCE, 0) }
     }
 
     /// A copy of everything worth protecting, for saving. Encrypt it at once.
-    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early }).expect("serialisable") }
+    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early, board: &self.board }).expect("serialisable") }
     /// Take the private state out, leaving a blank stranger that only relays.
     pub fn lock(&mut self) -> Private {
         self.owed = self.node.promised();
@@ -76,11 +97,11 @@ impl Engine {
         for c in self.carry.values_mut() { c.read = false; }
         self.pieces_sent.clear();
         Private { node: std::mem::replace(&mut self.node, blank), open: std::mem::take(&mut self.open),
-            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early) }
+            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early), board: std::mem::take(&mut self.board) }
     }
     /// Put it back and read whatever arrived in the meantime.
     pub fn unlock(&mut self, p: Private, now: u64) -> Out {
-        (self.node, self.open, self.mine, self.early) = (p.node, p.open, p.mine, p.early);
+        (self.node, self.open, self.mine, self.early, self.board) = (p.node, p.open, p.mine, p.early, p.board);
         self.owed.clear();
         self.announced = None;
         for c in self.carry.values_mut() { c.read = false; }
@@ -113,6 +134,7 @@ impl Engine {
         let note = self.node.seal_for_contacts(&[self.node.sign(Body::Gone { at: now })], now);
         let mut new = Engine::new(Node::random(self.node.policy));
         new.carry = std::mem::take(&mut self.carry);
+        new.away = std::mem::take(&mut self.away);
         for c in new.carry.values_mut() { c.read = false; }
         let mut out = Out::default();
         if let Some(env) = note { new.launch(env, now, &mut out); }
@@ -121,25 +143,46 @@ impl Engine {
     }
 
     /// Forget what we carry for others.
-    pub fn drop_carried(&mut self) { self.carry.clear(); }
+    pub fn drop_carried(&mut self) { self.carry.clear(); self.away.clear(); }
 
     /// An envelope arrived from a peer.
     pub fn take(&mut self, env: Envelope, now: u64) -> Out {
         let mut out = Out::default();
         let id = env_id(&env);
-        if self.carry.contains_key(&id) { return out; }
+        if self.carry.contains_key(&id) || self.away.contains_key(&id) { return out; }
         let Some(until) = seal::carry_until(&env, now) else { return out };
         let inside = self.node.open(&env);
+        if let Some([m @ Msg { body: Body::Post { .. }, .. }]) = inside.as_deref() {
+            if !self.board.receive(m, now) { self.turn_away(id, until); return out; }
+            self.carry_post(id, env.clone(), until);
+            if self.may_pass(now) { out.send.push(env); }
+            return out;
+        }
         let read = inside.is_some();
-        if self.carry.len() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
-        self.carry.insert(id, Carried { env: env.clone(), until, read });
+        if self.carry.values().filter(|c| !c.post).count() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
+        self.carry.insert(id, Carried { env: env.clone(), until, read, post: false });
         out.send.push(env);
         for m in inside.unwrap_or_default() { self.read(m, now, &mut out); }
         self.catch_up(now, &mut out);
         out
     }
 
+    fn turn_away(&mut self, id: Id, until: u64) { if self.away.len() < TURNED_AWAY { self.away.insert(id, until); } }
+    fn carry_post(&mut self, id: Id, env: Envelope, until: u64) {
+        if self.carry.values().filter(|c| c.post).count() >= POSTS_CARRIED {
+            if let Some((old, t)) = self.carry.iter().filter(|(_, c)| c.post).map(|(id, c)| (*id, c.until)).min_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
+        }
+        self.carry.insert(id, Carried { env, until, read: true, post: true });
+    }
+    fn may_pass(&mut self, now: u64) -> bool {
+        let left = (self.pace.0 + now.saturating_sub(self.pace.1) as f64).min(POSTS_AT_ONCE);
+        let ok = left >= 1.0;
+        self.pace = (if ok { left - 1.0 } else { left }, now);
+        ok
+    }
+
     fn read(&mut self, m: Msg, now: u64, out: &mut Out) {
+        if matches!(m.body, Body::Post { .. }) { self.board.receive(&m, now); return; }
         let id = m.id();
         match self.node.receive(&m, now) {
             Ok(got) => {
@@ -186,7 +229,7 @@ impl Engine {
     }
     fn launch(&mut self, env: Envelope, now: u64, out: &mut Out) {
         if let Some(until) = seal::carry_until(&env, now) {
-            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true });
+            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, post: false });
             out.send.push(env);
         }
     }
@@ -246,6 +289,17 @@ impl Engine {
         if let Some(env) = self.node.shout(body, now) { out = self.take(env, now); }
         out
     }
+    /// Say something anyone in the crowd can read. Not linked to us. False if that's too many in a minute.
+    pub fn post(&mut self, text: String, now: u64) -> (bool, Out) {
+        let mut out = Out::default();
+        let Some(m) = self.board.write(text, now) else { return (false, out) };
+        let Some(env) = seal_post(&m, now) else { return (false, out) };
+        let Some(until) = seal::carry_until(&env, now) else { return (false, out) };
+        if !self.board.receive(&m, now) { return (false, out); }
+        self.carry_post(env_id(&env), env.clone(), until);
+        out.send.push(env);
+        (true, out)
+    }
     /// Trust someone met in person, and share what we already back with them.
     pub fn befriend(&mut self, k: Key, now: u64) -> Option<Out> {
         if !self.node.befriend(k) { return None; }
@@ -263,6 +317,8 @@ impl Engine {
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
         self.carry.retain(|_, c| c.until > now);
+        self.away.retain(|_, t| *t > now);
+        self.board.purge(now);
         // While locked we have no contacts, so nothing goes out.
         self.announce(now, &mut out);
         for (plan, at, m) in std::mem::take(&mut self.owed) {
@@ -290,19 +346,20 @@ impl Engine {
         out
     }
 
-    pub fn have(&self) -> Vec<Id> { self.carry.keys().copied().collect() }
+    pub fn have(&self) -> Vec<Id> { self.carry.keys().chain(self.away.keys()).copied().collect() }
     /// Shortened, newest first, for slow links.
-    pub fn have_short(&self, most: usize) -> Vec<[u8; 8]> { self.newest().into_iter().take(most).map(|(id, _)| id[..8].try_into().expect("8 bytes")).collect() }
+    pub fn have_short(&self, most: usize) -> Vec<[u8; 8]> { self.newest().into_iter().map(|(id, _)| id).chain(self.away.keys()).take(most).map(|id| id[..8].try_into().expect("8 bytes")).collect() }
     pub fn missing_short(&self, theirs: &HashSet<[u8; 8]>, most: usize, now: u64) -> Vec<Envelope> {
         self.newest().into_iter().filter(|(id, c)| c.until > now && !theirs.contains(&id[..8])).take(most).map(|(_, c)| c.env.clone()).collect()
     }
-    /// What we can read ourselves goes first.
+    /// What we can read ourselves goes first, and public chat last.
     fn newest(&self) -> Vec<(&Id, &Carried)> {
         let mut v: Vec<_> = self.carry.iter().collect();
-        v.sort_by_key(|(_, c)| std::cmp::Reverse((c.until, c.read)));
+        v.sort_by_key(|(_, c)| std::cmp::Reverse((!c.post, c.until, c.read)));
         v
     }
     pub fn missing_from(&self, theirs: &HashSet<Id>, now: u64) -> Vec<Envelope> {
-        self.carry.iter().filter(|(id, c)| c.until > now && !theirs.contains(*id)).map(|(_, c)| c.env.clone()).collect()
+        // The caller may cut this short, so in order too.
+        self.newest().into_iter().filter(|(id, c)| c.until > now && !theirs.contains(*id)).map(|(_, c)| c.env.clone()).collect()
     }
 }

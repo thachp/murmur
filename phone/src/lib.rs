@@ -69,7 +69,8 @@ pub struct Snapshot {
     pub crowd: Option<String>,
     pub contacts: Vec<Contact>, /// Codes shown by people next to us whom we haven't met.
     pub nearby: Vec<String>,
-    pub chat: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>,
+    pub chat: Vec<Line>, /// The public chat, where anyone in the crowd can write.
+    pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>,
 }
 
 /// Different enough to tell apart in a pocket.
@@ -111,6 +112,15 @@ pub fn person_qr(code: String) -> String { format!("MURMUR:MET:{code}") }
 pub fn crowd_qr(code: String) -> String { format!("MURMUR:CROWD:{}", code.replace('-', "").to_uppercase()) }
 #[uniffi::export]
 pub fn new_crowd_code() -> String { Crowd::new_code() }
+
+/// What strangers are called in the public chat. Not theirs to choose, so nobody can pose as someone you know.
+fn guest(k: &Key) -> String { format!("Guest {}", &letters(&seal::hash("murmur/guest/v0", &[k]))[..4]) }
+
+/// A stretch of a message. `tag` is set if it's a hashtag, in small letters and without the #.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Bit { pub text: String, pub tag: Option<String> }
+#[uniffi::export]
+pub fn split_tags(text: String) -> Vec<Bit> { board::split_tags(&text).into_iter().map(|b| Bit { text: b.text, tag: b.tag }).collect() }
 
 struct App {
     s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
@@ -178,6 +188,12 @@ impl App {
             Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at: *at })
         }).collect();
         st.chat.sort_by_key(|l| l.at);
+        let board = &self.s.engine.board;
+        st.posts = board.posts().filter_map(|m| {
+            let Body::Post { text, at } = &m.body else { return None };
+            let mine = board.is_mine(m);
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at })
+        }).filter(|l| !l.text.trim().is_empty()).collect();
         let shown = self.s.engine.node.alerts(t);
         st.alerts = shown.into_iter().filter_map(|a| {
             let m = self.node().item(&a.id)?;
@@ -253,6 +269,12 @@ impl App {
         if text.len() > MAX_CHAT { return oops("That's too long for one message. Split it up."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
         match self.s.chat(text.into(), to) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+    }
+    fn post(&mut self, text: &str) -> Result<(), Oops> {
+        let text = text.trim();
+        if text.is_empty() { return oops("Nothing to send."); }
+        if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
+        if self.s.post(text.into()) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
     }
     fn warn(&mut self, danger: Danger, at: Square, note: &str, everyone: bool) -> Result<(), Oops> {
         if note.len() > MAX_TEXT { return oops("That note is too long."); }
@@ -463,6 +485,10 @@ impl Phone {
     pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name)) }
     /// Returns how many people can't get it yet. They will if they turn up within the hour.
     pub fn chat(&self, text: String, to: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.chat(&text, to)) }
+    /// To anyone in the crowd, met or not. Not signed by us.
+    pub fn post(&self, text: String) -> Result<(), Oops> { self.send(move |a| a.post(&text)) }
+    /// Stop showing public messages from whoever wrote this one.
+    pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
     /// `everyone`: also to strangers in range, and not signed.
     pub fn warn(&self, danger: Danger, at: Square, note: String, everyone: bool) -> Result<(), Oops> { self.send(move |a| a.warn(danger, at, &note, everyone)) }
     pub fn back(&self, id: String) -> Result<(), Oops> { self.send(move |a| a.back(&id)) }

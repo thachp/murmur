@@ -366,6 +366,11 @@ uint32_t uniffi_murmur_phone_fn_method_phone_chat(uint64_t ptr, RustBuffer text,
 void uniffi_murmur_phone_fn_method_phone_come_back(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
+void uniffi_murmur_phone_fn_method_phone_hide(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_LOCK
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_LOCK
 void uniffi_murmur_phone_fn_method_phone_lock(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -379,6 +384,11 @@ void uniffi_murmur_phone_fn_method_phone_meet(uint64_t ptr, RustBuffer code, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
 void uniffi_murmur_phone_fn_method_phone_plan(uint64_t ptr, RustBuffer p, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_POST
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_POST
+void uniffi_murmur_phone_fn_method_phone_post(uint64_t ptr, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REFUSE
@@ -630,6 +640,11 @@ RustBuffer uniffi_murmur_phone_fn_func_read_qr(RustBuffer text, RustCallStatus *
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_RESUME
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_RESUME
 RustBuffer uniffi_murmur_phone_fn_func_resume(RustBuffer keep, RustBuffer pass, uint64_t watcher, RustBuffer antenna, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_SPLIT_TAGS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_SPLIT_TAGS
+RustBuffer uniffi_murmur_phone_fn_func_split_tags(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAP_BOUNDS
@@ -943,6 +958,12 @@ uint16_t uniffi_murmur_phone_checksum_func_resume(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_SPLIT_TAGS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_SPLIT_TAGS
+uint16_t uniffi_murmur_phone_checksum_func_split_tags(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_BOUNDS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_BOUNDS
 uint16_t uniffi_murmur_phone_checksum_func_map_bounds(void
@@ -985,6 +1006,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_come_back(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE
+uint16_t uniffi_murmur_phone_checksum_method_phone_hide(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_LOCK
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_LOCK
 uint16_t uniffi_murmur_phone_checksum_method_phone_lock(void
@@ -1000,6 +1027,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_meet(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PLAN
 uint16_t uniffi_murmur_phone_checksum_method_phone_plan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_POST
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_POST
+uint16_t uniffi_murmur_phone_checksum_method_phone_post(void
     
 );
 #endif

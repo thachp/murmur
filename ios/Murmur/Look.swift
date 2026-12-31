@@ -53,12 +53,12 @@ struct Modes: View {
     var body: some View {
         @Bindable var model = model
         Menu {
-            Section("Keeps Hold to wipe on every screen") { Toggle("High-risk mode", systemImage: "exclamationmark.shield", isOn: $model.highRisk) }
+            Section("Hold to wipe on every screen, no public chat") { Toggle("High-risk mode", systemImage: "exclamationmark.shield", isOn: $model.highRisk) }
             Button("Erase everything", systemImage: "trash", role: .destructive) { asking = true }
         } label: {
-            Image(systemName: "line.3.horizontal").font(.system(size: 19, weight: .semibold)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(Color.raised, in: .circle)
+            Image(systemName: "gearshape.fill").font(.system(size: 20)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(Color.raised, in: .circle)
         }
-        .accessibilityLabel("Menu")
+        .accessibilityLabel("Settings")
         .confirmationDialog("Erase everything and close murmur? It can't be undone.", isPresented: $asking, titleVisibility: .visible) { Button("Erase everything", role: .destructive) { model.wipe() } }
     }
 }
@@ -136,3 +136,28 @@ extension Alert: Identifiable {}
 extension Plan: Identifiable {}
 extension Line: Identifiable {}
 extension Contact: Identifiable { public var id: String { code } }
+
+/// A ring that spreads three times from a warning nobody here has seen yet, then stops.
+struct Pulse: View {
+    @Environment(Model.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let a: Alert
+    @State private var wide = false
+    @State private var on = false
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8).stroke(a.danger == .safe ? Color.mint : .amber, lineWidth: 4)
+            .scaleEffect(wide ? 2.4 : 1).opacity(!on || wide ? 0 : 1).allowsHitTesting(false).accessibilityHidden(true)
+            // Waits until the map is on screen.
+            .task(id: "\(model.tab)\(a.id)\(a.sure)") {
+                guard model.tab == .around, model.unseen(a), !reduce else { return }
+                on = true
+                for _ in 0..<3 {
+                    wide = false
+                    try? await Task.sleep(for: .milliseconds(60))
+                    withAnimation(.easeOut(duration: 0.9)) { wide = true }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                on = false
+            }
+    }
+}

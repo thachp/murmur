@@ -52,7 +52,7 @@ struct Around: View {
                 VStack(spacing: 10) {
                     if let here = position.here {
                         if streets.has(here) {
-                            StreetMap(here: here, marks: marks, center: center) { warning = $0 }
+                            StreetMap(here: here, marks: marks, center: center, showing: model.tab == .around, fresh: model.unseen) { warning = $0 }
                                 .id(streets.version).frame(height: 380).clipShape(.rect(cornerRadius: 14))
                                 .overlay(alignment: .topTrailing) { Button { center += 1 } label: { Image(systemName: "location.fill").frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }.accessibilityLabel("Back to where you are").padding(8) }
                                 .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
@@ -174,8 +174,9 @@ struct Grid7: View {
                 else if me { VStack(spacing: 2) { Circle().fill(Color.sky).frame(width: 12, height: 12); Text("You").font(.caption2.bold()).foregroundStyle(Color.sky) } }
             }
             .aspectRatio(1, contentMode: .fit)
+            .overlay { if let a { Pulse(a: a) } }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).zIndex(a == nil ? 0 : 1)
         .accessibilityLabel("\(a?.danger.map { "\($0.name), \(a?.sure == true ? "confirmed" : "unconfirmed"), " } ?? "")\(words(s))")
     }
 }

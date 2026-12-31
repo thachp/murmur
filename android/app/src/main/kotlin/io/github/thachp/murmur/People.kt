@@ -1,13 +1,21 @@
 package io.github.thachp.murmur
 
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -18,11 +26,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.delay
 import uniffi.murmur_phone.*
 
 @Composable
@@ -99,6 +109,13 @@ fun Meet(close: () -> Unit) = Full(close) {
     var mine by remember { mutableStateOf(Main.demo == "mycode") }
     var found by remember { mutableStateOf<String?>(null) }
     var laptop by remember { mutableStateOf(false) }
+    var cheering by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    if (cheering) LaunchedEffect(Unit) {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+        delay(1300)
+        cheering = false
+    }
     if (m.now.locked) LaunchedEffect(Unit) { close() }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -109,7 +126,8 @@ fun Meet(close: () -> Unit) = Full(close) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Paper) }
             }
             val f = found
-            if (f != null) Name(f, { found = null; mine = true }) { found = null }
+            // Not in high-risk mode, where a buzz should only ever mean danger.
+            if (f != null) Name(f, { found = null; mine = true; cheering = !m.highRisk }) { found = null }
             else if (mine) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 Qr(personQr(m.now.myCode), 300)
                 Say("Let them scan this, face to face", color = Quiet)
@@ -132,6 +150,7 @@ fun Meet(close: () -> Unit) = Full(close) {
                 m.now.nearby.take(2).forEach { k -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Say("Shown nearby. Does every letter match their screen?", 15, Paper, bold = true); Code(k); Small("It matches") { found = k } } }
             }
         }
+        AnimatedVisibility(cheering, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.55f), 0.3f) + fadeIn(), exit = fadeOut()) { Icon(Icons.Filled.CheckCircle, null, Modifier.background(Ink, CircleShape).size(150.dp), Mint) }
     }
 }
 @Composable

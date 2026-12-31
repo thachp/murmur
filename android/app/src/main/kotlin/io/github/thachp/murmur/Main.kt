@@ -10,6 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,7 +28,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -164,8 +169,12 @@ private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clic
 private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
+    // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
+    var turned by remember { mutableStateOf(Model.highRisk) }
+    LaunchedEffect(Unit) { turned = true }
+    val t by animateFloatAsState(if (turned) 1f else 0f, spring(0.65f, Spring.StiffnessMediumLow), label = "menu")
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable(remember { MutableInteractionSource() }, null, onClick = close)) {
-        Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 23.dp).offset { IntOffset(0, ((1f - t) * 14.dp.toPx()).toInt()) }, Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp)).background(Amber).clickable(role = Role.Button) { close(); warn() }, Arrangement.Center, Alignment.CenterVertically) {
                 Icon(Icons.Filled.Warning, null, Modifier.size(28.dp), OnAmber); Spacer(Modifier.width(12.dp)); Say("Send a warning", 22, OnAmber, bold = true)
             }
@@ -175,7 +184,7 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
                 // An open crowd has no code to pass on.
                 Choice("Invite to crowd", Icons.Filled.PersonAdd, Model.now.crowd != null) { close(); invite() }
             }
-            Box(Modifier.size(66.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(28.dp)) }
+            Box(Modifier.size(66.dp).clip(CircleShape).background(lerp(Sky, Raised, t.coerceIn(0f, 1f))).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(36.dp).rotate(45f * t), lerp(OnSky, Paper, t.coerceIn(0f, 1f))) }
         }
     }
 }

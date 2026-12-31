@@ -55,7 +55,7 @@ fn same_net(ip: Ipv4Addr, nets: &[(Ipv4Addr, Ipv4Addr)]) -> bool {
 /// Most addresses read from one introduction.
 const MAX_AT: usize = 4;
 /// Limits per sync over Bluetooth, which moves only a few messages a second.
-const BT_HAVE: usize = 300;
+const BT_HAVE: usize = 600;
 const BT_ITEMS: usize = 25;
 const BT_SYNC_EVERY: std::ops::Range<u32> = 30..60;
 
@@ -322,6 +322,8 @@ impl Session {
         self.done(out);
         sent
     }
+    /// To anyone in the crowd. False if that's too many in a minute.
+    pub fn post(&mut self, text: String) -> bool { let (ok, out) = self.engine.post(text, now()); self.done(out); ok }
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }

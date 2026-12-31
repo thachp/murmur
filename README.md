@@ -209,6 +209,18 @@ friends, can't be confirmed, and never make a sound. A message is delivered to
 people who are connected within about an hour, and erased after 3 hours. The other
 person can still copy or photograph it.
 
+The phone apps also have a **public chat**, for people you haven't met:
+
+- Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with murmur.
+- Your messages there aren't tied to you. They're signed with a passing key, shown to others as
+  a name like "Guest K7QJ", that changes after 3 hours. Nobody can choose their name, so nobody can pose as a friend.
+- One name can write 5 messages a minute, and you can hide a name. Public messages have their
+  own small space on each phone and go last, so they can't hold up warnings.
+- It's off in high-risk mode, as a stranger could write "run to X" there. Laptops and older versions pass
+  it on without showing it.
+
+Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
+
 ## Known gaps
 
 - **Hiding has limits.** Anyone with the crowd code, including a plant, can see the
@@ -247,4 +259,6 @@ person can still copy or photograph it.
 - A plant who was trusted by one person can read, and leak, all that person's contacts back.
 - Relays can't tell spam from real sealed messages, so filling their storage is easier than before.
 - The sealing is built from standard parts, but the design is new and unreviewed.
+- The public chat's limits are per name, and someone determined can make many names. Nobody checks what's
+  said there. Four letters of a name can also be matched by trying long enough.
 - Jamming and spam are barely handled: there is only a cap on strangers' items.

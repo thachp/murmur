@@ -841,6 +841,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_resume(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_split_tags(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_map_bounds(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_away(
@@ -855,11 +857,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_come_back(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_hide(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_lock(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_plan(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_post(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_refuse(
     ): Int
@@ -959,11 +965,15 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_murmur_phone_fn_method_phone_come_back(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_lock(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_post(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_refuse(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1064,6 +1074,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_func_read_qr(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_resume(`keep`: RustBuffer.ByValue,`pass`: RustBuffer.ByValue,`watcher`: Long,`antenna`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_split_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_map_bounds(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1208,6 +1220,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_resume() and 0xFFFF) != 52840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_split_tags() and 0xFFFF) != 12270) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_map_bounds() and 0xFFFF) != 13070) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1229,6 +1244,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_come_back() and 0xFFFF) != 37416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_hide() and 0xFFFF) != 20933) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_lock() and 0xFFFF) != 19759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1236,6 +1254,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_plan() and 0xFFFF) != 7763) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_post() and 0xFFFF) != 47730) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_refuse() and 0xFFFF) != 10473) {
@@ -3294,6 +3315,11 @@ public interface PhoneInterface {
      */
     fun `comeBack`()
     
+    /**
+     * Stop showing public messages from whoever wrote this one.
+     */
+    fun `hide`(`id`: kotlin.String)
+    
     fun `lock`()
     
     /**
@@ -3302,6 +3328,11 @@ public interface PhoneInterface {
     fun `meet`(`code`: kotlin.String, `name`: kotlin.String)
     
     fun `plan`(`p`: NewPlan)
+    
+    /**
+     * To anyone in the crowd, met or not. Not signed by us.
+     */
+    fun `post`(`text`: kotlin.String)
     
     /**
      * Wipe our piece of a plan's meeting place.
@@ -3522,6 +3553,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     
 
     
+    /**
+     * Stop showing public messages from whoever wrote this one.
+     */
+    @Throws(Oops::class)override fun `hide`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_hide(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(Oops::class)override fun `lock`()
         = 
     callWithHandle {
@@ -3561,6 +3609,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterTypeNewPlan.lower(`p`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * To anyone in the crowd, met or not. Not signed by us.
+     */
+    @Throws(Oops::class)override fun `post`(`text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_post(
+        it,
+        
+        FfiConverterString.lower(`text`),_status)
 }
     }
     
@@ -4581,6 +4646,47 @@ public object FfiConverterTypeAway: FfiConverterRustBuffer<Away> {
 
 
 
+/**
+ * A stretch of a message. `tag` is set if it's a hashtag, in small letters and without the #.
+ */
+data class Bit (
+    var `text`: kotlin.String
+    , 
+    var `tag`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBit: FfiConverterRustBuffer<Bit> {
+    override fun read(buf: ByteBuffer): Bit {
+        return Bit(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Bit) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterOptionalString.allocationSize(value.`tag`)
+    )
+
+    override fun write(value: Bit, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterOptionalString.write(value.`tag`, buf)
+    }
+}
+
+
+
 data class Bounds (
     var `south`: kotlin.Double
     , 
@@ -5077,6 +5183,11 @@ data class Snapshot (
     , 
     var `chat`: List<Line>
     , 
+    /**
+     * The public chat, where anyone in the crowd can write.
+     */
+    var `posts`: List<Line>
+    , 
     var `alerts`: List<Alert>
     , 
     var `plans`: List<Plan>
@@ -5107,6 +5218,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeContact.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceTypeLine.read(buf),
+            FfiConverterSequenceTypeLine.read(buf),
             FfiConverterSequenceTypeAlert.read(buf),
             FfiConverterSequenceTypePlan.read(buf),
         )
@@ -5124,6 +5236,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeContact.allocationSize(value.`contacts`) +
             FfiConverterSequenceString.allocationSize(value.`nearby`) +
             FfiConverterSequenceTypeLine.allocationSize(value.`chat`) +
+            FfiConverterSequenceTypeLine.allocationSize(value.`posts`) +
             FfiConverterSequenceTypeAlert.allocationSize(value.`alerts`) +
             FfiConverterSequenceTypePlan.allocationSize(value.`plans`)
     )
@@ -5140,6 +5253,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeContact.write(value.`contacts`, buf)
             FfiConverterSequenceString.write(value.`nearby`, buf)
             FfiConverterSequenceTypeLine.write(value.`chat`, buf)
+            FfiConverterSequenceTypeLine.write(value.`posts`, buf)
             FfiConverterSequenceTypeAlert.write(value.`alerts`, buf)
             FfiConverterSequenceTypePlan.write(value.`plans`, buf)
     }
@@ -6147,6 +6261,34 @@ public object FfiConverterSequenceTypeAlert: FfiConverterRustBuffer<List<Alert>>
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeBit: FfiConverterRustBuffer<List<Bit>> {
+    override fun read(buf: ByteBuffer): List<Bit> {
+        val len = buf.getInt()
+        return List<Bit>(len) {
+            FfiConverterTypeBit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Bit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Bit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeContact: FfiConverterRustBuffer<List<Contact>> {
     override fun read(buf: ByteBuffer): List<Contact> {
         val len = buf.getInt()
@@ -6293,6 +6435,17 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
         FfiConverterString.lower(`pass`),
         FfiConverterTypeWatcher.lower(`watcher`),
         FfiConverterOptionalTypeAntenna.lower(`antenna`),_status)
+}
+    )
+    }
+    
+ fun `splitTags`(`text`: kotlin.String): List<Bit> {
+            return FfiConverterSequenceTypeBit.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_split_tags(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

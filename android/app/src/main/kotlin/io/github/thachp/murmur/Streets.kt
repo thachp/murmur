@@ -215,6 +215,12 @@ fun StreetMap(here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: In
     }
     Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "Street map. Tap a place to warn about it" }) {
         AndroidView({ view }, Modifier.fillMaxSize()) { drawer.draw(here, marks, picked) }
+        for ((s, a) in marks) key(a.id, a.sure) {
+            // Where it is on the screen, once the map is there.
+            var at by remember { mutableStateOf<IntOffset?>(null) }
+            LaunchedEffect(Unit) { while (at == null) { at = drawer.place(s); delay(200) } }
+            at?.let { p -> Pulse(a, Modifier.offset { p - IntOffset(20.dp.roundToPx(), 20.dp.roundToPx()) }.size(40.dp)) }
+        }
         if (picked == null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(46.dp).clip(CircleShape).background(Ink.copy(alpha = 0.85f)).clickable(role = Role.Button) { drawer.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.latitude, here.longitude), 14.6)) }.semantics { contentDescription = "Back to where you are" }, Alignment.Center) { Icon(Icons.Filled.MyLocation, null, tint = Sky) }
         Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Ink.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) { Say("\u00a9 OpenStreetMap", 11, Quiet, lines = 1) }
     }
@@ -230,6 +236,7 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
     private fun cell(v: Double) = floor(v * 1000).toInt()
     private fun corner(s: Spot) = Point.fromLngLat((cell(here.longitude) + s.east) / 1000.0, (cell(here.latitude) + s.north) / 1000.0)
     fun middle(s: Spot) = corner(s).let { LatLng(it.latitude() + 0.0005, it.longitude() + 0.0005) }
+    fun place(s: Spot) = if (ready) map?.projection?.toScreenLocation(middle(s))?.let { IntOffset(it.x.toInt(), it.y.toInt()) } else null
     fun spot(l: LatLng) = Spot(cell(l.longitude) - cell(here.longitude), cell(l.latitude) - cell(here.latitude))
     private fun outline(s: Spot) = Polygon.fromLngLats(listOf(listOf(s, Spot(s.east + 1, s.north), Spot(s.east + 1, s.north + 1), Spot(s.east, s.north + 1), s).map(::corner)))
 

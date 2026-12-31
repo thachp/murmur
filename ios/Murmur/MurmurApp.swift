@@ -80,6 +80,9 @@ struct Tabs: View {
     @State private var planning = false
     @State private var meeting = false
     @State private var inviting = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    /// The center button has turned into the one that closes its menu.
+    @State private var turned = false
     var body: some View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
@@ -104,7 +107,7 @@ struct Tabs: View {
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { planning = true } }
-        .onAppear { if ["scan", "mycode"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
+        .onAppear { if ["scan", "mycode", "met"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
     }
@@ -142,11 +145,16 @@ struct Tabs: View {
                     choice("Invite to crowd", "person.badge.plus", on: model.now.crowd != nil) { inviting = true }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Button { menu = false } label: { Image(systemName: "xmark").font(.title2.bold()).frame(width: 66, height: 66).background(Color.raised, in: .circle) }
+                Button { menu = false } label: {
+                    Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(turned ? Color.paper : .onSky).rotationEffect(.degrees(turned ? 45 : 0))
+                        .frame(width: 66, height: 66).background(turned ? Color.raised : .sky, in: .circle)
+                }
                     .accessibilityLabel("Close").padding(.top, 6)
             }
-            .buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 8)
+            .buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 8).offset(y: turned ? 0 : 14)
         }
+        .onAppear { if reduce || model.highRisk { turned = true } else { withAnimation(.spring(duration: 0.32, bounce: 0.3)) { turned = true } } }
+        .onDisappear { turned = false }
         .transition(.opacity).accessibilityAddTraits(.isModal)
     }
     private var codeNearby: Bool { !model.now.nearby.isEmpty }

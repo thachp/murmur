@@ -1,5 +1,6 @@
 //! Coordination layer prototype. No networking: a transport (libp2p, Bluetooth)
 //! hands messages to `Node::receive` and sends out whatever `Received` says to.
+pub mod board;
 pub mod seal;
 use seal::Reader;
 
@@ -91,6 +92,9 @@ pub enum Body {
     Piece { proposal: Id, piece: Vec<u8>, to: Key },
     /// "I've dropped this identity. Don't trust it any more, whoever uses it."
     Gone { at: u64 },
+    /// Free text for anyone in the crowd, signed with a passing key. See `board`.
+    /// Older versions can't read it, but carry it like anything else they can't read.
+    Post { text: String, at: u64 },
 }
 
 impl Body {
@@ -404,9 +408,9 @@ impl Node {
         if let Some(b) = seal::open_with_key(env, &self.sk.to_scalar_bytes()) {
             return parse(b).filter(|m| m.iter().all(|m| matches!(m.body, Body::Fresh { .. }) && self.direct.contains(&m.author)));
         }
-        // Only warnings may be public.
+        // Only warnings may be public, and messages meant to be, one at a time.
         let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
-        parse(b).filter(|m| m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
+        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. }, .. }]) || m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
     }
 
     pub fn trusts(&self, k: &Key) -> bool {
@@ -593,6 +597,8 @@ impl Node {
                 self.seen.insert(id, e);
                 return Ok(Received { chat: true, ..Received::default() });
             }
+            // Kept on the board, apart from everything that can be trusted.
+            Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {
                 let (lock, reveal_at) = self.locked(proposal).ok_or(Reject::UnknownProposal)?;
                 if now + CLOCK_SKEW < reveal_at { return Err(Reject::TooEarly); }

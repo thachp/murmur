@@ -20,10 +20,14 @@ final class Model {
     var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
         didSet {
             UserDefaults.standard.set(highRisk, forKey: "highRisk")
-            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." : "Everyday mode. Erasing everything is in the menu now.")
+            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." : "Everyday mode. Erasing everything is behind the cog now.")
         }
     }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
+
+    @ObservationIgnored private var seen: Set<String> = []
+    /// True once for each fresh warning, and once more when it's confirmed.
+    func unseen(_ a: Alert) -> Bool { Date.now.timeIntervalSince1970 - Double(a.at) < 300 && seen.insert("\(a.id)\(a.sure)").inserted }
 
     /// To tell whether a danger is close.
     @ObservationIgnored weak var position: Position?
@@ -31,7 +35,7 @@ final class Model {
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
 
-    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", crowd: nil, contacts: [], nearby: [], chat: [], alerts: [], plans: [])
+    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", crowd: nil, contacts: [], nearby: [], chat: [], posts: [], alerts: [], plans: [])
 
     init() {
         #if DEBUG
@@ -193,14 +197,24 @@ extension Model {
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: true, near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, crowd: "K7QJ-2MBX-W4TN-6PZD",
             contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code],
-            chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the station?", at: t - 300), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets away. It's quiet here.", at: t - 240), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60)],
+            chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60)],
+            posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),
                      Alert(id: "c", danger: .safe, square: squareAt(lat: 35.6892, lon: 51.389, east: -2, north: -1), sure: true, text: "metro gate open", from: "Sara", at: t - 90, backed: true),
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)])
-        tab = show == "newplan" ? .plans : ["scan", "mycode"].contains(show) ? .people : Tab(rawValue: show) ?? .around
+        tab = show == "newplan" ? .plans : ["scan", "mycode", "met"].contains(show) ? .people : ["public", "live"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         running = true
+        // To see things arrive.
+        if show == "live" { Task {
+            for i in 0..<20 {
+                try? await Task.sleep(for: .seconds(4))
+                let at = UInt64(Date.now.timeIntervalSince1970)
+                now.chat.append(Line(id: "live\(i)", from: i % 2 == 0 ? "Leila" : "", mine: i % 2 == 1, only: nil, text: i % 2 == 0 ? "On my way" : "See you at the #station", at: at))
+                if i % 2 == 1 { now.alerts.append(Alert(id: "live\(i)", danger: .fire, square: squareAt(lat: 35.6892, lon: 51.389, east: -1, north: 1), sure: true, text: "", from: "Omid", at: at, backed: true)) }
+            }
+        } }
         return true
     }
 }

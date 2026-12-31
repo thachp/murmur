@@ -53,6 +53,8 @@ struct Meet: View {
     @State private var mine = false
     @State private var found: String?
     @State private var laptop = false
+    @State private var cheering = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         VStack(spacing: 0) {
@@ -61,17 +63,32 @@ struct Meet: View {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).background(Color.raised, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close")
             }
             .padding(16)
-            if let found { Name(code: found) { self.found = nil; mine = true } cancel: { self.found = nil } }
+            if let found { Name(code: found) { self.found = nil; mine = true; cheer() } cancel: { self.found = nil } }
             else if mine { code } else { scan }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Color.paper).background(Color.ink)
         // Notes from the core show up behind this screen otherwise.
         .overlay(alignment: .bottom) { if let n = model.note { Text(n).font(.subheadline).padding(14).background(Color.raised, in: .rect(cornerRadius: 14)).padding(16).onTapGesture { model.note = nil } } }
+        .overlay {
+            if cheering {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 130)).symbolRenderingMode(.palette).foregroundStyle(Color.ink, Color.mint)
+                    .shadow(radius: 20).transition(reduce ? .opacity : .scale(scale: 0.3).combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .sensoryFeedback(.success, trigger: cheering) { _, on in on }
         .onChange(of: model.now.locked) { _, l in if l { dismiss() } }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "mycode" { mine = true } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "met" { mine = true; Task { try? await Task.sleep(for: .seconds(2)); cheer() } } }
         #endif
+    }
+
+    /// They're added. Not in high-risk mode, where a buzz should only ever mean danger.
+    private func cheer() {
+        guard !model.highRisk else { return }
+        withAnimation(.spring(duration: 0.35, bounce: 0.4)) { cheering = true }
+        Task { try? await Task.sleep(for: .seconds(1.3)); withAnimation { cheering = false } }
     }
 
     private var scan: some View {

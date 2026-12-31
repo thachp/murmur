@@ -2,6 +2,8 @@ package io.github.thachp.murmur
 
 import android.text.format.DateUtils
 import android.view.inputmethod.EditorInfo
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.withTimeoutOrNull
+import uniffi.murmur_phone.Alert
 import uniffi.murmur_phone.Danger
 
 val Ink = Color(0xFF10141A); val Panel = Color(0xFF161C24); val Raised = Color(0xFF222B36); val Edge = Color(0xFF465362)
@@ -77,12 +80,12 @@ fun Link(text: String, color: Color = Sky, tap: () -> Unit) = TextButton(tap, Mo
 
 /** Text that others may see gets no suggestions, so the phone doesn't learn it. */
 @Composable
-fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Boolean = false, one: Boolean = true, capitals: Boolean = false, round: Int = 14, done: () -> Unit = {}, change: (String) -> Unit) {
+fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Boolean = false, one: Boolean = true, capitals: Boolean = false, round: Int = 14, edge: Color = Edge, done: () -> Unit = {}, change: (String) -> Unit) {
     BasicTextField(value, change, modifier.fillMaxWidth(), textStyle = TextStyle(Paper, 17.sp), cursorBrush = SolidColor(Sky), singleLine = one, maxLines = if (one) 1 else 5,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text, capitalization = when { capitals -> KeyboardCapitalization.Characters; secret -> KeyboardCapitalization.None; else -> KeyboardCapitalization.Sentences }, imeAction = if (one) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { done(); defaultKeyboardAction(ImeAction.Done) }),
-        decorationBox = { inner -> Box(Modifier.background(Panel, RoundedCornerShape(round.dp)).border(1.dp, Edge, RoundedCornerShape(round.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) { if (value.isEmpty()) Say(hint, 17, Quiet, lines = 1); inner() } })
+        decorationBox = { inner -> Box(Modifier.background(Panel, RoundedCornerShape(round.dp)).border(1.dp, edge, RoundedCornerShape(round.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) { if (value.isEmpty()) Say(hint, 17, Quiet, lines = 1); inner() } })
 }
 
 /** Title, a quiet line under it, and the way out. */
@@ -99,9 +102,9 @@ private fun Modes() = Box {
     var open by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     val risk = Model.highRisk
-    Box(Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Menu" }, Alignment.Center) { Icon(Icons.Filled.Menu, null, tint = Paper) }
+    Box(Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Settings" }, Alignment.Center) { Icon(Icons.Filled.Settings, null, tint = Paper) }
     DropdownMenu(open, { open = false }, containerColor = Raised) {
-        DropdownMenuItem({ Column(Modifier.padding(vertical = 8.dp)) { Say("High-risk mode", 16, Paper, bold = true); Say("Keeps Hold to wipe on every screen", 14, Quiet) } }, { open = false; Model.risk(!risk) },
+        DropdownMenuItem({ Column(Modifier.padding(vertical = 8.dp)) { Say("High-risk mode", 16, Paper, bold = true); Say("Hold to wipe on every screen, no public chat", 14, Quiet) } }, { open = false; Model.risk(!risk) },
             Modifier.semantics { toggleableState = if (risk) ToggleableState.On else ToggleableState.Off }, trailingIcon = { Icon(if (risk) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = if (risk) Sky else Quiet) })
         DropdownMenuItem({ Say("Erase everything", 16, Coral, bold = true) }, { open = false; asking = true })
     }
@@ -152,3 +155,11 @@ val Danger.icon get() = when (this) { Danger.POLICE -> Icons.Filled.Shield; Dang
 val Danger.short get() = when (this) { Danger.POLICE -> "Police"; Danger.GAS -> "Gas"; Danger.GUNFIRE -> "Shots"; Danger.BLOCKED -> "Road"; Danger.CRUSH -> "Crush"; Danger.ARRESTS -> "Arrest"; Danger.WATER -> "Water"; Danger.FIRE -> "Fire"; Danger.HURT -> "Hurt"; Danger.KETTLE -> "Boxed"; Danger.SAFE -> "Safe" }
 /** Everything is amber except the one good thing. */
 val Danger.fill get() = if (this == Danger.SAFE) Mint else Amber
+
+/** A ring that spreads three times from a warning nobody here has seen yet, then stops. Stays away if the phone has animations off. */
+@Composable
+fun Pulse(a: Alert, modifier: Modifier = Modifier) {
+    val wide = remember(a.id, a.sure) { Animatable(1f) }
+    LaunchedEffect(a.id, a.sure) { if (Model.unseen(a)) repeat(3) { wide.snapTo(0f); wide.animateTo(1f, tween(1000, easing = LinearOutSlowInEasing)) } }
+    Box(modifier.graphicsLayer { val w = wide.value; scaleX = 1f + 1.4f * w; scaleY = scaleX; alpha = 1f - w }.border(4.dp, if (a.danger == Danger.SAFE) Mint else Amber, RoundedCornerShape(8.dp)))
+}

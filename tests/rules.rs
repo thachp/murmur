@@ -391,3 +391,58 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     for x in &f { me.receive(&x.sign(Body::Support { target: a.id(), at: T }), T).unwrap(); }
     assert!(me.alerts(T).iter().any(|x| x.id == a.id() && x.status == Status::Confirmed));
 }
+#[test] fn public_messages_open_for_anyone_and_stay_apart() {
+    use murmur::board::*;
+    let (mut me, mut b, mut other) = (stranger(), Board::default(), Board::default());
+    let m = b.write("anyone at the #fountain?".into(), T).unwrap();
+    assert!(b.receive(&m, T) && b.is_mine(&m) && !other.is_mine(&m));
+    let env = seal_post(&m, T).unwrap();
+    let got = me.open(&env).unwrap();
+    assert_eq!(got, [m.clone()]);
+    assert!(me.receive(&m, T).is_err() && me.alerts(T).is_empty() && me.chats().is_empty(), "never among things to trust");
+    assert!(other.receive(&got[0], T) && !other.receive(&got[0], T));
+    // As big as any other message, so nothing gives it away on the road.
+    assert_eq!(env.len(), me.shout(Body::Warning { hazard: Hazard::Gas, square: (1, 1), note: String::new(), at: T }, T).unwrap().len());
+    let public = |v: &[Msg]| seal::seal(&postcard::to_stdvec(v).unwrap(), &[seal::Reader::Secret(seal::hash("murmur/public/v0", &[]))], T).unwrap();
+    assert!(me.open(&public(&[m.clone(), m.clone()])).is_none() && me.open(&public(&[chat(&me, "x", None)])).is_none());
+    // The same key for a conversation, then a new one.
+    let k = m.author;
+    assert_eq!(b.write("me again".into(), T + HOUR).unwrap().author, k);
+    let later = b.write("still me?".into(), T + CHAT_LIFE).unwrap();
+    assert!(later.author != k && b.is_mine(&later) && b.is_mine(&m));
+    b.purge(T + CHAT_LIFE);
+    assert_eq!(b.posts().count(), 0);
+}
+#[test] fn nobody_can_take_over_the_public_chat() {
+    use murmur::board::*;
+    let mut b = Board::default();
+    let post = |n: &Node, i: usize, at| n.sign(Body::Post { text: format!("{i}"), at });
+    let (quiet, loud) = (stranger(), stranger());
+    assert!(b.receive(&post(&quiet, 0, T), T));
+    assert_eq!((0..50).filter(|i| b.receive(&post(&loud, *i, T), T)).count(), POSTS_A_MINUTE);
+    // Spreading them over the past hours doesn't help either.
+    for i in 0..2000 { b.receive(&post(&loud, i, T - (i as u64 * 13) % (2 * HOUR)), T); }
+    assert!(b.posts().count() <= 31 && b.posts().any(|m| m.author == quiet.key()));
+    for _ in 0..20 { let n = stranger(); for i in 0..30 { b.receive(&post(&n, i, T - 60 * i as u64), T); } }
+    assert!(b.posts().count() <= 200 && b.posts().any(|m| m.author == quiet.key()), "whoever wrote most makes room");
+    let bad = |text: String, at| !Board::default().receive(&quiet.sign(Body::Post { text, at }), T);
+    assert!(bad("x".repeat(MAX_POST + 1), T) && bad("  ".into(), T) && bad("x".into(), T + HOUR) && bad("x".into(), T - CHAT_LIFE) && bad("x".into(), u64::MAX));
+    let mut forged = post(&quiet, 9, T); forged.body = Body::Post { text: "forged".into(), at: T };
+    assert!(!b.receive(&forged, T));
+    // Hiding someone hides all of theirs, now and later.
+    let id = b.posts().find(|m| m.author == quiet.key()).unwrap().id();
+    assert!(b.hide(&id) && b.receive(&post(&quiet, 10, T), T) && b.posts().all(|m| m.author != quiet.key()));
+    let mine = b.write("hi".into(), T).unwrap(); b.receive(&mine, T);
+    assert!(!b.hide(&mine.id()));
+    for i in 1..POSTS_A_MINUTE { let m = b.write(format!("{i}"), T).unwrap(); b.receive(&m, T); }
+    assert!(b.write("too fast".into(), T).is_none() && b.write("ok".into(), T + MIN).is_some());
+}
+#[test] fn hashtags_are_found_in_any_script() {
+    let tags = |s: &str| { let v = murmur::board::split_tags(s); assert_eq!(v.iter().map(|b| b.text.as_str()).collect::<String>(), s); v.into_iter().filter_map(|b| b.tag).collect::<Vec<_>>() };
+    assert_eq!(tags("Meet at #Main_Stage, then #food!"), ["main_stage", "food"]);
+    assert_eq!(tags("#آزادی #नमस्ते #café2 #日本"), ["آزادی", "नमस्ते", "café2", "日本"]);
+    assert_eq!(tags("a#b ##c &#d; x.org/#e # #1 #2027 #_"), Vec::<String>::new());
+    assert_eq!(tags("(#yes) #1st #a#b"), ["yes", "1st", "a"]);
+    assert_eq!(tags(&format!("#{}", "x".repeat(41))), Vec::<String>::new());
+    assert!(murmur::board::split_tags("").is_empty());
+}

@@ -233,3 +233,22 @@ fn a_phone_whose_app_runs_the_bluetooth() {
     until("switched on again", || *chips[0].on.lock().unwrap());
     until("linked again", || v[0].see().near == 1);
 }
+
+#[test]
+fn strangers_talk_in_public_and_can_be_hidden() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    v[0].p.post("who's at the #fountain?".into()).unwrap();
+    until("public message", || v[1..].iter().all(|p| p.see().posts.len() == 1));
+    let l = v[1].see().posts[0].clone();
+    assert!(l.from.starts_with("Guest ") && !l.mine && v[1].see().chat.is_empty());
+    let own = v[0].see().posts[0].clone();
+    assert!(own.mine && own.from.is_empty());
+    assert!(split_tags(l.text.clone())[1].tag.as_deref() == Some("fountain"));
+    v[1].p.hide(l.id).unwrap();
+    until("hidden", || v[1].see().posts.is_empty());
+    assert!(v[2].see().posts.len() == 1 && v[2].p.post(" ".into()).is_err());
+    for i in 1..5 { v[0].p.post(format!("{i}")).unwrap(); }
+    assert!(v[0].p.post("too many".into()).is_err());
+    assert!(v.iter().all(|p| p.e.buzzes.lock().unwrap().is_empty()));
+}
