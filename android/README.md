@@ -1,0 +1,38 @@
+# murmur on Android
+
+An early prototype, like the rest of murmur. Not safe for real use yet.
+
+## Put it on your phone
+
+Needs Android 8 or newer.
+
+1. Get `murmur.apk`: open the latest green [android run](https://github.com/thachp/murmur/actions/workflows/android.yml)
+   while signed in to GitHub and download **murmur-android** at the bottom. It's a zip with the app inside.
+2. Open `murmur.apk` on the phone. Android asks once to allow installing apps from where you opened it.
+   It may also warn that it doesn't know the developer.
+3. Allow **Nearby devices** (Bluetooth) when murmur asks. On Android 11 and older that's called Location.
+
+Each test build is signed with a throwaway key, so Android refuses to put a new one over the old one.
+Remove the old app first. That erases what's in it.
+
+## What's different from the iPhone version
+
+- **It keeps going in your pocket.** Android allows it as long as a notice, "murmur is on", stays visible.
+  It also keeps the processor awake, which uses more battery than most apps. Some makers (Xiaomi, Huawei,
+  Samsung) still stop apps to save power; allow murmur to run unrestricted in the battery settings.
+- **It finds laptops on the same Wi-Fi by itself**, without Bluetooth.
+- **Danger buzzes differently**: three long, two short when a meeting place opens, one for anything else.
+- **No screenshots**, and nothing to see in the list of recent apps.
+- After becoming someone new, it comes back by itself when the quiet time is over.
+- **No street map yet**, only the squares.
+- The keyboard is asked not to learn what you type, but another company's keyboard could ignore that.
+
+## How it's put together
+
+- `phone/` (Rust): the shared rules and encryption. `phone/src/air.rs` is where Android's Bluetooth plugs in.
+- `android/app/src/main/kotlin/io/github/thachp/murmur/`: the screens, and `Chip.kt` for the Bluetooth.
+  `kotlin/uniffi/` is generated; run `android/make-bridge.sh` after changing `phone/src`.
+- To build it yourself: Android Studio with the NDK, Rust, and `cargo install cargo-ndk`. Run
+  `android/build-core.sh`, then `./gradlew assembleRelease` in `android/`.
+- `android/pictures.sh`: opens every screen on a pretend phone, and checks that two of them find each other
+  by Bluetooth. GitHub runs it on each push.

@@ -661,6 +661,739 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+public protocol AirProtocol: AnyObject, Sendable {
+    
+    /**
+     * Nobody is linked, so look harder.
+     */
+    func alone()  -> Bool
+    
+    /**
+     * Run a call we made until it ends; needs a thread of its own. `size` is the
+     * most a chunk can hold. Hang up afterwards, and leave that device alone for
+     * the returned number of seconds.
+     */
+    func called(call: Call, size: UInt32)  -> UInt32
+    
+    func names()  -> Names
+    
+    /**
+     * Someone who called us reads the outbox. Ask once per read, not per part of one.
+     */
+    func read(client: String)  -> Data
+    
+    /**
+     * Someone who called us wrote to the inbox.
+     */
+    func written(client: String, chunk: Data) 
+    
+}
+open class Air: AirProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_murmur_phone_fn_clone_air(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_murmur_phone_fn_free_air(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Nobody is linked, so look harder.
+     */
+open func alone() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_air_alone(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Run a call we made until it ends; needs a thread of its own. `size` is the
+     * most a chunk can hold. Hang up afterwards, and leave that device alone for
+     * the returned number of seconds.
+     */
+open func called(call: Call, size: UInt32) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_air_called(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCall_lower(call),
+        FfiConverterUInt32.lower(size),uniffiCallStatus
+    )
+})
+}
+    
+open func names() -> Names  {
+    return try!  FfiConverterTypeNames_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_air_names(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Someone who called us reads the outbox. Ask once per read, not per part of one.
+     */
+open func read(client: String) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_air_read(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(client),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Someone who called us wrote to the inbox.
+     */
+open func written(client: String, chunk: Data)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_air_written(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(client),
+        FfiConverterData.lower(chunk),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAir: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = Air
+
+    public static func lift(_ handle: UInt64) throws -> Air {
+        return Air(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: Air) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Air {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Air, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAir_lift(_ handle: UInt64) throws -> Air {
+    return try FfiConverterTypeAir.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAir_lower(_ value: Air) -> UInt64 {
+    return FfiConverterTypeAir.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The phone's Bluetooth chip, implemented by the app. Called from another thread; don't wait in here.
+ */
+public protocol Antenna: AnyObject, Sendable {
+    
+    /**
+     * Once, before anything else.
+     */
+    func ready(air: Air) 
+    
+    /**
+     * Be found and look for others, or stop both.
+     */
+    func power(on: Bool) 
+    
+    /**
+     * May we also search on Wi-Fi, as laptops do?
+     */
+    func wifi()  -> Bool
+    
+}
+/**
+ * The phone's Bluetooth chip, implemented by the app. Called from another thread; don't wait in here.
+ */
+open class AntennaImpl: Antenna, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_murmur_phone_fn_clone_antenna(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_murmur_phone_fn_free_antenna(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Once, before anything else.
+     */
+open func ready(air: Air)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_antenna_ready(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAir_lower(air),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Be found and look for others, or stop both.
+     */
+open func power(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_antenna_power(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * May we also search on Wi-Fi, as laptops do?
+     */
+open func wifi() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_antenna_wifi(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceAntenna {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceAntenna = UniffiVTableCallbackInterfaceAntenna(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeAntenna.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface Antenna: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeAntenna.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface Antenna: handle missing in uniffiClone")
+            }
+        },
+        ready: { (
+            uniffiHandle: UInt64,
+            air: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.ready(
+                     air: try FfiConverterTypeAir_lift(air)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        power: { (
+            uniffiHandle: UInt64,
+            on: Int8,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.power(
+                     on: try FfiConverterBool.lift(on)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        wifi: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.wifi(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceAntenna> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceAntenna>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitAntenna() {
+    uniffi_murmur_phone_fn_init_callback_vtable_antenna(UniffiCallbackInterfaceAntenna.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAntenna: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<Antenna>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = Antenna
+
+    public static func lift(_ handle: UInt64) throws -> Antenna {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return AntennaImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: Antenna) -> UInt64 {
+         if let rustImpl = value as? AntennaImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Antenna {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Antenna, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAntenna_lift(_ handle: UInt64) throws -> Antenna {
+    return try FfiConverterTypeAntenna.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAntenna_lower(_ value: Antenna) -> UInt64 {
+    return FfiConverterTypeAntenna.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One connection the app made to another device. May take its time.
+ */
+public protocol Call: AnyObject, Sendable {
+    
+    /**
+     * False if it broke.
+     */
+    func write(chunk: Data)  -> Bool
+    
+    func read()  -> Data?
+    
+}
+/**
+ * One connection the app made to another device. May take its time.
+ */
+open class CallImpl: Call, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_murmur_phone_fn_clone_call(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_murmur_phone_fn_free_call(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * False if it broke.
+     */
+open func write(chunk: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_call_write(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(chunk),uniffiCallStatus
+    )
+})
+}
+    
+open func read() -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_call_read(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceCall {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceCall = UniffiVTableCallbackInterfaceCall(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeCall.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface Call: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeCall.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface Call: handle missing in uniffiClone")
+            }
+        },
+        write: { (
+            uniffiHandle: UInt64,
+            chunk: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let chunk = chunk
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeCall.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.write(
+                     chunk: try FfiConverterData.lift(chunk)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        read: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Data? = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypeCall.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.read(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceCall> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceCall>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitCall() {
+    uniffi_murmur_phone_fn_init_callback_vtable_call(UniffiCallbackInterfaceCall.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCall: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<Call>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = Call
+
+    public static func lift(_ handle: UInt64) throws -> Call {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return CallImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: Call) -> UInt64 {
+         if let rustImpl = value as? CallImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Call {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Call, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCall_lift(_ handle: UInt64) throws -> Call {
+    return try FfiConverterTypeCall.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCall_lower(_ value: Call) -> UInt64 {
+    return FfiConverterTypeCall.lower(value)
+}
+
+
+
+
+
+
 public protocol MapCutterProtocol: AnyObject, Sendable {
     
     /**
@@ -975,14 +1708,15 @@ open class Phone: PhoneProtocol, @unchecked Sendable {
      * `crowd`: None for the open crowd, where anyone with murmur can find you.
      * Only once per run of the app: Bluetooth can't be started twice.
      */
-public static func start(crowd: String?, need: UInt32, watcher: Watcher, keep: Keep?)throws  -> Phone  {
+public static func start(crowd: String?, need: UInt32, watcher: Watcher, keep: Keep?, antenna: Antenna?)throws  -> Phone  {
     return try  FfiConverterTypePhone_lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_constructor_phone_start(
         FfiConverterOptionString.lower(crowd),
         FfiConverterUInt32.lower(need),
         FfiConverterTypeWatcher_lower(watcher),
-        FfiConverterOptionTypeKeep.lower(keep),uniffiCallStatus
+        FfiConverterOptionTypeKeep.lower(keep),
+        FfiConverterOptionTypeAntenna.lower(antenna),uniffiCallStatus
     )
 })
 }
@@ -1952,6 +2686,82 @@ public func FfiConverterTypeLine_lift(_ buf: RustBuffer) throws -> Line {
 #endif
 @Sendable public func FfiConverterTypeLine_lower(_ value: Line) -> RustBuffer {
     return FfiConverterTypeLine.lower(value)
+}
+
+
+public struct Names: Equatable, Hashable {
+    /**
+     * What to advertise and look for.
+     */
+    public var service: String
+    /**
+     * Others write here.
+     */
+    public var inbox: String
+    /**
+     * Others read here.
+     */
+    public var outbox: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * What to advertise and look for.
+         */service: String, 
+        /**
+         * Others write here.
+         */inbox: String, 
+        /**
+         * Others read here.
+         */outbox: String) {
+        self.service = service
+        self.inbox = inbox
+        self.outbox = outbox
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Names: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNames: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Names {
+        return
+            try Names(
+                service: FfiConverterString.read(from: &buf), 
+                inbox: FfiConverterString.read(from: &buf), 
+                outbox: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Names, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.service, into: &buf)
+        FfiConverterString.write(value.inbox, into: &buf)
+        FfiConverterString.write(value.outbox, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNames_lift(_ buf: RustBuffer) throws -> Names {
+    return try FfiConverterTypeNames.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNames_lower(_ value: Names) -> RustBuffer {
+    return FfiConverterTypeNames.lower(value)
 }
 
 
@@ -2989,6 +3799,54 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAntenna: FfiConverterRustBuffer {
+    typealias SwiftType = Antenna?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAntenna.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAntenna.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAway: FfiConverterRustBuffer {
     typealias SwiftType = Away?
 
@@ -3299,13 +4157,14 @@ public func readQr(text: String) -> Scanned  {
 /**
  * Come back after the app was closed. Takes a second or two.
  */
-public func resume(keep: Keep, pass: String, watcher: Watcher) -> Resumed  {
+public func resume(keep: Keep, pass: String, watcher: Watcher, antenna: Antenna?) -> Resumed  {
     return try!  FfiConverterTypeResumed_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_resume(
         FfiConverterTypeKeep_lower(keep),
         FfiConverterString.lower(pass),
-        FfiConverterTypeWatcher_lower(watcher),uniffiCallStatus
+        FfiConverterTypeWatcher_lower(watcher),
+        FfiConverterOptionTypeAntenna.lower(antenna),uniffiCallStatus
     )
 })
 }
@@ -3378,7 +4237,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_read_qr() != 24081) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_func_resume() != 8561) {
+    if (uniffi_murmur_phone_checksum_func_resume() != 52840) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
@@ -3447,6 +4306,36 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_watcher_note() != 17498) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_air_alone() != 19081) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_air_called() != 55567) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_air_names() != 25303) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_air_read() != 9766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_air_written() != 18935) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_antenna_ready() != 60239) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_antenna_power() != 63234) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 31936) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_call_write() != 15642) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_call_read() != 1515) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_mapcutter_give() != 31454) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3459,13 +4348,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_mapcutter_size() != 6622) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_constructor_phone_start() != 11401) {
+    if (uniffi_murmur_phone_checksum_constructor_phone_start() != 21964) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_constructor_mapcutter_new() != 29234) {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitAntenna()
+    uniffiCallbackInitCall()
     uniffiCallbackInitWatcher()
     return InitializationResult.ok
 }()

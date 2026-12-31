@@ -217,7 +217,7 @@ person can still copy or photograph it.
 - A leaked crowd code can't be changed. Start a new crowd.
 - Direct neighbours can often tell which messages started with you.
 - Same network or Bluetooth range only. No Tor. The [iPhone app](ios/README.md) is brand new and
-  needs Bluetooth to find people; there's no Android app yet.
+  needs Bluetooth to find people. The [Android app](android/README.md) is newer still.
 - Someone can join under many network addresses to get around the flood limit.
 - Grey warnings can still steer people: fake "police" squares on three sides
   push a crowd towards the fourth. The app must make clear they may be false.
