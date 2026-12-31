@@ -4,7 +4,7 @@ struct Plans: View {
     @Environment(Model.self) private var model
     var body: some View {
         VStack(spacing: 0) {
-            Header(title: "Plans", under: model.now.plans.isEmpty ? "None yet" : "\(model.now.plans.count) live")
+            Header(title: "Plans", under: model.now.plans.isEmpty ? "None yet" : model.now.plans.count == 1 ? "1 plan" : "\(model.now.plans.count) plans")
             ScrollView {
                 VStack(spacing: 14) {
                     if model.now.plans.isEmpty { Text((model.now.contacts.isEmpty ? "Meet someone first, then tap + to propose a plan. " : "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
@@ -27,13 +27,13 @@ struct Plans: View {
                     Text(p.sure ? "Confirmed" : "Unconfirmed").font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 4)
                         .foregroundStyle(p.sure ? Color.onAmber : Color.quiet).background(p.sure ? Color.amber : .raised, in: .capsule)
                 }
-                Text("\(p.area), \(clock(p.starts)). From \(p.from.isEmpty ? "you" : p.from)").foregroundStyle(Color.quiet)
+                Text("\(p.area), \(clock(p.starts)). From \(sender(p.from))").foregroundStyle(Color.quiet)
                 if let t = p.trouble { Label(t, systemImage: "exclamationmark.triangle.fill").bold().foregroundStyle(Color.coral) }
                 VStack(alignment: .leading, spacing: 4) {
                     if let spot = p.spot { Text("Meet here").font(.subheadline).foregroundStyle(Color.quiet); Text(spot).font(.title3.bold()).foregroundStyle(Color.amber) }
                     else if !p.sure { Text("The place stays hidden until enough people you've met back this.") }
                     else if time(p.opens) > .now { Text("Place appears \(clock(p.opens))").bold() }
-                    else { Text("Waiting for a few more pieces of the place.") }
+                    else { Text("Waiting for more phones to unlock the place.") }
                 }
                 if !p.backed && p.trouble == nil { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
                 DisclosureGroup("How this works") {
@@ -68,12 +68,12 @@ struct NewPlanSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField("What, like: silent vigil", text: $what); TextField("Roughly where, like: old bazaar", text: $area) } footer: { Text("Everyone who gets the plan can read this, so keep the place vague.") }
+                Section { TextField("What, e.g. silent vigil", text: $what); TextField("Roughly where, e.g. old bazaar", text: $area) } footer: { Text("Everyone who gets the plan can read this, so keep the place vague.") }
                 Section {
                     DatePicker("Starts", selection: $starts, in: Date.now.addingTimeInterval(120)...Date.now.addingTimeInterval(14 * 86400))
                     Picker("Show the exact place", selection: $before) { ForEach([1, 10, 20, 30, 60, 120], id: \.self) { Text($0 == 120 ? "2 hours before" : $0 == 60 ? "1 hour before" : "\($0) min before").tag($0) } }
                 }
-                Section { TextField("Exact place, like: courtyard steps", text: $spot) } footer: { Text("Locked as soon as you send it. Nobody can see it early, not even you.") }
+                Section { TextField("Exact place, e.g. courtyard steps", text: $spot) } footer: { Text("Locked as soon as you send it. Nobody can see it early, not even you.") }
                 Section {
                     Toggle("Me", isOn: $me)
                     ForEach(model.now.contacts) { c in

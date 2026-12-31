@@ -89,7 +89,7 @@ struct Around: View {
     private var place: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(position.refused ? "Location is off for Nearsay" : position.asked ? "Finding where you are..." : "Where are you?").font(.headline)
-            Text(position.refused ? "Turn it on in Settings to see and send warnings." : "Shows how far away a danger is. Works without internet. Your place is only sent with a warning, as a 100 meter square.").foregroundStyle(Color.quiet)
+            Text(position.refused ? "Turn it on in Settings to see and send warnings." : "Shows how far away a danger is. Your place is only sent with a warning, as a 100 meter square.").foregroundStyle(Color.quiet)
             if position.refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Small()) }
             else if !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
         }
@@ -122,7 +122,7 @@ struct AlertRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                Text(a.sure ? (a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)") : "Unconfirmed, may be false. From \(a.from.isEmpty ? "you" : a.from)").font(.subheadline)
+                Text(a.sure ? (a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)") : "Unconfirmed, may be false. From \(sender(a.from))").font(.subheadline)
                     .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
             }
             Spacer(minLength: 0)
@@ -232,8 +232,8 @@ struct Warn: View {
                         if let here = position.here { SaveStreets(streets: streets, here: here) }
                     }
                     Text("Who can read it?").font(.headline).padding(.top, 8)
-                    choice("People you've met", "And people they know, once backed", !everyone) { everyone = false }
-                    choice("Everyone nearby", "Strangers too. Not signed by you", everyone) { everyone = true }
+                    choice("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }
+                    choice("Everyone nearby", "Strangers too, without your name", everyone) { everyone = true }
                     TextField("Add a detail (shown once confirmed)", text: $note, axis: .vertical).autocorrectionDisabled()
                         .padding(14).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
                 }

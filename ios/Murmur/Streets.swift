@@ -34,7 +34,7 @@ final class Streets {
                 let cutter = MapCutter(lat: c.latitude, lon: c.longitude, path: Self.coming.path)
                 try await fetch(cutter)
                 try keep(Self.coming)
-                model.say("The street map is saved. It works without internet from now on.")
+                model.say("Map saved. It works without internet.")
             } catch is CancellationError {} catch {
                 if !Task.isCancelled { if error is Oops { model.tell(error) } else { model.say("The map couldn't be downloaded. Check your internet and try again.") } }
             }

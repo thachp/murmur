@@ -88,7 +88,7 @@ private fun Place() {
     val off = remember(Model.permissions, asked) { c.getSystemService(LocationManager::class.java)?.isLocationEnabled2() == false }
     Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         Say(if (off) "Location is off on this phone" else if (may) "Finding where you are..." else if (asked) "Location is off for Nearsay" else "Where are you?", 18, bold = true)
-        Say(if (off || asked && !may) "Turn it on in Settings to see and send warnings." else "Shows how far away a danger is. Works without internet. Your place is only sent with a warning, as a 100 meter square.", color = Quiet)
+        Say(if (off || asked && !may) "Turn it on in Settings to see and send warnings." else "Shows how far away a danger is. Your place is only sent with a warning, as a 100 meter square.", color = Quiet)
         if (off) Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
         else if (!may && asked) Small("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
         else if (!may) Small("Use my location") { ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
@@ -118,7 +118,7 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
     Row(modifier.clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Say(if (d == null) "Go: ${a.text}" else "${d.title}, ${a.square?.let(Where::away)?.words ?: "place unknown"}", 17, ink, bold = true)
-            Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else "Unconfirmed, may be false. From ${a.from.ifEmpty { "you" }}", 15, if (a.sure) OnAmber else Quiet)
+            Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else "Unconfirmed, may be false. From ${sender(a.from)}", 15, if (a.sure) OnAmber else Quiet)
         }
         if (a.sure || a.backed) Say(ago(a.at), 15, ink, bold = true) else Small("I see it") { Model.go { act { it.back(a.id) } } }
     }
@@ -207,8 +207,8 @@ fun Warn(first: Spot, close: () -> Unit) {
             if (here != null && Streets.has(here)) StreetMap(here, mapOf(), spot, 300) { spot = it }
             else { Grid7(mapOf(), spot) { spot = it }; if (here != null) SaveStreets(here) }
             Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
-            Pick("People you've met", "And people they know, once backed", !everyone) { everyone = false }
-            Pick("Everyone nearby", "Strangers too. Not signed by you", everyone) { everyone = true }
+            Pick("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }
+            Pick("Everyone nearby", "Strangers too, without your name", everyone) { everyone = true }
             Field(note, "Add a detail (shown once confirmed)", one = false) { note = it }
         }
         Box(Modifier.padding(16.dp)) {

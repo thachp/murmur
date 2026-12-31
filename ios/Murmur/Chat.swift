@@ -175,7 +175,7 @@ struct Chat: View {
     }
     private var empty: String {
         if tag != nil { return "Nothing with this hashtag any more." }
-        if to == .anyone { return "Nothing here yet. Say hi, or start a #hashtag. Messages are erased after 3 hours." }
+        if to == .anyone { return "No messages yet. They're erased after 3 hours." }
         if model.now.contacts.isEmpty { return "Meet someone first: tap +, then Meet someone." }
         return to == .met ? "Only people you've met can read this. Messages are erased after 3 hours." : "Only the two of you can read this. Messages are erased after 3 hours."
     }
@@ -217,7 +217,7 @@ struct Chat: View {
             if to == whom { text = "" } else { drafts[whom] = nil }
             // Or it would look as if it wasn't sent.
             if let tag, !tags(in: t).contains(tag) { self.tag = nil }
-            if away > 0 { model.say(away == 1 ? "One person can't get it yet. They will if they turn up within the hour." : "\(away) people can't get it yet. They will if they turn up within the hour.") }
+            if away > 0 { model.say(away == 1 ? "One person is out of reach. They'll get it if they come near within the hour." : "\(away) people are out of reach. They'll get it if they come near within the hour.") }
         }
     }
 }

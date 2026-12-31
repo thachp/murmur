@@ -71,14 +71,14 @@ fun People() {
                 } else Act("Set a passphrase to lock Nearsay") { locking = true }
                 Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
             }
-            Say(if (now.canLock) "Saved encrypted, so your people are still here if the phone closes Nearsay. With the screen off, Nearsay keeps going; it uses more battery than most apps." else "Without a passphrase nothing is saved. If the phone closes Nearsay, everything in it is gone.", 14, Quiet)
+            Say(if (now.canLock) "Saved on this phone, encrypted. Nearsay keeps running with the screen off, which uses more battery." else "Without a passphrase, everything is gone when Nearsay closes.", 14, Quiet)
             Section {
                 Act("Bluetooth status") { m.go { act { it.status() } } }
                 Act("Become someone new", Coral) { burning = true }
             }
         }
     }
-    if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Nearsay is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.",
+    if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Nearsay goes quiet for about 20 minutes, so it's harder to link the new you to the old. No warnings reach you in that time.",
         "Become someone new" to { m.go { burn(true) } }, "Skip the quiet time" to { m.go { burn(false) } }) { burning = false }
     removing?.let { p ->
         Ask("Remove ${p.name}? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again.",
@@ -204,7 +204,7 @@ fun Welcome() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(top = 60.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Flock(64); Say("Nearsay", 44, bold = true) }
-            Say("Warnings and messages, phone to phone, without internet.", 20, Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp))
+            Say("Chat and warnings without internet.", 20, Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 36.dp))
             if (joining) {
                 Field(code, "Crowd code", capitals = true) { code = it }
                 Big("Join", on = code.isNotBlank()) { go(code) }
@@ -214,7 +214,7 @@ fun Welcome() {
                 // In high-risk mode there's no public chat, and a crowd with a code is safer.
                 if (!m.highRisk) {
                     Big("Chat with people nearby", Sky, OnSky, icon = Icons.Filled.Public, modifier = Modifier.heightIn(min = 68.dp)) { go(null) }
-                    Say("No code needed. Anyone near you with Nearsay can read it.", 15, Quiet, modifier = Modifier.padding(bottom = 22.dp))
+                    Say("Anyone nearby can read what you write.", 15, Quiet, modifier = Modifier.padding(bottom = 22.dp))
                 }
                 Big("Join with a crowd code", if (m.highRisk) Paper else Raised, if (m.highRisk) Ink else Paper) { joining = true }
                 Big("Start a new crowd", Raised, Paper) { go(newCrowdCode()) }
@@ -225,7 +225,7 @@ fun Welcome() {
                     Small("+", on = need < 6) { need++ }
                 }
             }
-            Say("Early prototype. Don't rely on it in real danger yet.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Say("Still being tested. Don't rely on it in danger.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         if (m.starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
     }
@@ -244,7 +244,6 @@ fun LockScreen() {
         Spacer(Modifier.height(40.dp))
         Flock(100)
         Say("Locked", 32, bold = true)
-        Text(if (m.waiting) "Nearsay was closed. Your people are still here." else "Still passing messages on for others", color = Quiet, fontSize = 16.sp, textAlign = TextAlign.Center)
         Field(pass, "Passphrase", Modifier.padding(top = 20.dp), secret = true, done = ::open) { pass = it }
         Say(if (m.now.triesLeft == 1u) "One more wrong try wipes everything" else "${m.now.triesLeft} wrong tries wipe everything", 14, Quiet)
         Big(if (trying) "Checking..." else "Unlock", on = pass.isNotEmpty() && !trying, tap = ::open)

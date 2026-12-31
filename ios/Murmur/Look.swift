@@ -109,6 +109,8 @@ func spaced(_ code: String) -> String {
     stride(from: 0, to: code.count, by: 4).map { i in String(code.dropFirst(i).prefix(4)) }.joined(separator: " ")
 }
 func time(_ t: UInt64) -> Date { Date(timeIntervalSince1970: TimeInterval(t)) }
+/// Who something is from, in the middle of a sentence.
+func sender(_ name: String) -> String { name.isEmpty ? "you" : name == "Someone you haven't met" ? "someone you haven't met" : name }
 /// "today at 18:00", "tomorrow at 18:00" or "Fri 2 Jan at 18:00".
 func clock(_ t: UInt64) -> String {
     let d = time(t), at = d.formatted(date: .omitted, time: .shortened)

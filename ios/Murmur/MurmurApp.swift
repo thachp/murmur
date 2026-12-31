@@ -127,7 +127,7 @@ struct Tabs: View {
         HStack(spacing: 0) {
             item(.around, "Map", "map")
             item(.chat, "Chat", "bubble.left")
-            Button { if model.now.quiet == nil { menu = true } else { model.say("You're off the air. Tap Come back now first.") } } label: {
+            Button { if model.now.quiet == nil { menu = true } else { model.say("You're in quiet time. Tap Come back now first.") } } label: {
                 Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(Color.onSky)
                     .frame(width: 66, height: 66).background(Color.sky, in: .circle).padding(5).background(Color.ink, in: .circle)
                     .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 16).padding(4) } }

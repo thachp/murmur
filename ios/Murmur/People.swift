@@ -35,7 +35,7 @@ struct People: View {
                         Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
                     } else { Button("Set a passphrase to lock Nearsay") { locking = true } }
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
-                } footer: { Text(now.canLock ? "Saved encrypted, so your people are still here if the phone closes Nearsay. In the background it stays with people nearby, but finds new ones slowly." : "Without a passphrase nothing is saved. If the phone closes Nearsay, everything in it is gone.") }
+                } footer: { Text(now.canLock ? "Saved on this phone, encrypted. In the background, Nearsay finds new people slowly." : "Without a passphrase, everything is gone when Nearsay closes.") }
                 Section {
                     Button("Bluetooth status") { Task { await model.act { $0.status() } } }
                     Button("Become someone new", role: .destructive) { burning = true }
@@ -46,7 +46,7 @@ struct People: View {
             .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }
         .background(Color.ink)
-        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Nearsay is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
+        .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen Nearsay goes quiet for about 20 minutes, so it's harder to link the new you to the old. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
             Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
             Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
         }

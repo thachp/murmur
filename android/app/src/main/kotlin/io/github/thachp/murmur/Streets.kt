@@ -83,7 +83,7 @@ object Streets {
                     try {
                         withContext(Dispatchers.IO) { fetch(MapCutter(l.latitude, l.longitude, coming.path)) }
                         keep()
-                        say("The street map is saved. It works without internet from now on.")
+                        say("Map saved. It works without internet.")
                     } catch (e: CancellationException) { } catch (e: Oops.Say) { say(e.text) } catch (e: Exception) { say("The map couldn't be downloaded. Check your internet and try again.") }
                 }
             }

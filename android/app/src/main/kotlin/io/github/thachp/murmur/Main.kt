@@ -113,7 +113,7 @@ fun Tabs() {
             Box(Modifier.weight(1f)) {
                 when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> Chat(); Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
-            if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're off the air. Tap Come back now first.") }
+            if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
         AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }) }
     }
