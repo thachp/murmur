@@ -148,28 +148,42 @@ struct App {
     cleared: HashSet<(Id, bool)>, /// Chat messages that have been on screen.
     read: HashSet<Id>,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, last: Option<Snapshot>, over: bool,
-    keep: Option<Keep>, need: u32, changed: bool, saved: Instant,
+    keep: Option<Keep>, /// Keep things between runs even without a passphrase.
+    remember: bool, need: u32, changed: bool, saved: Instant,
 }
-/// Where to keep things between runs. Only used once there's a passphrase.
+/// Where to keep things between runs. Only used once there's a passphrase, or after `Phone::remember`.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Keep { pub path: String, /// 32 random bytes the phone keeps in its own safe, not next to the file.
     pub secret: Vec<u8> }
 /// What the file holds, inside the layer made with `Keep::secret`.
 #[derive(Serialize, Deserialize)]
 struct Kept { tries: u32, need: u32, locked: Vec<u8> }
+/// The same without a passphrase. In a file of its own, next to the other. There's only ever one of the two.
+#[derive(Serialize, Deserialize)]
+struct Open { need: u32, all: Vec<u8> }
 impl Keep {
     fn read(&self) -> Option<Kept> { postcard::from_bytes(&open_file(&self.secret, &std::fs::read(&self.path).ok()?)?).ok() }
     /// All or nothing, so a crash can't leave half a file.
-    fn write(&self, k: &Kept) -> bool {
-        let b = seal_file(&self.secret, &postcard::to_stdvec(k).expect("serialisable"));
-        let new = format!("{}.new", self.path);
-        std::fs::write(&new, b).is_ok() && std::fs::rename(&new, &self.path).is_ok()
+    fn put(&self, path: &str, what: &impl Serialize) -> bool {
+        let b = seal_file(&self.secret, &postcard::to_stdvec(what).expect("serialisable"));
+        let new = format!("{path}.new");
+        std::fs::write(&new, b).is_ok() && std::fs::rename(&new, path).is_ok()
     }
-    fn erase(&self) { let _ = std::fs::remove_file(&self.path); let _ = std::fs::remove_file(format!("{}.new", self.path)); }
+    fn write(&self, k: &Kept) -> bool { self.put(&self.path, k) }
+    fn open_path(&self) -> String { format!("{}.open", self.path) }
+    fn read_open(&self) -> Option<Open> { postcard::from_bytes(&open_file(&self.secret, &std::fs::read(self.open_path()).ok()?)?).ok() }
+    fn erase_open(&self) { let p = self.open_path(); let _ = std::fs::remove_file(format!("{p}.new")); let _ = std::fs::remove_file(p); }
+    fn erase(&self) { let _ = std::fs::remove_file(&self.path); let _ = std::fs::remove_file(format!("{}.new", self.path)); self.erase_open(); }
 }
 /// Is there something to come back to? None if not, else the tries left.
 #[uniffi::export]
 pub fn kept(keep: Keep) -> Option<u32> { keep.read().map(|k| TRIES.saturating_sub(k.tries)) }
+/// Is there something to come back to with `reopen`, without a passphrase?
+#[uniffi::export]
+pub fn remembered(keep: Keep) -> bool { keep.read_open().is_some() }
+/// Erase what's kept without a passphrase. For before there's a `Phone`; see `Phone::remember`.
+#[uniffi::export]
+pub fn forget(keep: Keep) { keep.erase_open(); }
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
@@ -419,10 +433,20 @@ impl App {
     fn everything(&self) -> Vec<u8> {
         postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone() }).expect("serialisable")
     }
-    /// To disk, readable only with the passphrase. Does nothing without one.
+    /// To disk, readable only with the passphrase. Without one, does nothing unless we're to remember.
     fn save(&mut self) {
-        let (Some(k), Some(l), None) = (&self.keep, &self.lock, &self.locked) else { return };
-        if !k.write(&Kept { tries: 0, need: self.need, locked: l.close(&self.everything()).to_bytes() }) { self.watcher.note("Couldn't save. If Crowdhum closes, everything in it is gone.".into()); }
+        let (Some(k), None) = (&self.keep, &self.locked) else { return };
+        let done = match &self.lock {
+            Some(l) => {
+                let done = k.write(&Kept { tries: 0, need: self.need, locked: l.close(&self.everything()).to_bytes() });
+                // Or the lock could be walked around.
+                k.erase_open();
+                done
+            }
+            None if self.remember => k.put(&k.open_path(), &Open { need: self.need, all: self.everything() }),
+            None => return,
+        };
+        if !done { self.watcher.note("Couldn't save. If Crowdhum closes, everything in it is gone.".into()); }
         (self.changed, self.saved) = (false, Instant::now());
     }
     fn restore(&mut self, plain: &[u8]) {
@@ -475,7 +499,19 @@ fn resume_on(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<
     k.tries = 0;
     keep.write(&k);
     let Some(all) = Everything::read(&plain) else { return Resumed::Failed { text: "This was saved by a different version of Crowdhum. Wipe it to start again.".into() } };
-    match Phone::launch(all.crowd, k.need, watcher, Some(keep), radio, Some((l.lock(), plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
+    back_up(all.crowd, k.need, watcher, keep, radio, Some(l.lock()), plain)
+}
+fn back_up(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Keep, radio: Option<Fit>, lock: Option<Lock>, plain: Vec<u8>) -> Resumed {
+    match Phone::launch(crowd, need, watcher, Some(keep), radio, Some((lock, plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
+}
+/// Come back after the app was closed, when there was no passphrase. `Wiped` if there's nothing.
+#[uniffi::export]
+pub fn reopen(keep: Keep, watcher: Arc<dyn Watcher>, antenna: Option<Arc<dyn Antenna>>) -> Resumed { reopen_on(keep, watcher, fit(antenna)) }
+pub fn reopen_with(keep: Keep, watcher: Arc<dyn Watcher>, radio: Radio) -> Resumed { reopen_on(keep, watcher, Some(radio.into())) }
+fn reopen_on(keep: Keep, watcher: Arc<dyn Watcher>, radio: Option<Fit>) -> Resumed {
+    let Some(o) = keep.read_open() else { return Resumed::Wiped };
+    let Some(all) = Everything::read(&o.all) else { return Resumed::Failed { text: "What was saved is from a different version of Crowdhum, so it can't be opened.".into() } };
+    back_up(all.crowd, o.need, watcher, keep, radio, None, o.all)
 }
 
 /// Makes the radio once we know the crowd.
@@ -491,7 +527,7 @@ pub struct Phone { jobs: mpsc::UnboundedSender<Job> }
 impl Phone {
     /// `radio` replaces the real Bluetooth in tests.
     pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Radio) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, Some(radio.into()), None) }
-    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Fit>, back: Option<(Lock, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
+    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Fit>, back: Option<(Option<Lock>, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
         let Some(c) = crowd.as_deref().map_or_else(|| Some(Crowd::open()), Crowd::join) else { return oops("That crowd code isn't right. Check every letter.") };
         let policy = Policy { threshold: need.clamp(2, 10) as usize, ..Policy::default() };
         let (jobs, mut rx) = mpsc::unbounded_channel::<Job>();
@@ -505,9 +541,9 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
-                if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
+                if let Some((l, plain)) = back { a.remember = l.is_none(); a.lock = l; a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
                 // Before anything else runs, so not a single signal goes out.
                 if let Some(t) = quiet {
@@ -564,15 +600,20 @@ impl Phone {
     /// Only once per run of the app: Bluetooth can't be started twice.
     #[uniffi::constructor]
     pub fn start(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, antenna: Option<Arc<dyn Antenna>>) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, fit(antenna), None) }
+    /// Whether to keep everything between runs without a passphrase. Off at first. Turning it off erases what
+    /// was kept that way. With a passphrase it changes nothing: then it's kept, and needs the passphrase.
+    pub fn remember(&self, on: bool) {
+        self.run(move |a| { a.remember = on; if on { a.save(); } else if let Some(k) = &a.keep { k.erase_open(); } });
+    }
     /// Save now. The app is about to go to the background.
     pub fn save(&self) { self.run(|a| a.save()); }
     /// Show our contact code on screens next to us, now and for two minutes.
     /// Returns how many are connected right now.
     pub fn show_code(&self) -> Result<u32, Oops> { self.send(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
     /// Trust someone. Only after checking their code face to face.
-    pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name, false)) }
+    pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| { a.meet(&code, &name, false)?; a.save(); Ok(()) }) }
     /// The same person with a new code, as after a restart. Replaces the one we know by that name.
-    pub fn meet_again(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name, true)) }
+    pub fn meet_again(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| { a.meet(&code, &name, true)?; a.save(); Ok(()) }) }
     /// Stop trusting someone, and erase the messages between us. They aren't told.
     pub fn remove(&self, code: String) -> Result<(), Oops> {
         self.act(move |a| match key(&code).filter(|k| a.names.contains_key(k)) { Some(k) => { a.remove(&k); a.save(); Ok(()) } None => oops("You haven't met them.") })

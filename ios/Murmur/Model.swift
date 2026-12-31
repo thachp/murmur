@@ -16,6 +16,8 @@ final class Model {
     var typing = false
     /// Closed earlier with a passphrase set; it has to be typed to go on.
     var waiting = false
+    /// Closed earlier in everyday mode, and coming back by itself.
+    var opening = false
     /// The lock is Face ID or the phone's passcode, not a passphrase. Only means something once there's a lock.
     var phoneLocked = Safe.hasKey
     /// Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz.
@@ -24,7 +26,10 @@ final class Model {
     var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
         didSet {
             UserDefaults.standard.set(highRisk, forKey: "highRisk")
-            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") : "Everyday mode. Erasing everything is in Settings now.")
+            // Everyday mode keeps people without a lock. Here that's erased at once.
+            let on = !highRisk
+            Task { await act { $0.remember(on: on) } }
+            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") + (now.canLock ? "" : " Without a lock, Crowdhum now forgets everyone when it closes.") : "Everyday mode. Erasing everything is in Settings now.")
         }
     }
     /// Get the street map here without being asked.
@@ -35,8 +40,6 @@ final class Model {
     var introduced = UserDefaults.standard.bool(forKey: "introduced") { didSet { UserDefaults.standard.set(introduced, forKey: "introduced") } }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 
-    /// Whether we've asked about a passphrase.
-    @ObservationIgnored var offered = false
     @ObservationIgnored private var seen: Set<String> = []
     /// True once for each fresh warning, and once more when it's confirmed.
     func unseen(_ a: Alert) -> Bool { Date.now.timeIntervalSince1970 - Double(a.at) < 300 && seen.insert("\(a.id)\(a.sure)").inserted }
@@ -53,7 +56,23 @@ final class Model {
         #if DEBUG
         if demo() { return }
         #endif
-        if let k = Safe.keep, let left = kept(keep: k) { waiting = true; now.triesLeft = left }
+        guard let k = Safe.keep else { return }
+        if let left = kept(keep: k) { waiting = true; now.triesLeft = left }
+        // Only there if Crowdhum was closed in the middle of switching.
+        else if highRisk { forget(keep: k) }
+        else if remembered(keep: k) { opening = true; Task { await comeUp(k) } }
+    }
+    private func comeUp(_ k: Keep) async {
+        let eyes = Eyes(model: self)
+        let got = try? await onWork { reopen(keep: k, watcher: eyes, antenna: nil) }
+        switch got {
+        case .open(let p):
+            (phone, running) = (p, true)
+            UIApplication.shared.isIdleTimerDisabled = stayAwake
+        case .failed(let t): say(t)
+        default: break
+        }
+        opening = false
     }
 
     func start(crowd: String?, need: Int) async {
@@ -62,7 +81,12 @@ final class Model {
         defer { starting = false }
         let eyes = Eyes(model: self)
         do {
-            phone = try await onWork { try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep, antenna: nil) }
+            let keeps = !highRisk
+            phone = try await onWork {
+                let p = try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep, antenna: nil)
+                p.remember(on: keeps)
+                return p
+            }
             nearby = crowd == nil && !highRisk
             running = true
             tab = nearby ? .chat : .people
@@ -203,8 +227,8 @@ final class Model {
     }
     func left() {
         away = true
-        guard now.canLock, !now.locked, let phone else { return }
-        let locking = lockOnLeaving
+        guard !now.locked, let phone else { return }
+        let locking = now.canLock && lockOnLeaving
         let app = UIApplication.shared
         var ticket = UIBackgroundTaskIdentifier.invalid
         ticket = app.beginBackgroundTask { app.endBackgroundTask(ticket) }

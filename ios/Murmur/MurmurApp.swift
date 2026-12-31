@@ -51,6 +51,7 @@ struct Root: View {
         ZStack(alignment: .top) {
             Color.ink.ignoresSafeArea()
             if model.waiting { LockScreen() }
+            else if model.opening { Flock().frame(width: 120, height: 120).frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if !model.running { Welcome() }
             else if model.now.locked { LockScreen() }
             else { Tabs() }
@@ -84,8 +85,6 @@ struct Tabs: View {
     @State private var inviting = false
     @State private var moving = false
     @State private var leaving = false
-    @State private var offering = false
-    @State private var locking = false
     @Environment(\.accessibilityReduceMotion) private var reduce
     /// The center button has turned into the one that closes its menu.
     @State private var turned = false
@@ -106,13 +105,7 @@ struct Tabs: View {
         .overlay(alignment: .bottom) { if menu { choices } }
         .animation(.snappy(duration: 0.18), value: menu)
         .sheet(isPresented: $planning) { NewPlanSheet() }
-        .fullScreenCover(isPresented: $meeting, onDismiss: offer) { Meet() }
-        .alert("Keep the people you meet?", isPresented: $offering) {
-            if let l = Safe.phoneLock { Button("Lock with \(l)") { Task { await model.lockWithPhone() } } }
-            Button("Set a passphrase") { locking = true }
-            Button("Not now", role: .cancel) {}
-        } message: { Text("Without a lock, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
-        .sheet(isPresented: $locking) { Passphrase() }
+        .fullScreenCover(isPresented: $meeting) { Meet() }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .sheet(isPresented: $moving) { OwnCrowd() }
         .confirmationDialog("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.", isPresented: $leaving, titleVisibility: .visible) { Button("Back to people nearby") { Task { await model.goNearby() } } }
@@ -132,11 +125,6 @@ struct Tabs: View {
         .onAppear { if ["scan", "mycode", "met"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
-    }
-    /// Once they've met someone, there's something to lose. In high-risk mode, forgetting is the point.
-    private func offer() {
-        guard !model.offered, !model.highRisk, !model.now.canLock, !model.now.contacts.isEmpty else { return }
-        (model.offered, offering) = (true, true)
     }
     private var bar: some View {
         HStack(spacing: 0) {

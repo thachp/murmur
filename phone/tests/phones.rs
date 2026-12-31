@@ -212,6 +212,66 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     assert!(!std::path::Path::new(&path).exists());
 }
 
+#[test]
+fn everyday_mode_remembers_people_and_crowd_without_a_passphrase() {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let (r, code) = (Room::default(), new_crowd_code());
+    let link = Crowd::join(&code).unwrap().link_key();
+    let radio = || { let _in = rt.enter(); r.enter(link) };
+    let path = std::env::temp_dir().join(format!("murmur-open-{}", std::process::id())).to_string_lossy().to_string();
+    let keep = Keep { path: path.clone(), secret: vec![7; 32] };
+    let file = format!("{path}.open");
+    let there = || std::path::Path::new(&file).exists();
+    let eyes = || Arc::new(Eyes::default());
+    let (ea, eb) = (eyes(), eyes());
+    let v = [One { p: Phone::open(Some(code.clone()), 2, ea.clone(), Some(keep.clone()), radio()).unwrap(), e: ea }, One { p: Phone::open(Some(code.clone()), 2, eb.clone(), None, radio()).unwrap(), e: eb }];
+    v[0].p.save();
+    assert!(!there() && !remembered(keep.clone()), "nothing is kept unless asked");
+    assert!(matches!(reopen_with(keep.clone(), eyes(), radio()), Resumed::Wiped));
+    v[0].p.remember(true);
+    all_meet(&v, &["Ana", "Ben"]);
+    let (me, [a, b]) = (v[0].see().my_code, v);
+    // Closed without warning. Whoever we met is saved straight away.
+    drop(a.p);
+    assert!(remembered(keep.clone()) && kept(keep.clone()).is_none());
+    assert!(!std::fs::read(&file).unwrap().windows(3).any(|w| w == b"Ben"));
+    assert!(!remembered(Keep { secret: vec![8; 32], ..keep.clone() }), "a copied file is useless elsewhere");
+
+    let e = eyes();
+    let Resumed::Open { phone } = reopen_with(keep.clone(), e.clone(), radio()) else { panic!() };
+    let a = One { p: phone, e };
+    until("back", || a.see().contacts.len() == 1);
+    let s = a.see();
+    assert!(s.my_code == me && s.contacts[0].name == "Ben" && s.crowd == Some(code.clone()) && !s.can_lock && s.need == 2);
+    until("in touch again", || a.see().near >= 1 && a.see().contacts[0].reachable && b.see().contacts[0].reachable);
+    b.p.chat("still you?".into(), None, None).unwrap();
+    until("still trusted", || a.see().chat.iter().any(|l| l.text == "still you?" && l.from == "Ben"));
+
+    // High-risk mode: gone from the disk at once, and it stays gone.
+    a.p.remember(false);
+    assert!(!there());
+    a.p.save();
+    assert!(!there());
+    // With a passphrase there's no way around it, whatever the mode.
+    a.p.remember(true);
+    assert!(there());
+    a.p.set_passphrase("three random words".into()).unwrap();
+    assert!(!there() && kept(keep.clone()) == Some(5));
+    a.p.remember(true);
+    a.p.lock().unwrap();
+    a.p.remember(false);
+    a.p.remember(true);
+    assert!(!there());
+    assert_eq!(a.p.unlock("three random words".into()), Unlocked::Open);
+    a.p.wipe();
+    until("wiped", || !std::path::Path::new(&path).exists());
+
+    // Left behind by a crash.
+    std::fs::write(&file, b"x").unwrap();
+    forget(keep);
+    assert!(!there());
+}
+
 /// What the Android app does, with a pretend chip.
 #[derive(Default)]
 struct Chip { air: Mutex<Option<Arc<air::Air>>>, on: Mutex<bool> }

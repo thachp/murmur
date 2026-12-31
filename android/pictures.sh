@@ -58,4 +58,11 @@ tap "Start a new crowd"
 sleep 30
 adb logcat -d -s murmur AndroidRuntime | tail -30
 adb shell pidof $id >/dev/null && adb logcat -d -s murmur | grep -q "core started" && echo "the shrunk app runs" || { echo "the shrunk app failed"; exit 1; }
+# Closed and opened again, it comes back into the same crowd by itself.
+adb logcat -c
+adb shell am force-stop $id
+adb shell am start -W -n $id/.Main >/dev/null
+sleep 10
+adb logcat -d -s murmur AndroidRuntime | tail -30
+adb shell pidof $id >/dev/null && adb logcat -d -s murmur | grep -q "core started" && echo "it remembers after being closed" || { echo "it forgot after being closed"; exit 1; }
 [ -z "${failed:-}" ]

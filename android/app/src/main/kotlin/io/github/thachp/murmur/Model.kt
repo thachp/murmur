@@ -30,6 +30,9 @@ object Model {
     var note by mutableStateOf<String?>(null)
     /** Closed earlier with a passphrase set; it has to be typed to go on. */
     var waiting by mutableStateOf(false)
+    /** Closed earlier in everyday mode, and coming back by itself. */
+    var opening by mutableStateOf(false)
+        private set
     /** The lock is the phone's own, not a passphrase. Only means something once there's a lock. */
     var phoneLocked by mutableStateOf(false)
         private set
@@ -45,7 +48,9 @@ object Model {
     fun risk(on: Boolean) {
         highRisk = on
         settings.edit().putBoolean("highRisk", on).apply()
-        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") else "Everyday mode. Erasing everything is in Settings now.")
+        // Everyday mode keeps people without a lock. Here that's erased at once.
+        go { act { it.remember(!on) } }
+        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") + (if (now.canLock) "" else " Without a lock, Crowdhum now forgets everyone when it closes.") else "Everyday mode. Erasing everything is in Settings now.")
     }
     /** How it works has been shown. Not a secret, and gone after a wipe. */
     var introduced by mutableStateOf(false)
@@ -65,8 +70,6 @@ object Model {
     fun mapsByThemselves(on: Boolean) { saveMaps = on; Streets.again(); settings.edit().putBoolean("saveMaps", on).apply() }
     /** It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new. */
     val savesMaps get() = saveMaps && !highRisk && now.quiet == null
-    /** Whether we've asked about a passphrase. */
-    var offered = false
     private val seen = mutableSetOf<String>()
     /** True once for each fresh warning, and once more when it's confirmed. */
     fun unseen(a: Alert) = System.currentTimeMillis() / 1000 - a.at.toLong() < 300 && seen.add("${a.id}${a.sure}")
@@ -95,6 +98,26 @@ object Model {
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }
     }
+    /** Comes back by itself after being closed in everyday mode. */
+    fun comeUp() {
+        if (phone != null || starting || opening || waiting) return
+        val k = Safe.keep(app) ?: return
+        // Only there if Crowdhum was closed in the middle of switching.
+        if (highRisk) return forget(k)
+        if (!remembered(k)) return
+        opening = true
+        main.launch {
+            try {
+                val c = Chip(app)
+                when (val got = withContext(work) { reopen(k, Eyes, c) }) {
+                    is Resumed.Open -> { phone = got.phone; up(c) }
+                    is Resumed.Failed -> say(got.text)
+                    else -> {}
+                }
+            } catch (e: Exception) { tell(e) }
+            opening = false
+        }
+    }
     fun later(f: Model.() -> Unit) { main.launch { f() } }
 
     fun start(crowd: String?, need: Int) = main.launch {
@@ -102,7 +125,8 @@ object Model {
         starting = true
         try {
             val c = Chip(app)
-            phone = withContext(work) { Phone.start(crowd, need.toUInt(), Eyes, Safe.keep(app), c) }
+            val keeps = !highRisk
+            phone = withContext(work) { Phone.start(crowd, need.toUInt(), Eyes, Safe.keep(app), c).also { it.remember(keeps) } }
             nearby = crowd == null && !highRisk
             tab = if (nearby) Tab.CHAT else Tab.PEOPLE
             up(c)
@@ -197,8 +221,8 @@ object Model {
     fun returned() { onScreen = true; stepping = false; checked(); go { act { it.resumed() } } }
     fun left() {
         onScreen = false
-        if (stepping || !now.canLock || now.locked || phone == null) return
-        val lock = lockOnLeaving
+        if (stepping || now.locked || phone == null) return
+        val lock = now.canLock && lockOnLeaving
         if (lock) now = nothing.copy(locked = true, canLock = true, near = now.near, triesLeft = 5u)
         go { act { if (lock) it.lock() else it.save() } }
     }

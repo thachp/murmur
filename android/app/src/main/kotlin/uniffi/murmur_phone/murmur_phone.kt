@@ -837,6 +837,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_murmur_phone_checksum_func_crowd_qr(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_forget(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_kept(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_max_photo(
@@ -846,6 +848,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_func_person_qr(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_read_qr(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_func_remembered(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_func_reopen(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_resume(
     ): Int
@@ -890,6 +896,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_read(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_refuse(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_remember(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_remove(
     ): Int
@@ -1015,6 +1023,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_refuse(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_remember(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_remove(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_resumed(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1109,6 +1119,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_crowd_qr(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_forget(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_func_kept(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_max_photo(uniffi_out_err: Pointer, 
@@ -1118,6 +1130,10 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_func_person_qr(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_read_qr(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_remembered(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_murmur_phone_fn_func_reopen(`keep`: RustBuffer.ByValue,`watcher`: Long,`antenna`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_resume(`keep`: RustBuffer.ByValue,`pass`: RustBuffer.ByValue,`watcher`: Long,`antenna`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1255,6 +1271,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_crowd_qr() and 0xFFFF) != 19936) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_forget() and 0xFFFF) != 30375) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_kept() and 0xFFFF) != 39939) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1268,6 +1287,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_read_qr() and 0xFFFF) != 24081) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_remembered() and 0xFFFF) != 44285) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_reopen() and 0xFFFF) != 16784) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_resume() and 0xFFFF) != 52840) {
@@ -1334,6 +1359,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_refuse() and 0xFFFF) != 10473) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_remember() and 0xFFFF) != 46287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_remove() and 0xFFFF) != 51961) {
@@ -3484,6 +3512,12 @@ public interface PhoneInterface {
     fun `refuse`(`id`: kotlin.String)
     
     /**
+     * Whether to keep everything between runs without a passphrase. Off at first. Turning it off erases what
+     * was kept that way. With a passphrase it changes nothing: then it's kept, and needs the passphrase.
+     */
+    fun `remember`(`on`: kotlin.Boolean)
+    
+    /**
      * Stop trusting someone, and erase the messages between us. They aren't told.
      */
     fun `remove`(`code`: kotlin.String)
@@ -3889,6 +3923,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Whether to keep everything between runs without a passphrase. Off at first. Turning it off erases what
+     * was kept that way. With a passphrase it changes nothing: then it's kept, and needs the passphrase.
+     */override fun `remember`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_remember(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
 }
     }
     
@@ -5069,7 +5120,7 @@ public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
 
 
 /**
- * Where to keep things between runs. Only used once there's a passphrase.
+ * Where to keep things between runs. Only used once there's a passphrase, or after `Phone::remember`.
  */
 data class Keep (
     var `path`: kotlin.String
@@ -6963,6 +7014,19 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     
 
         /**
+         * Erase what's kept without a passphrase. For before there's a `Phone`; see `Phone::remember`.
+         */ fun `forget`(`keep`: Keep)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_forget(
+    
+        
+        FfiConverterTypeKeep.lower(`keep`),_status)
+}
+    
+    
+
+        /**
          * Is there something to come back to? None if not, else the tries left.
          */ fun `kept`(`keep`: Keep): kotlin.UInt? {
             return FfiConverterOptionalUInt.lift(
@@ -7016,6 +7080,36 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Is there something to come back to with `reopen`, without a passphrase?
+         */ fun `remembered`(`keep`: Keep): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_remembered(
+    
+        
+        FfiConverterTypeKeep.lower(`keep`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Come back after the app was closed, when there was no passphrase. `Wiped` if there's nothing.
+         */ fun `reopen`(`keep`: Keep, `watcher`: Watcher, `antenna`: Antenna?): Resumed {
+            return FfiConverterTypeResumed.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_reopen(
+    
+        
+        FfiConverterTypeKeep.lower(`keep`),
+        FfiConverterTypeWatcher.lower(`watcher`),
+        FfiConverterOptionalTypeAntenna.lower(`antenna`),_status)
 }
     )
     }

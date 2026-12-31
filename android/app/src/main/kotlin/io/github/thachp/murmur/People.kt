@@ -97,7 +97,7 @@ fun Options(close: () -> Unit) {
                 if (canPhone && !m.highRisk && !(now.canLock && m.phoneLocked)) Act(if (now.canLock) "Unlock with fingerprint, face or PIN instead" else "Lock with fingerprint, face or PIN") { m.go { lockWithPhone() } }
                 if (!now.canLock || m.phoneLocked) Act(if (now.canLock) "Use a passphrase instead" else "Lock with a passphrase") { locking = true }
             }
-            Say(if (!now.canLock) "Without a lock, everything is gone when Crowdhum closes." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
+            Say(if (!now.canLock && m.highRisk) "Without a lock, everything is gone when Crowdhum closes." else if (!now.canLock) "Saved on this phone, encrypted: your people, crowd and messages. Anyone who can open your phone can open Crowdhum too, unless you lock it." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
                 (if (!m.phoneLocked) "" else if (m.highRisk) " Someone could make you unlock with your face or finger. A passphrase is safer." else " If you turn off your phone's lock, what's saved can't be opened again."), 14, Quiet)
             Section { Toggle("Save maps automatically", m.saveMaps, !m.highRisk) { m.mapsByThemselves(it) } }
             Say("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.", 14, Quiet)
@@ -239,7 +239,7 @@ private fun Name(code: String, done: () -> Unit, cancel: () -> Unit) {
         if (!again && Model.now.contacts.any { it.name.equals(n.trim(), true) && it.code != code }) { twice = true; return }
         if (n.isNotBlank()) Model.go { if (act { if (again) it.meetAgain(code, n) else it.meet(code, n) } != null) { say("$n is added. Now let them scan yours."); done() } }
     }
-    if (twice) Ask("You already know someone called $name. Is this the same person? They get a new code when Crowdhum restarts without a passphrase.",
+    if (twice) Ask("You already know someone called $name. Is this the same person? They get a new code when they erase Crowdhum, or when it closes without a lock in high-risk mode.",
         "Same person, new code" to { save(true) }, "Someone else, I'll pick another name" to { focus.requestFocus() }) { twice = false }
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         Say("What will you call them?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())

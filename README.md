@@ -209,6 +209,12 @@ Crowdhum then goes quiet for about 20 minutes, with the network and Bluetooth of
 nobody sees one person leave as another arrives. Until it's over **no warnings reach
 you**, and you can't send any. `/burn back` ends it early. `/burn now` skips it.
 
+The phone apps differ here. In everyday mode they come back after being closed as the same person, with the same
+people, crowd and messages. Those are kept in one encrypted file, whose key is in the phone's own safe, so a copy of
+the file is useless elsewhere. But whoever can open your phone can open the app, unless you set a lock. Messages are
+still erased after 3 hours; if the app is closed by then, that happens when it's next opened. In high-risk mode
+nothing is kept without a lock, and switching to it erases the file.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of

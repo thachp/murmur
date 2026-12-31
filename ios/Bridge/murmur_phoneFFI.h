@@ -429,6 +429,11 @@ void uniffi_murmur_phone_fn_method_phone_read(uint64_t ptr, RustBuffer from, Rus
 void uniffi_murmur_phone_fn_method_phone_refuse(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REMEMBER
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REMEMBER
+void uniffi_murmur_phone_fn_method_phone_remember(uint64_t ptr, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REMOVE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REMOVE
 void uniffi_murmur_phone_fn_method_phone_remove(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
@@ -664,6 +669,11 @@ RustBuffer uniffi_murmur_phone_fn_method_voice_text(uint64_t ptr, RustBuffer sou
 RustBuffer uniffi_murmur_phone_fn_func_crowd_qr(RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_FORGET
+void uniffi_murmur_phone_fn_func_forget(RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
 RustBuffer uniffi_murmur_phone_fn_func_kept(RustBuffer keep, RustCallStatus *_Nonnull out_status
@@ -689,6 +699,16 @@ RustBuffer uniffi_murmur_phone_fn_func_person_qr(RustBuffer code, RustCallStatus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_READ_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_READ_QR
 RustBuffer uniffi_murmur_phone_fn_func_read_qr(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_REMEMBERED
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_REMEMBERED
+int8_t uniffi_murmur_phone_fn_func_remembered(RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_REOPEN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_REOPEN
+RustBuffer uniffi_murmur_phone_fn_func_reopen(RustBuffer keep, uint64_t watcher, RustBuffer antenna, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_RESUME
@@ -992,6 +1012,12 @@ uint16_t uniffi_murmur_phone_checksum_func_crowd_qr(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_FORGET
+uint16_t uniffi_murmur_phone_checksum_func_forget(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_KEPT
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_KEPT
 uint16_t uniffi_murmur_phone_checksum_func_kept(void
@@ -1019,6 +1045,18 @@ uint16_t uniffi_murmur_phone_checksum_func_person_qr(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_READ_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_READ_QR
 uint16_t uniffi_murmur_phone_checksum_func_read_qr(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_REMEMBERED
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_REMEMBERED
+uint16_t uniffi_murmur_phone_checksum_func_remembered(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_REOPEN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_REOPEN
+uint16_t uniffi_murmur_phone_checksum_func_reopen(void
     
 );
 #endif
@@ -1151,6 +1189,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_read(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REFUSE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REFUSE
 uint16_t uniffi_murmur_phone_checksum_method_phone_refuse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REMEMBER
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REMEMBER
+uint16_t uniffi_murmur_phone_checksum_method_phone_remember(void
     
 );
 #endif

@@ -1697,6 +1697,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func refuse(id: String) throws 
     
     /**
+     * Whether to keep everything between runs without a passphrase. Off at first. Turning it off erases what
+     * was kept that way. With a passphrase it changes nothing: then it's kept, and needs the passphrase.
+     */
+    func remember(on: Bool) 
+    
+    /**
      * Stop trusting someone, and erase the messages between us. They aren't told.
      */
     func remove(code: String) throws 
@@ -1990,6 +1996,19 @@ open func refuse(id: String)throws   {try rustCallWithError(FfiConverterTypeOops
     uniffi_murmur_phone_fn_method_phone_refuse(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether to keep everything between runs without a passphrase. Off at first. Turning it off erases what
+     * was kept that way. With a passphrase it changes nothing: then it's kept, and needs the passphrase.
+     */
+open func remember(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_remember(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
     )
 }
 }
@@ -2956,7 +2975,7 @@ public func FfiConverterTypeContact_lift(_ buf: RustBuffer) throws -> Contact {
 
 
 /**
- * Where to keep things between runs. Only used once there's a passphrase.
+ * Where to keep things between runs. Only used once there's a passphrase, or after `Phone::remember`.
  */
 public struct Keep: Equatable, Hashable {
     public var path: String
@@ -4925,6 +4944,16 @@ public func crowdQr(code: String) -> String  {
 })
 }
 /**
+ * Erase what's kept without a passphrase. For before there's a `Phone`; see `Phone::remember`.
+ */
+public func forget(keep: Keep)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_forget(
+        FfiConverterTypeKeep_lower(keep),uniffiCallStatus
+    )
+}
+}
+/**
  * Is there something to come back to? None if not, else the tries left.
  */
 public func kept(keep: Keep) -> UInt32?  {
@@ -4965,6 +4994,30 @@ public func readQr(text: String) -> Scanned  {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_read_qr(
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Is there something to come back to with `reopen`, without a passphrase?
+ */
+public func remembered(keep: Keep) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_remembered(
+        FfiConverterTypeKeep_lower(keep),uniffiCallStatus
+    )
+})
+}
+/**
+ * Come back after the app was closed, when there was no passphrase. `Wiped` if there's nothing.
+ */
+public func reopen(keep: Keep, watcher: Watcher, antenna: Antenna?) -> Resumed  {
+    return try!  FfiConverterTypeResumed_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_reopen(
+        FfiConverterTypeKeep_lower(keep),
+        FfiConverterTypeWatcher_lower(watcher),
+        FfiConverterOptionTypeAntenna.lower(antenna),uniffiCallStatus
     )
 })
 }
@@ -5075,6 +5128,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_crowd_qr() != 19936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_forget() != 30375) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_kept() != 39939) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5088,6 +5144,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_read_qr() != 24081) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_remembered() != 44285) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_reopen() != 16784) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_resume() != 52840) {
@@ -5154,6 +5216,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_refuse() != 10473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_remember() != 46287) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_remove() != 51961) {

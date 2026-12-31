@@ -50,6 +50,7 @@ class Main : ComponentActivity() {
         // No screenshots, and nothing to see in the list of recent apps.
         if (!BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         if (BuildConfig.DEBUG && saved == null) { demo?.let(Model::demo); if (intent.hasExtra("autostart")) { Model.start(null, 2); tryVoice(this) } }
+        if (demo == null && !(BuildConfig.DEBUG && intent.hasExtra("autostart"))) Model.comeUp()
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(0), androidx.activity.SystemBarStyle.dark(0))
         setContent { Murmur { Root() } }
     }
@@ -72,7 +73,7 @@ fun Root() {
     Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
         // What's covered is still there, but not for a screen reader.
         Box(if (overs.isEmpty()) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            when { m.waiting -> LockScreen(); !m.running -> Welcome(); m.now.locked -> LockScreen(); else -> Tabs() }
+            when { m.waiting -> LockScreen(); m.opening -> {}; !m.running -> Welcome(); m.now.locked -> LockScreen(); else -> Tabs() }
         }
         for (a in overs) key(a) {
             BackHandler(onBack = a.close)
@@ -98,8 +99,6 @@ fun Tabs() {
     var inviting by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    var offering by remember { mutableStateOf(false) }
-    var locking by remember { mutableStateOf(false) }
     // Asked for once Crowdhum is running, when it's clear what for.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
     val c = LocalContext.current
@@ -123,14 +122,7 @@ fun Tabs() {
     }
     warning?.let { Warn(it) { warning = null } }
     if (planning) NewPlanScreen { planning = false }
-    if (meeting) Meet {
-        meeting = false
-        // Now there's something to lose. In high-risk mode, forgetting is the point.
-        if (!m.offered && !m.highRisk && !m.now.canLock && m.now.contacts.isNotEmpty()) { m.offered = true; offering = true }
-    }
-    if (offering) Ask("Keep the people you meet? Without a lock, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.",
-        *(if (m.canPhoneLock) arrayOf<Pair<String, () -> Unit>>("Lock with fingerprint, face or PIN" to { m.go { lockWithPhone() } }) else arrayOf<Pair<String, () -> Unit>>()), "Set a passphrase" to { locking = true }) { offering = false }
-    if (locking) Passphrase { locking = false }
+    if (meeting) Meet { meeting = false }
     if (inviting) Invite { inviting = false }
     if (leaving) Ask("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.",
         "Back to people nearby" to { m.go { goNearby() } }) { leaving = false }

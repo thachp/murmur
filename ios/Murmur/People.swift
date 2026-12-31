@@ -60,7 +60,7 @@ struct Options: View {
                     // Someone can hold a phone up to your face, so not offered in high-risk mode.
                     if let l = Safe.phoneLock, !model.highRisk, !(now.canLock && model.phoneLocked) { Button(now.canLock ? "Unlock with \(l) instead" : "Lock Crowdhum with \(l)") { Task { await model.lockWithPhone() } }.foregroundStyle(Color.sky) }
                     if !now.canLock || model.phoneLocked { Button(now.canLock ? "Use a passphrase instead" : "Lock Crowdhum with a passphrase") { locking = true }.foregroundStyle(Color.sky) }
-                } footer: { Group { Text(!now.canLock ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }.foregroundStyle(Color.quiet) }
+                } footer: { Group { Text(!now.canLock ? (model.highRisk ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted: your people, crowd and messages. Anyone who can open your phone can open Crowdhum too, unless you lock it.") : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }.foregroundStyle(Color.quiet) }
                 Section { Toggle("Save maps automatically", isOn: $model.saveMaps).disabled(model.highRisk) } footer: { Text("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.").foregroundStyle(Color.quiet) }
                 Section {
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
@@ -207,7 +207,7 @@ private struct Name: View {
         }
         .padding(20).onAppear { typing = true }
         // One person must never count as two, or they could confirm a warning alone.
-        .confirmationDialog("You already know someone called \(name). Is this the same person? They get a new code when Crowdhum restarts without a passphrase.", isPresented: $twice, titleVisibility: .visible) {
+        .confirmationDialog("You already know someone called \(name). Is this the same person? They get a new code when they erase Crowdhum, or when it closes without a lock in high-risk mode.", isPresented: $twice, titleVisibility: .visible) {
             Button("Same person, new code") { save(again: true) }
             Button("Someone else, I'll pick another name") { typing = true }
         }
