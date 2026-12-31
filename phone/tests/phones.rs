@@ -68,6 +68,25 @@ fn people_meet_chat_and_warn_each_other() {
 }
 
 #[test]
+fn a_call_for_help_reaches_friends_by_name_and_strangers_without() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    // Ana and Ben have met. Cy is a stranger to both.
+    let (a, b) = (v[0].see().my_code, v[1].see().my_code);
+    v[0].p.meet(b, "Ben".into()).unwrap();
+    v[1].p.meet(a, "Ana".into()).unwrap();
+    until("reachable", || v[..2].iter().all(|p| p.see().contacts.iter().all(|c| c.reachable)));
+    v[0].p.warn(Danger::Help, Square { x: 5, y: -6 }, String::new(), true).unwrap();
+    until("shown", || v.iter().all(|p| p.see().alerts.len() == 1));
+    until("from Ana", || v[1].see().alerts[0].from == "Ana");
+    let (mine, cy) = (v[0].see().alerts[0].clone(), v[2].see().alerts[0].clone());
+    assert!(mine.from.is_empty() && mine.backed);
+    assert!(cy.danger == Some(Danger::Help) && !cy.sure && cy.from == "Someone you haven't met");
+    until("buzz", || *v[1].e.buzzes.lock().unwrap() == [Buzz::Danger { at: Square { x: 5, y: -6 } }]);
+    assert!(v[0].e.buzzes.lock().unwrap().is_empty() && v[2].e.buzzes.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_plan_hides_its_place_until_time() {
     let (_rt, v) = room(3, 2);
     all_meet(&v, &["Ana", "Ben", "Cy"]);

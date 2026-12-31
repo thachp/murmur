@@ -87,7 +87,7 @@ impl App {
     }
     fn hazard(h: Hazard, sq: (i16, i16)) -> String {
         let h = match h { Hazard::Police => "POLICE", Hazard::Gas => "GAS", Hazard::Gunfire => "GUNFIRE", Hazard::RoadBlocked => "ROAD BLOCKED", Hazard::Crush => "CROWD CRUSH",
-            Hazard::Arrests => "ARRESTS", Hazard::Water => "WATER CANNON", Hazard::Fire => "FIRE", Hazard::Hurt => "SOMEONE HURT", Hazard::Kettle => "BOXED IN", Hazard::Safe => "SAFE HERE" };
+            Hazard::Arrests => "ARRESTS", Hazard::Water => "WATER CANNON", Hazard::Fire => "FIRE", Hazard::Hurt => "SOMEONE HURT", Hazard::Kettle => "BOXED IN", Hazard::Safe => "SAFE HERE", Hazard::Help => "SOMEONE NEEDS HELP" };
         format!("{h} at square {},{}", sq.0, sq.1)
     }
     fn describe(&self, id: &Id) -> Option<String> {
@@ -416,7 +416,7 @@ impl App {
                 let mut w = rest.splitn(4, ' ');
                 let hazard = match w.next() { Some("police") => Hazard::Police, Some("gas") => Hazard::Gas, Some("gunfire") => Hazard::Gunfire,
                     Some("blocked") => Hazard::RoadBlocked, Some("crush") => Hazard::Crush,
-                    Some("arrests") => Hazard::Arrests, Some("water") => Hazard::Water, Some("fire") => Hazard::Fire, Some("hurt") => Hazard::Hurt, Some("kettle") => Hazard::Kettle, Some("safe") => Hazard::Safe, _ => return Err("Usage: /warn or /shout <police|gas|gunfire|blocked|crush|arrests|water|fire|hurt|kettle|safe> <x> <y> [note]".into()) };
+                    Some("arrests") => Hazard::Arrests, Some("water") => Hazard::Water, Some("fire") => Hazard::Fire, Some("hurt") => Hazard::Hurt, Some("kettle") => Hazard::Kettle, Some("safe") => Hazard::Safe, Some("help") => Hazard::Help, _ => return Err("Usage: /warn or /shout <police|gas|gunfire|blocked|crush|arrests|water|fire|hurt|kettle|safe|help> <x> <y> [note]".into()) };
                 let mut n = || w.next().and_then(|v| v.parse::<i16>().ok()).ok_or("x and y must be whole numbers.");
                 let square = (n()?, n()?);
                 let note = w.next().unwrap_or("").to_string();

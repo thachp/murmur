@@ -48,7 +48,8 @@ pub const KEY_LIFE: u64 = KEY_USE + seal::CARRY_FOR + 10 * MIN;
 /// Only ever add at the end: the order is what goes over the air.
 pub enum Hazard { Police, Gas, Gunfire, RoadBlocked, Crush, Arrests, Water, Fire, Hurt, /// Police are closing off the ways out.
     Kettle, /// Not a danger: a place to head for.
-    Safe }
+    Safe, /// Whoever sent it needs help themselves. Older versions can't read it.
+    Help }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -505,8 +506,9 @@ impl Node {
     pub fn alerts_but(&mut self, now: u64, cleared: impl Fn(&Id, bool) -> bool) -> Vec<Shown> {
         self.purge(now);
         let mut ids: Vec<Id> = self.items.keys().copied().collect();
-        ids.sort_by_key(|id| (!self.confirmed.contains(id), !self.trusts(&self.items[id].author), self.arrival[id]));
-        let (mut out, mut places, mut grey) = (vec![], HashSet::new(), 0);
+        let help = |id: &Id| matches!(self.items[id].body, Body::Warning { hazard: Hazard::Help, .. });
+        ids.sort_by_key(|id| (!self.confirmed.contains(id), !self.trusts(&self.items[id].author), !help(id), self.arrival[id]));
+        let (mut out, mut places, mut grey, mut calls) = (vec![], HashSet::new(), 0, 0);
         for id in ids {
             let m = &self.items[&id];
             let confirmed = self.confirmed.contains(&id);
@@ -518,8 +520,10 @@ impl Node {
                     if !confirmed {
                         // A false one could lead people into a trap, so a stranger's isn't even shown in grey.
                         if *hazard == Hazard::Safe && m.author != self.key() && !self.trusts(&m.author) { places.remove(&(*hazard, *square)); continue; }
-                        if !first || grey == MAX_UNCONFIRMED { continue; }
-                        grey += 1;
+                        // Calls for help are counted apart, so false warnings can't push them off the screen.
+                        let shown = if *hazard == Hazard::Help { &mut calls } else { &mut grey };
+                        if !first || *shown == MAX_UNCONFIRMED { continue; }
+                        *shown += 1;
                     }
                     out.push(Shown { id, status, hazard: Some((*hazard, *square)), text: confirmed.then(|| note.clone()) });
                 }

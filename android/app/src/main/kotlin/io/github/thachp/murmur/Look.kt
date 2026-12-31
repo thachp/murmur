@@ -145,13 +145,13 @@ fun clock(t: ULong): String {
 }
 fun ago(t: ULong): String { val m = (System.currentTimeMillis() / 1000 - t.toLong()) / 60; return if (m < 1) "now" else "$m min" }
 
-val dangers = listOf(Danger.POLICE, Danger.KETTLE, Danger.ARRESTS, Danger.GAS, Danger.WATER, Danger.GUNFIRE, Danger.CRUSH, Danger.BLOCKED, Danger.FIRE, Danger.HURT, Danger.SAFE)
+val dangers = listOf(Danger.POLICE, Danger.KETTLE, Danger.ARRESTS, Danger.GAS, Danger.WATER, Danger.GUNFIRE, Danger.CRUSH, Danger.BLOCKED, Danger.FIRE, Danger.HURT, Danger.HELP, Danger.SAFE)
 /** What can happen at a party or a conference. The rest can still arrive from others. */
-val everydayDangers = listOf(Danger.CRUSH, Danger.HURT, Danger.FIRE, Danger.BLOCKED, Danger.POLICE, Danger.GUNFIRE, Danger.SAFE)
-val Danger.title get() = when (this) { Danger.POLICE -> "Police"; Danger.GAS -> "Tear gas"; Danger.GUNFIRE -> "Shooting"; Danger.BLOCKED -> "Road blocked"; Danger.CRUSH -> "Crowd crush"; Danger.ARRESTS -> "Arrests"; Danger.WATER -> "Water cannon"; Danger.FIRE -> "Fire"; Danger.HURT -> "Someone hurt"; Danger.KETTLE -> "Boxed in"; Danger.SAFE -> "Safe here" }
-val Danger.icon get() = when (this) { Danger.POLICE -> Icons.Filled.Shield; Danger.GAS -> Icons.Filled.Cloud; Danger.GUNFIRE -> Icons.Filled.Flare; Danger.BLOCKED -> Icons.Filled.Dangerous; Danger.CRUSH -> Icons.Filled.Groups; Danger.ARRESTS -> Icons.Filled.PersonOff; Danger.WATER -> Icons.Filled.WaterDrop; Danger.FIRE -> Icons.Filled.LocalFireDepartment; Danger.HURT -> Icons.Filled.MedicalServices; Danger.KETTLE -> Icons.Filled.SelectAll; Danger.SAFE -> Icons.Filled.CheckCircle }
+val everydayDangers = listOf(Danger.CRUSH, Danger.HURT, Danger.FIRE, Danger.BLOCKED, Danger.POLICE, Danger.GUNFIRE, Danger.HELP, Danger.SAFE)
+val Danger.title get() = when (this) { Danger.POLICE -> "Police"; Danger.GAS -> "Tear gas"; Danger.GUNFIRE -> "Shooting"; Danger.BLOCKED -> "Road blocked"; Danger.CRUSH -> "Crowd crush"; Danger.ARRESTS -> "Arrests"; Danger.WATER -> "Water cannon"; Danger.FIRE -> "Fire"; Danger.HURT -> "Someone hurt"; Danger.KETTLE -> "Boxed in"; Danger.SAFE -> "Safe here"; Danger.HELP -> "Need help" }
+val Danger.icon get() = when (this) { Danger.POLICE -> Icons.Filled.Shield; Danger.GAS -> Icons.Filled.Cloud; Danger.GUNFIRE -> Icons.Filled.Flare; Danger.BLOCKED -> Icons.Filled.Dangerous; Danger.CRUSH -> Icons.Filled.Groups; Danger.ARRESTS -> Icons.Filled.PersonOff; Danger.WATER -> Icons.Filled.WaterDrop; Danger.FIRE -> Icons.Filled.LocalFireDepartment; Danger.HURT -> Icons.Filled.MedicalServices; Danger.KETTLE -> Icons.Filled.SelectAll; Danger.SAFE -> Icons.Filled.CheckCircle; Danger.HELP -> Icons.Filled.PanTool }
 /** Fits inside a square on the map. */
-val Danger.short get() = when (this) { Danger.POLICE -> "Police"; Danger.GAS -> "Gas"; Danger.GUNFIRE -> "Shots"; Danger.BLOCKED -> "Road"; Danger.CRUSH -> "Crush"; Danger.ARRESTS -> "Arrest"; Danger.WATER -> "Water"; Danger.FIRE -> "Fire"; Danger.HURT -> "Hurt"; Danger.KETTLE -> "Boxed"; Danger.SAFE -> "Safe" }
+val Danger.short get() = when (this) { Danger.POLICE -> "Police"; Danger.GAS -> "Gas"; Danger.GUNFIRE -> "Shots"; Danger.BLOCKED -> "Road"; Danger.CRUSH -> "Crush"; Danger.ARRESTS -> "Arrest"; Danger.WATER -> "Water"; Danger.FIRE -> "Fire"; Danger.HURT -> "Hurt"; Danger.KETTLE -> "Boxed"; Danger.SAFE -> "Safe"; Danger.HELP -> "Help" }
 /** Everything is amber except the one good thing. */
 val Danger.fill get() = if (this == Danger.SAFE) Mint else Amber
 

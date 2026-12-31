@@ -121,10 +121,12 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
     val d = a.danger
     val ink = if (a.sure) OnAmber else Paper
     val shape = RoundedCornerShape(14.dp)
-    Row(modifier.clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(modifier.clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else if (d == Danger.HELP) Modifier.border(2.dp, Amber, shape) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Say(if (d == null) "Go: ${a.text}" else "${d.title}, ${a.square?.let(Where::away)?.words ?: "place unknown"}", 17, ink, bold = true)
-            Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else "Unconfirmed, may be false. From ${sender(a.from)}", 15, if (a.sure) OnAmber else Quiet)
+            val place = a.square?.let(Where::away)?.words ?: "place unknown"
+            val help = d == Danger.HELP
+            Say(if (d == null) "Go: ${a.text}" else if (help && a.from.isEmpty()) "You asked for help" else if (help) "Someone needs help, $place" else "${d.title}, $place", 17, ink, bold = true)
+            Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else if (help && a.from.isEmpty()) "This doesn't call emergency services." else if (help) "From ${sender(a.from)}. Not confirmed, so be careful." else "Unconfirmed, may be false. From ${sender(a.from)}", 15, if (a.sure) OnAmber else Quiet)
         }
         if (a.sure || a.backed) Say(ago(a.at), 15, ink, bold = true) else Small("I see it") { Model.go { act { it.back(a.id) } } }
     }
@@ -206,7 +208,12 @@ fun Over(title: String, close: () -> Unit, action: @Composable () -> Unit = {}, 
 fun Warn(first: Spot, close: () -> Unit) {
     var spot by remember { mutableStateOf(first) }
     var danger by remember { mutableStateOf<Danger?>(null) }
-    var everyone by remember { mutableStateOf(false) }
+    // Picked by hand, if at all.
+    var chosen by remember { mutableStateOf<Boolean?>(null) }
+    // Anyone near can help, so at a party that's who hears it. Where a stranger may be a danger, that's for you to pick.
+    val everyone = chosen ?: (danger == Danger.HELP && !Model.highRisk)
+    // Help is needed where you are, whatever square was picked on the map.
+    val place = if (danger == Danger.HELP) Spot() else spot
     var looking by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     // A square we picked stays where it is when we walk on. "Where you are" comes along.
@@ -223,6 +230,7 @@ fun Warn(first: Spot, close: () -> Unit) {
                     }
                 }
             }
+            if (danger == Danger.HELP) Say("Only nearby phones with Crowdhum get this. It doesn't call emergency services.", 15, Amber)
             if (Model.here == null) Place()
             Spacer(Modifier.height(4.dp))
             // Picked on the map just before. To look at, not to change: that's done on the map itself.
@@ -230,23 +238,23 @@ fun Warn(first: Spot, close: () -> Unit) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(vertical = 4.dp)) {
                 val here = Model.here
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Say(if (spot == Spot()) "Where you are" else words(spot) + " of you", 16, bold = true, modifier = Modifier.weight(1f))
+                    Say(if (place == Spot()) "Where you are" else words(place) + " of you", 16, bold = true, modifier = Modifier.weight(1f))
                     if (here != null) Link(if (looking) "Hide map" else "Show map") { looking = !looking }
                 }
                 if (looking && here != null) Box(Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
                     val on = Streets.here(here)
-                    if (on != null) StreetMap(on.first, here, mapOf(), spot, 260, null) {} else Grid7(mapOf(), spot, null, null)
+                    if (on != null) StreetMap(on.first, here, mapOf(), place, 260, null) {} else Grid7(mapOf(), place, null, null)
                 }
             }
             Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
-            Pick("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }
-            Pick("Everyone nearby", "Strangers too, without your name", everyone) { everyone = true }
+            Pick("People you've met", "Then people they know, if they back it", !everyone) { chosen = false }
+            Pick("Everyone nearby", "Strangers too, without your name", everyone) { chosen = true }
             Field(note, "Add a detail (shown once confirmed)", one = false) { note = it }
         }
         Box(Modifier.padding(16.dp)) {
-            Big("Send warning", on = danger != null && Model.here != null) {
+            Big(if (danger == Danger.HELP) "Ask for help" else "Send warning", on = danger != null && Model.here != null) {
                 val h = Model.here; val d = danger
-                val at = h?.let { squareAt(it.latitude, it.longitude, spot.east, spot.north) }
+                val at = h?.let { squareAt(it.latitude, it.longitude, place.east, place.north) }
                 if (d != null && at != null) Model.go { if (act { it.warn(d, at, note, everyone) } != null) close() }
             }
         }

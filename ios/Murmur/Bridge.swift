@@ -3951,6 +3951,7 @@ public enum Danger: Equatable, Hashable {
     case hurt
     case kettle
     case safe
+    case help
 
 
 
@@ -3993,6 +3994,8 @@ public struct FfiConverterTypeDanger: FfiConverterRustBuffer {
         case 10: return .kettle
         
         case 11: return .safe
+        
+        case 12: return .help
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -4044,6 +4047,10 @@ public struct FfiConverterTypeDanger: FfiConverterRustBuffer {
         
         case .safe:
             writeInt(&buf, Int32(11))
+        
+        
+        case .help:
+            writeInt(&buf, Int32(12))
         
         }
     }

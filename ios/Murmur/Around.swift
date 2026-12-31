@@ -142,7 +142,7 @@ struct AlertRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                Text(a.sure ? (a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)") : "Unconfirmed, may be false. From \(sender(a.from))").font(.subheadline)
+                Text(under).font(.subheadline)
                     .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
             }
             Spacer(minLength: 0)
@@ -151,11 +151,17 @@ struct AlertRow: View {
         }
         .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
         .background(a.sure ? (a.danger?.fill ?? .amber) : .clear, in: .rect(cornerRadius: 14))
-        .overlay { if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
+        .overlay { if !a.sure && a.danger == .help { RoundedRectangle(cornerRadius: 14).stroke(Color.amber, lineWidth: 2) } else if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
     }
     private var title: String {
         guard let d = a.danger else { return "Go: \(a.text)" }
-        return "\(d.name), \(away?.words ?? "place unknown")"
+        let place = away?.words ?? "place unknown"
+        return d == .help ? (a.from.isEmpty ? "You asked for help" : "Someone needs help, \(place)") : "\(d.name), \(place)"
+    }
+    private var under: String {
+        if a.sure { return a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)" }
+        if a.danger == .help { return a.from.isEmpty ? "This doesn't call emergency services." : "From \(sender(a.from)). Not confirmed, so be careful." }
+        return "Unconfirmed, may be false. From \(sender(a.from))"
     }
 }
 
@@ -270,9 +276,14 @@ struct Warn: View {
     @State var spot: Spot
     let position: Position, streets: Streets
     @State private var danger: Danger?
-    @State private var everyone = false
+    /// Picked by hand, if at all.
+    @State private var chosen: Bool?
     @State private var looking = false
     @State private var note = ""
+    /// Anyone near can help, so at a party that's who hears it. Where a stranger may be a danger, that's for you to pick.
+    private var everyone: Bool { chosen ?? (danger == .help && !model.highRisk) }
+    /// Help is needed where you are, whatever square was picked on the map.
+    private var place: Spot { danger == .help ? Spot() : spot }
 
     var body: some View {
         let all = model.highRisk ? Danger.allCases : Danger.everyday
@@ -281,7 +292,8 @@ struct Warn: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("What do you see?").font(.headline)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { ForEach(all.prefix(all.count / 3 * 3), content: tile) }
-                    HStack(spacing: 8) { ForEach(all.suffix(all.count % 3), content: tile) }
+                    if all.count % 3 > 0 { HStack(spacing: 8) { ForEach(all.suffix(all.count % 3), content: tile) } }
+                    if danger == .help { Text("Only nearby phones with Crowdhum get this. It doesn't call emergency services.").font(.subheadline).foregroundStyle(Color.amber) }
                     if position.here == nil {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(position.refused ? "Location is off. Turn it on in Settings, so others know where this is." : "Your location is needed, so others know where this is.")
@@ -293,30 +305,30 @@ struct Warn: View {
                     Text("Where?").font(.headline).padding(.top, 8)
                     VStack(spacing: 8) {
                         HStack {
-                            Text(spot == Spot() ? "Where you are" : words(spot) + " of you").font(.body.weight(.semibold))
+                            Text(place == Spot() ? "Where you are" : words(place) + " of you").font(.body.weight(.semibold))
                             Spacer()
                             if position.here != nil { Button(looking ? "Hide map" : "Show map") { withAnimation { looking.toggle() } }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
                         }
                         .frame(minHeight: 44).padding(.horizontal, 14)
                         if looking, let here = position.here {
                             if let on = streets.here(here) {
-                                StreetMap(area: on.area, here: here, marks: [:], picked: spot, center: 0) { _ in }
+                                StreetMap(area: on.area, here: here, marks: [:], picked: place, center: 0) { _ in }
                                     .id(on.area.id).frame(height: 260).clipShape(.rect(cornerRadius: 10))
                                     .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(6) }
                                     .padding([.horizontal, .bottom], 8)
-                            } else { Grid7(marks: [:], picked: spot) { _ in }.allowsHitTesting(false).accessibilityHidden(true).padding([.horizontal, .bottom], 8) }
+                            } else { Grid7(marks: [:], picked: place) { _ in }.allowsHitTesting(false).accessibilityHidden(true).padding([.horizontal, .bottom], 8) }
                         }
                     }
                     .padding(.vertical, 4).background(Color.panel, in: .rect(cornerRadius: 14))
                     Text("Who can read it?").font(.headline).padding(.top, 8)
-                    choice("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }
-                    choice("Everyone nearby", "Strangers too, without your name", everyone) { everyone = true }
+                    choice("People you've met", "Then people they know, if they back it", !everyone) { chosen = false }
+                    choice("Everyone nearby", "Strangers too, without your name", everyone) { chosen = true }
                     TextField("Add a detail (shown once confirmed)", text: $note, axis: .vertical).autocorrectionDisabled()
                         .padding(14).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
                 }
                 .padding(16)
             }
-            .safeAreaInset(edge: .bottom) { Button("Send warning", action: send).buttonStyle(Big()).disabled(danger == nil || position.here == nil).padding(16).background(Color.ink) }
+            .safeAreaInset(edge: .bottom) { Button(danger == .help ? "Ask for help" : "Send warning", action: send).buttonStyle(Big()).disabled(danger == nil || position.here == nil).padding(16).background(Color.ink) }
             .background(Color.ink)
             // A square we picked stays where it is when we walk on. "Where you are" comes along.
             .onChange(of: position.cell) { was, now in if let was, let now, spot != Spot() { spot = spot.from(now, was: was) } }
@@ -345,7 +357,7 @@ struct Warn: View {
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func send() {
-        guard let danger, let c = position.here, let at = squareAt(lat: c.latitude, lon: c.longitude, east: Int32(spot.east), north: Int32(spot.north)) else { return }
+        guard let danger, let c = position.here, let at = squareAt(lat: c.latitude, lon: c.longitude, east: Int32(place.east), north: Int32(place.north)) else { return }
         let (note, everyone) = (note, everyone)
         Task { if await model.act({ try $0.warn(danger: danger, at: at, note: note, everyone: everyone) }) != nil { dismiss() } }
     }

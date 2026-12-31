@@ -5868,7 +5868,8 @@ enum class Danger {
     FIRE,
     HURT,
     KETTLE,
-    SAFE;
+    SAFE,
+    HELP;
 
     
 

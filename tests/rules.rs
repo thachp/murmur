@@ -406,6 +406,19 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     for x in &f { me.receive(&x.sign(Body::Support { target: a.id(), at: T }), T).unwrap(); }
     assert!(me.alerts(T).iter().any(|x| x.id == a.id() && x.status == Status::Confirmed));
 }
+#[test] fn a_call_for_help_shows_at_once_and_false_warnings_cannot_bury_it() {
+    let (mut me, _) = world(3);
+    for x in 10..60 { me.receive(&warn(&stranger(), x, ""), T).unwrap(); }
+    let help = |x| stranger().sign(Body::Warning { hazard: Hazard::Help, square: (x, 0), note: "come to the bridge".into(), at: T });
+    me.receive(&help(1), T).unwrap();
+    let v = me.alerts(T);
+    let h = v.iter().find(|a| a.hazard == Some((Hazard::Help, (1, 0)))).unwrap();
+    // Still marked as unconfirmed, and its free text stays hidden.
+    assert_eq!(v[0].id, h.id);
+    assert_eq!((h.status, h.text.clone(), v.len()), (Status::Unconfirmed { from_contact: false }, None, MAX_UNCONFIRMED + 1));
+    for x in 2..60 { me.receive(&help(x), T).unwrap(); }
+    assert_eq!(me.alerts(T).len(), 2 * MAX_UNCONFIRMED);
+}
 #[test] fn public_messages_open_for_anyone_and_stay_apart() {
     use murmur::board::*;
     let (mut me, mut b, mut other) = (stranger(), Board::default(), Board::default());
