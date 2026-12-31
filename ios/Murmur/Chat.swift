@@ -9,6 +9,8 @@ struct Chat: View {
     @State private var to = To.met
     /// Only messages with this hashtag.
     @State private var tag: String?
+    /// The message being answered, by id.
+    @State private var answering: String?
     @State private var text = ""
     /// What's typed stays with whom it was for, so it can't go to strangers by mistake.
     @State private var drafts: [To: String] = [:]
@@ -49,10 +51,10 @@ struct Chat: View {
         VStack(spacing: 0) {
             Header(title: "Chat", under: said.isEmpty ? "None yet" : said.count == 1 ? "1 message" : "\(said.count) messages")
             row {
-                chip("Everyone you've met", on: to == .met, icon: "person.3.fill") { go(.met) }
+                chip("Everyone you've met", on: to == .met, icon: "person.3.fill", new: to != .met && model.now.unread.contains("")) { go(.met) }
                 // Strangers could use it to send people into a trap, so not when that matters.
                 if !model.highRisk { chip("Public", on: to == .anyone, icon: "globe", title: true) { go(.anyone) } }
-                ForEach(model.now.contacts) { c in chip(c.name, on: to == .one(c.code)) { go(.one(c.code)) } }
+                ForEach(model.now.contacts) { c in chip(c.name, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
             }
             if !tagged.isEmpty || tag != nil {
                 row {
@@ -67,7 +69,7 @@ struct Chat: View {
                     ForEach(lines) { e in
                         Group {
                             switch e {
-                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil) { tag = $0 }
+                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil, answer: { answering = l.id; typing = true }) { tag = $0 }
                             case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
                             case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
                             }
@@ -85,6 +87,13 @@ struct Chat: View {
             if to == .anyone {
                 Label(model.now.crowd == nil ? "Anyone nearby can read and write here" : "Anyone in your crowd can read and write here", systemImage: "globe")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 8)
+            }
+            if let l = answered {
+                HStack(spacing: 8) {
+                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.text), ink: .paper, name: .sky)
+                    Button { answering = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't reply to this")
+                }
+                .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 if ear.doing == .nothing {
@@ -108,6 +117,7 @@ struct Chat: View {
             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
+        .onChange(of: looking, initial: true) { _, l in if let l { Task { await model.read(l) } } }
         .onChange(of: typing) { _, on in model.typing = on }
         .onDisappear { model.typing = false; ear.cancel() }
         .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
@@ -122,8 +132,18 @@ struct Chat: View {
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "public", !model.highRisk { to = .anyone } }
         #endif
     }
+    /// The chat in front, if it has new messages: they're being read now.
+    private var looking: String? {
+        guard model.tab == .chat, phase == .active, tag == nil else { return nil }
+        let from: String
+        switch to { case .met: from = ""; case .one(let c): from = c; case .anyone: return nil }
+        return model.now.unread.contains(from) ? from : nil
+    }
+    /// The message being answered. Gone if it's erased meanwhile.
+    private var answered: Line? { answering.flatMap { id in said.first { $0.id == id } } }
     private func go(_ next: To) {
         guard next != to else { tag = nil; return }
+        answering = nil
         ear.cancel()
         drafts[to] = text.isEmpty ? nil : text
         text = drafts[next] ?? ""
@@ -148,12 +168,13 @@ struct Chat: View {
     private func row(@ViewBuilder _ chips: () -> some View) -> some View {
         ScrollView(.horizontal) { HStack(spacing: 8, content: chips).padding(.horizontal, 16) }.scrollIndicators(.hidden).padding(.bottom, 12)
     }
-    private func chip(_ name: String, on: Bool, icon: String? = nil, title: Bool = false, tap: @escaping () -> Void) -> some View {
+    private func chip(_ name: String, on: Bool, icon: String? = nil, title: Bool = false, new: Bool = false, tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             HStack(spacing: 6) { if let icon { Image(systemName: icon) }; if icon == nil || title { Text(name) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.ink : Color.paper)
                 .background(on ? Color.paper : .clear, in: .capsule).overlay { if !on { Capsule().stroke(Color.edge) } }
+                .overlay(alignment: .topTrailing) { if new { Dot(size: 14).padding(1) } }
         }
-        .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(new ? "\(name), new messages" : name).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func label(_ t: String) -> some View {
         let on = tag == t
@@ -164,13 +185,14 @@ struct Chat: View {
         .accessibilityLabel("Hashtag \(t)").accessibilityAddTraits(on ? .isSelected : [])
     }
     private func send() {
-        let (t, whom, code) = (text, to, person?.code)
+        let (t, whom, code, re) = (text, to, person?.code, answered?.id)
         // Whoever it was for just left.
         if case .one = whom, code == nil { return }
         Task {
             var away: UInt32 = 0
-            if whom == .anyone { guard await model.act({ try $0.post(text: t) }) != nil else { return } }
-            else { guard let n = await model.act({ try $0.chat(text: t, to: code) }) else { return }; away = n }
+            if whom == .anyone { guard await model.act({ try $0.post(text: t, re: re) }) != nil else { return } }
+            else { guard let n = await model.act({ try $0.chat(text: t, to: code, re: re) }) else { return }; away = n }
+            if answering == re { answering = nil }
             if to == whom { text = "" } else { drafts[whom] = nil }
             // Or it would look as if it wasn't sent.
             if let tag, !tags(in: t).contains(tag) { self.tag = nil }
@@ -198,17 +220,41 @@ private struct PlanLine: View {
     }
 }
 
+/// What a message answers: who, and how it began.
+private struct Quoted: View {
+    let q: Quote, ink: Color, name: Color
+    var body: some View {
+        HStack(spacing: 8) {
+            Capsule().fill(name).frame(width: 3)
+            VStack(alignment: .leading, spacing: 1) {
+                if let t = q.text {
+                    Text(q.mine ? "You" : q.from).font(.footnote.weight(.semibold)).foregroundStyle(name)
+                    Text(t).font(.subheadline).foregroundStyle(ink.opacity(0.8)).lineLimit(1)
+                } else { Text("A message you can't see").font(.subheadline.italic()).foregroundStyle(ink.opacity(0.8)) }
+            }
+            Spacer(minLength: 0)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 private struct Bubble: View {
     let line: Line
     /// For messages from strangers.
-    let hide: (() -> Void)?
+    let hide: (() -> Void)?, answer: () -> Void
     let tag: (String) -> Void
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 3) {
             if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(hide == nil ? Color.sky : .quiet).padding(.leading, 14) }
-            Text(words).padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
+            VStack(alignment: .leading, spacing: 6) {
+                if let q = line.re { Quoted(q: q, ink: line.mine ? .onSky : .paper, name: line.mine ? .onSky : hide == nil ? .sky : .quiet) }
+                Text(words)
+            }
+                .padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
                 .background(line.mine ? Color.sky : Color.raised, in: .rect(cornerRadius: 18))
-                .contextMenu { if let hide { Button("Hide \(line.from)", systemImage: "eye.slash", role: .destructive, action: hide) } }
+                .contextMenu {
+                    Button("Reply", systemImage: "arrowshape.turn.up.left", action: answer)
+                    if let hide { Button("Hide \(line.from)", systemImage: "eye.slash", role: .destructive, action: hide) } }
         }
         .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading).padding(line.mine ? .leading : .trailing, 50)
         .accessibilityElement(children: .combine)

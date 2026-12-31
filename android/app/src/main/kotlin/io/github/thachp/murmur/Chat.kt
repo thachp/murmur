@@ -23,6 +23,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
@@ -54,6 +57,9 @@ fun Chat() {
     // Only messages with this hashtag.
     var tag by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
+    // The message being answered, by id.
+    var answering by remember { mutableStateOf<String?>(null) }
+    val typing = remember { FocusRequester() }
     // What's typed stays with whom it was for, so it can't go to strangers by mistake.
     val drafts = remember { mutableMapOf<To, String>() }
     val c = LocalContext.current
@@ -62,7 +68,7 @@ fun Chat() {
     DisposableEffect(Unit) { onDispose { ear.cancel() } }
     val person = (to as? To.One)?.let { t -> now.contacts.find { it.code == t.code } }
     fun go(next: To) {
-        if (next != to) { ear.cancel(); drafts[to] = text; text = drafts[next] ?: ""; to = next }
+        if (next != to) { ear.cancel(); answering = null; drafts[to] = text; text = drafts[next] ?: ""; to = next }
         tag = null
     }
     // They're gone. What was meant for them alone must not go to everyone. And in high-risk mode there's no
@@ -87,14 +93,21 @@ fun Chat() {
         said.flatMap { l -> tags(l.text).map { it to l } }.groupBy({ it.first }, { it.second }).entries
             .sortedWith(compareByDescending<Map.Entry<String, List<Line>>> { e -> e.value.map { it.from }.toSet().size }.thenByDescending { e -> e.value.maxOf { it.at } }).take(8).map { it.key }
     }
+    // The chat in front, if it has new messages: they're being read now.
+    val looking = when (val t = to) { To.Met -> ""; is To.One -> t.code; To.Anyone -> null }?.takeIf { tag == null && it in now.unread }
+    LaunchedEffect(looking) { if (looking != null) Model.act { it.read(looking.ifEmpty { null }) } }
+    // Gone if it's erased meanwhile.
+    val answered = said.find { it.id == answering }
     // Is there anyone it could go to?
     val heard = to == To.Anyone || now.contacts.isNotEmpty()
     val ready = text.isNotBlank() && heard
     fun send() {
         if (!ready) return
         val (t, whom) = text to to
+        val re = answered?.id
         Model.go {
-            val away = if (whom == To.Anyone) { act { it.post(t) } ?: return@go; 0u } else act { it.chat(t, (whom as? To.One)?.code) } ?: return@go
+            val away = if (whom == To.Anyone) { act { it.post(t, re) } ?: return@go; 0u } else act { it.chat(t, (whom as? To.One)?.code, re) } ?: return@go
+            if (answering == re) answering = null
             if (to == whom) text = "" else drafts.remove(whom)
             // Or it would look as if it wasn't sent.
             if (tag != null && tag !in tags(t)) tag = null
@@ -104,9 +117,9 @@ fun Chat() {
     Column {
         Header("Chat", if (said.isEmpty()) "None yet" else if (said.size == 1) "1 message" else "${said.size} messages")
         Chips {
-            Chip("Everyone you've met", to == To.Met, Icons.Filled.Groups) { go(To.Met) }
+            Chip("Everyone you've met", to == To.Met, Icons.Filled.Groups, new = to != To.Met && "" in now.unread) { go(To.Met) }
             if (!still) Chip("Public", to == To.Anyone, Icons.Filled.Public, true) { go(To.Anyone) }
-            now.contacts.forEach { c -> Chip(c.name, to == To.One(c.code)) { go(To.One(c.code)) } }
+            now.contacts.forEach { c -> Chip(c.name, to == To.One(c.code), new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
         }
         if (tagged.isNotEmpty() || tag != null) Chips { (listOfNotNull(tag.takeIf { it !in tagged }) + tagged).forEach { t -> Label(t, tag == t) { tag = if (tag == t) null else t } } }
         HorizontalDivider()
@@ -121,7 +134,7 @@ fun Chat() {
                 items(lines, { it.id }) { e ->
                     Box(if (still) Modifier else Modifier.animateItem()) {
                         when (val w = e.what) {
-                            is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null) { tag = it }
+                            is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null, { answering = w.id; runCatching { typing.requestFocus() } }) { tag = it }
                             is Alert -> AlertRow(w) { Model.tab = Tab.AROUND }
                             is Plan -> PlanLine(w)
                         }
@@ -133,8 +146,12 @@ fun Chat() {
             Icon(Icons.Filled.Public, null, Modifier.size(16.dp), Amber)
             Say(if (now.crowd == null) "Anyone nearby can read and write here" else "Anyone in your crowd can read and write here", 13, Amber, bold = true)
         }
+        if (answered != null) Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Quoted(Quote(answered.from, answered.mine, answered.text), Paper, Sky, Modifier.weight(1f))
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { answering = null }.semantics { contentDescription = "Don't reply to this" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
+        }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-            if (ear.doing == Ear.Doing.NOTHING) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f), one = false, round = 24, edge = if (to == To.Anyone) Amber else Edge) { text = it }
+            if (ear.doing == Ear.Doing.NOTHING) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, round = 24, edge = if (to == To.Anyone) Amber else Edge) { text = it }
             else Row(Modifier.weight(1f).heightIn(min = 50.dp).background(Panel, RoundedCornerShape(24.dp)).border(1.dp, Edge, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
                 if (ear.doing == Ear.Doing.LISTENING) Link("Cancel") { ear.cancel() }
@@ -150,9 +167,11 @@ fun Chat() {
 private fun Chips(chips: @Composable RowScope.() -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), content = chips)
 /** `title`: the name too, next to the icon. */
 @Composable
-private fun Chip(name: String, on: Boolean, icon: ImageVector? = null, title: Boolean = false, tap: () -> Unit) = Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).then(if (on) Modifier.background(Paper) else Modifier.border(1.dp, Edge, CircleShape)).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun Chip(name: String, on: Boolean, icon: ImageVector? = null, title: Boolean = false, new: Boolean = false, tap: () -> Unit) = Box { Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).then(if (on) Modifier.background(Paper) else Modifier.border(1.dp, Edge, CircleShape)).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     if (icon != null) Icon(icon, if (title) null else name, Modifier.size(if (title) 20.dp else 26.dp), if (on) Ink else Paper)
     if (icon == null || title) Say(name, 15, if (on) Ink else Paper, bold = true, lines = 1)
+}
+    if (new) Dot(14, Modifier.align(Alignment.TopEnd).semantics { contentDescription = "New messages" })
 }
 @Composable
 private fun Label(tag: String, on: Boolean, tap: () -> Unit) = Row(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (on) Sky else Raised).clickable(onClick = tap).semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
@@ -160,13 +179,22 @@ private fun Label(tag: String, on: Boolean, tap: () -> Unit) = Row(Modifier.heig
     if (on) Icon(Icons.Filled.Close, null, Modifier.size(16.dp), OnSky)
 }
 
-/** `hide`: for messages from strangers. Held down, it offers not to show them any more. */
+/** What a message answers: who, and how it began. */
 @Composable
-private fun Bubble(l: Line, hide: (() -> Unit)?, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
+private fun Quoted(q: Quote, ink: Color, name: Color, modifier: Modifier = Modifier) = Row(modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.width(3.dp).fillMaxHeight().background(name, CircleShape))
+    val t = q.text
+    if (t == null) Say("A message you can't see", 15, ink.copy(alpha = 0.8f))
+    else Column { Say(if (q.mine) "You" else q.from, 13, name, bold = true, lines = 1); Say(t, 15, ink.copy(alpha = 0.8f), lines = 1) }
+}
+
+/** Held down, it offers to answer. `hide`: for messages from strangers, not to show them any more. */
+@Composable
+private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
     var asking by remember { mutableStateOf(false) }
     val find by rememberUpdatedState(tag)
     if (!l.mine) Say(l.from, 13, if (hide == null) Sky else Quiet, bold = true, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
-    val held = if (hide == null) Modifier else Modifier.pointerInput(l.id) { detectTapGestures(onLongPress = { asking = true }) }.semantics { onLongClick("Hide ${l.from}") { asking = true; true } }
+    val held = Modifier.pointerInput(l.id) { detectTapGestures(onLongPress = { asking = true }) }.semantics { onLongClick("Reply and more") { asking = true; true } }
     Box(Modifier.background(if (l.mine) Sky else Raised, RoundedCornerShape(18.dp)).then(held).padding(horizontal = 14.dp, vertical = 10.dp)) {
         val words = remember(l.text, l.mine) {
             buildAnnotatedString {
@@ -177,8 +205,14 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, tag: (String) -> Unit) = Column
                 }
             }
         }
-        Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
-        DropdownMenu(asking, { asking = false }, containerColor = Raised) { DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide?.invoke() }) }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            l.re?.let { Quoted(it, if (l.mine) OnSky else Paper, if (l.mine) OnSky else if (hide == null) Sky else Quiet) }
+            Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
+        }
+        DropdownMenu(asking, { asking = false }, containerColor = Raised) {
+            DropdownMenuItem({ Say("Reply", 16, Paper, bold = true) }, { asking = false; answer() })
+            if (hide != null) DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide() })
+        }
     }
 }
 

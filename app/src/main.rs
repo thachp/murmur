@@ -117,14 +117,16 @@ impl App {
     }
 
     fn chat_line(&self, m: &Msg) -> String {
-        let Body::Chat { text, to, .. } = &m.body else { return String::new() };
+        let Some((text, to, _, re)) = m.body.chat() else { return String::new() };
         let mine = m.author == self.node().key();
         let who = match to {
-            Some(k) if mine => format!("you to {}, private", self.who(k)),
+            Some(k) if mine => format!("you to {}, private", self.who(&k)),
             Some(_) => format!("{}, just to you", self.who(&m.author)),
             None => self.who(&m.author),
         };
-        format!("\x1b[36m{who}:\x1b[0m {}", clean(text))
+        // What it answers, if we have it.
+        let what = re.and_then(|id| self.node().chats().iter().find(|m| m.id() == id)).and_then(|m| Some(format!("(to {}: \"{}\") ", self.who(&m.author), clean(m.body.chat()?.0).chars().take(40).collect::<String>())));
+        format!("\x1b[36m{who}:\x1b[0m {}{}", what.unwrap_or_default(), clean(text))
     }
     fn chat(&mut self, text: &str, to: Option<Key>) -> Result<bool, String> {
         if text.is_empty() { return Err("Nothing to send.".into()); }
@@ -371,7 +373,7 @@ impl App {
             }
             "messages" => {
                 let mut c: Vec<Msg> = self.node().chats().to_vec();
-                c.sort_by_key(|m| if let Body::Chat { at, .. } = m.body { at } else { 0 });
+                c.sort_by_key(|m| m.body.chat().map_or(0, |c| c.2));
                 if c.is_empty() { out!("No messages. They're erased after {} hours.", CHAT_LIFE / HOUR); }
                 for m in c.iter().rev().take(30).rev() { out!("{}", self.chat_line(m)); }
             }

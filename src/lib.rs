@@ -94,10 +94,20 @@ pub enum Body {
     Gone { at: u64 },
     /// Free text for anyone in the crowd, signed with a passing key. See `board`.
     /// Older versions can't read it, but carry it like anything else they can't read.
-    Post { text: String, at: u64 },
+    Post { text: String, at: u64, re: Option<Id> },
+    /// `Chat` in answer to message `re`. Apart, so older versions still read ordinary chat.
+    Reply { text: String, to: Option<Key>, at: u64, re: Id },
 }
 
 impl Body {
+    /// The text, whom it's for, when, and what it answers, if this is chat between people who've met.
+    pub fn chat(&self) -> Option<(&str, Option<Key>, u64, Option<Id>)> {
+        match self {
+            Body::Chat { text, to, at } => Some((text, *to, *at, None)),
+            Body::Reply { text, to, at, re } => Some((text, *to, *at, Some(*re))),
+            _ => None,
+        }
+    }
     fn texts(&self) -> Vec<&str> {
         match self {
             Body::Proposal { what, area, .. } => vec![what, area],
@@ -342,7 +352,7 @@ impl Node {
         self.vouches.retain(|_, by| { by.remove(k); !by.is_empty() });
     }
     /// Erase what they wrote to us, and what we wrote to them alone.
-    pub fn drop_chats(&mut self, k: &Key) { self.chats.retain(|c| c.author != *k && !matches!(c.body, Body::Chat { to: Some(t), .. } if t == *k)); }
+    pub fn drop_chats(&mut self, k: &Key) { self.chats.retain(|c| c.author != *k && c.body.chat().and_then(|c| c.1) != Some(*k)); }
     pub fn add_vouch(&mut self, v: &Vouch) {
         if verify(&v.by, &Vouch::bytes(&v.by, &v.subject), &v.sig) { self.add_verified_vouch(v.by, v.subject); }
     }
@@ -519,7 +529,7 @@ impl Node {
     }
 
     pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> {
-        if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) || matches!(&m.body, Body::Chat { text, .. } if text.len() > MAX_CHAT) { return Err(Reject::TooLong); }
+        if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) || m.body.chat().is_some_and(|c| c.0.len() > MAX_CHAT) { return Err(Reject::TooLong); }
         let id = m.id();
         if self.seen.get(&id).map_or(false, |e| *e > now) { return Err(Reject::Duplicate); }
         if !m.valid() { return Err(Reject::BadSignature); }
@@ -592,7 +602,7 @@ impl Node {
                 self.seen.insert(id, now + DAY);
                 return Ok(Received { gone: Some(m.author), ..Received::default() });
             }
-            Body::Chat { to, at, .. } => {
+            Body::Chat { to, at, .. } | Body::Reply { to, at, .. } => {
                 let me = self.key();
                 if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
                 // So a private message can't be passed off as one to everybody else.
@@ -667,7 +677,7 @@ impl Node {
     pub fn purge(&mut self, now: u64) {
         self.backing.retain(|_, b| b.expires > now);
         self.seen.retain(|_, e| *e > now);
-        self.chats.retain(|c| matches!(c.body, Body::Chat { at, .. } if at + CHAT_LIFE > now));
+        self.chats.retain(|c| c.body.chat().is_some_and(|c| c.2 + CHAT_LIFE > now));
         let live = &self.backing;
         self.items.retain(|id, _| live.contains_key(id));
         self.arrival.retain(|id, _| live.contains_key(id));

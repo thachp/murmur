@@ -318,13 +318,15 @@ impl Session {
         let (id, out) = self.engine.say(body, now());
         (id, self.done(out))
     }
-    pub fn chat(&mut self, text: String, to: Option<Key>) -> Option<usize> {
-        let (sent, out) = self.engine.chat(text, to, now());
+    pub fn chat(&mut self, text: String, to: Option<Key>) -> Option<usize> { self.answer(text, to, None) }
+    /// `re`: the message it answers.
+    pub fn answer(&mut self, text: String, to: Option<Key>, re: Option<Id>) -> Option<usize> {
+        let (sent, out) = self.engine.answer(text, to, re, now());
         self.done(out);
         sent
     }
     /// To anyone in the crowd. False if that's too many in a minute.
-    pub fn post(&mut self, text: String) -> bool { let (ok, out) = self.engine.post(text, now()); self.done(out); ok }
+    pub fn post(&mut self, text: String, re: Option<Id>) -> bool { let (ok, out) = self.engine.post_answer(text, re, now()); self.done(out); ok }
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }

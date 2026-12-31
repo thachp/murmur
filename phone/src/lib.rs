@@ -49,7 +49,12 @@ pub struct Contact { /// Their code, as letters.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Line { pub id: String, /// Empty if it's ours.
     pub from: String, pub mine: bool, /// The other person, if it's between two people.
-    pub only: Option<String>, pub text: String, pub at: u64 }
+    pub only: Option<String>, pub text: String, pub at: u64, /// The message it answers.
+    pub re: Option<Quote> }
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Quote { /// Empty if it's ours, or if we can't see it.
+    pub from: String, pub mine: bool, /// The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
+    pub text: Option<String> }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Alert { pub id: String, /// None means "go here", which is only ever shown once confirmed.
     pub danger: Option<Danger>, pub square: Option<Square>, pub sure: bool, /// Empty until confirmed.
@@ -70,7 +75,8 @@ pub struct Snapshot {
     pub contacts: Vec<Contact>, /// Codes shown by people next to us whom we haven't met.
     pub nearby: Vec<String>,
     pub chat: Vec<Line>, /// The public chat, where anyone in the crowd can write.
-    pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>,
+    pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>, /// Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
+    pub unread: Vec<String>,
 }
 
 /// Different enough to tell apart in a pocket.
@@ -89,6 +95,9 @@ pub trait Watcher: Send + Sync {
     fn note(&self, text: String);
 }
 
+fn quote(m: Option<(String, bool, &str)>) -> Quote {
+    m.map_or(Quote { from: String::new(), mine: false, text: None }, |(from, mine, text)| Quote { from, mine, text: Some(clean(text).replace('\n', " ").chars().take(120).collect()) })
+}
 fn letters(b: &[u8]) -> String { BASE32_NOPAD.encode(b) }
 fn key(code: &str) -> Option<Key> { BASE32_NOPAD.decode(crowd::tidy(code).as_bytes()).ok()?.try_into().ok() }
 /// Other people's text must not be able to hide itself or reorder the screen.
@@ -126,7 +135,8 @@ struct App {
     s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
     seen: HashMap<Id, u64>, /// Plans whose organiser dealt us a useless piece.
     useless: HashSet<Id>, /// Warnings taken off our own screen, and whether they were confirmed by then.
-    cleared: HashSet<(Id, bool)>,
+    cleared: HashSet<(Id, bool)>, /// Chat messages that have been on screen.
+    read: HashSet<Id>,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, last: Option<Snapshot>, over: bool,
     keep: Option<Keep>, need: u32, changed: bool, saved: Instant,
 }
@@ -153,8 +163,8 @@ pub fn kept(keep: Keep) -> Option<u32> { keep.read().map(|k| TRIES.saturating_su
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)> }
-/// How it was before `cleared`, `useless`, `quiet` and `seen`. Files from then must still open.
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id> }
+/// How it was before `read`, `cleared`, `useless`, `quiet` and `seen`. Files from then must still open.
 #[derive(Deserialize)]
 struct Everything4 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id> }
 #[derive(Deserialize)]
@@ -166,10 +176,10 @@ struct Everything1 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key
 impl Everything {
     fn read(b: &[u8]) -> Option<Self> {
         postcard::from_bytes(b).ok()
-            .or_else(|| postcard::from_bytes::<Everything4>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: e.useless, cleared: HashSet::new() }))
-            .or_else(|| postcard::from_bytes::<Everything3>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: HashSet::new(), cleared: HashSet::new() }))
-            .or_else(|| postcard::from_bytes::<Everything2>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: None, useless: HashSet::new(), cleared: HashSet::new() }))
-            .or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new(), quiet: None, useless: HashSet::new(), cleared: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything4>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: e.useless, cleared: HashSet::new(), read: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything3>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything2>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: None, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new(), quiet: None, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new() }))
     }
 }
 
@@ -187,16 +197,26 @@ impl App {
         st.contacts.sort_by_key(|c| c.name.to_lowercase());
         st.nearby = self.nearby.iter().filter(|k| !self.names.contains_key(*k)).map(|k| letters(k)).collect();
         st.chat = self.node().chats().iter().filter_map(|m| {
-            let Body::Chat { text, to, at } = &m.body else { return None };
+            let (text, to, at, re) = m.body.chat()?;
             let mine = m.author == me;
-            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at: *at })
+            // Only from the same conversation, so nothing private can be made to turn up elsewhere.
+            let between = |m: &Msg| m.body.chat().and_then(|c| c.1).map(|to| if m.author == me { to } else { m.author });
+            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, o.body.chat()?.0)))));
+            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re })
         }).collect();
         st.chat.sort_by_key(|l| l.at);
+        let chats = self.s.engine.node.chats();
+        self.read.retain(|id| chats.iter().any(|m| m.id() == *id));
+        for m in chats.iter().filter(|m| m.author != me && !self.read.contains(&m.id())) {
+            let from = if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() };
+            if !st.unread.contains(&from) { st.unread.push(from); }
+        }
         let board = &self.s.engine.board;
         st.posts = board.posts().filter_map(|m| {
-            let Body::Post { text, at } = &m.body else { return None };
+            let Body::Post { text, at, re } = &m.body else { return None };
             let mine = board.is_mine(m);
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at })
+            let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let gone = &mut self.cleared;
         gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());
@@ -274,24 +294,30 @@ impl App {
         self.events(ev);
         Ok(())
     }
+    /// `from`: None for what was said to everyone.
+    fn seen(&mut self, from: Option<Key>) {
+        let ids: Vec<Id> = self.node().chats().iter().filter(|m| match (m.body.chat().and_then(|c| c.1), from) { (Some(_), Some(k)) => m.author == k, (None, None) => true, _ => false }).map(Msg::id).collect();
+        self.read.extend(ids);
+        self.changed = true;
+    }
     fn remove(&mut self, k: &Key) {
         self.s.engine.node.forget(k);
         self.s.engine.node.drop_chats(k);
         self.names.remove(k);
         self.changed = true;
     }
-    fn chat(&mut self, text: &str, to: Option<String>) -> Result<u32, Oops> {
+    fn chat(&mut self, text: &str, to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
         let text = text.trim();
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > MAX_CHAT { return oops("That's too long for one message. Split it up."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
-        match self.s.chat(text.into(), to) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+        match self.s.answer(text.into(), to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
-    fn post(&mut self, text: &str) -> Result<(), Oops> {
+    fn post(&mut self, text: &str, re: Option<Id>) -> Result<(), Oops> {
         let text = text.trim();
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
-        if self.s.post(text.into()) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
+        if self.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
     }
     fn warn(&mut self, danger: Danger, at: Square, note: &str, everyone: bool) -> Result<(), Oops> {
         if note.len() > MAX_TEXT { return oops("That note is too long."); }
@@ -341,12 +367,12 @@ impl App {
         self.save();
         let locked = lock.close(&self.everything());
         self.s.lock();
-        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new());
+        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new(), HashSet::new());
         self.locked = Some((locked, 0));
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone() }).expect("serialisable")
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Does nothing without one.
     fn save(&mut self) {
@@ -357,7 +383,7 @@ impl App {
     fn restore(&mut self, plain: &[u8]) {
         let all = Everything::read(plain).expect("we wrote it");
         self.locked = None;
-        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless, all.cleared);
+        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless, all.cleared, all.read);
         let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
         self.events(ev);
     }
@@ -434,7 +460,7 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
@@ -463,7 +489,7 @@ impl Phone {
     /// `burn`, with a chosen quiet time.
     pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
         self.act(move |a| {
-            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear();
+            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear(); a.read.clear();
             let done = a.s.burn(quiet).map(|n| n as u32).map_err(|e| Oops::Say { text: e.to_string() });
             // Straight away: the file still holds the old identity.
             a.save();
@@ -507,9 +533,12 @@ impl Phone {
         self.act(move |a| match key(&code).filter(|k| a.names.contains_key(k)) { Some(k) => { a.remove(&k); a.save(); Ok(()) } None => oops("You haven't met them.") })
     }
     /// Returns how many people can't get it yet. They will if they turn up within the hour.
-    pub fn chat(&self, text: String, to: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.chat(&text, to)) }
+    /// `re`: the message it answers.
+    pub fn chat(&self, text: String, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.chat(&text, to, re.as_deref().and_then(key))) }
+    /// These messages are on screen now: from one person to us alone, or, with None, those to everyone.
+    pub fn read(&self, from: Option<String>) -> Result<(), Oops> { self.act(move |a| { match from { None => a.seen(None), Some(c) => if let Some(k) = key(&c) { a.seen(Some(k)); } } Ok(()) }) }
     /// To anyone in the crowd, met or not. Not signed by us.
-    pub fn post(&self, text: String) -> Result<(), Oops> { self.send(move |a| a.post(&text)) }
+    pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> { self.send(move |a| a.post(&text, re.as_deref().and_then(key))) }
     /// Stop showing public messages from whoever wrote this one.
     pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
     /// `everyone`: also to strangers in range, and not signed.

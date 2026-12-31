@@ -57,7 +57,7 @@ fun People() {
                 now.contacts.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Say(p.name, 16, modifier = Modifier.weight(1f))
-                        if (!p.reachable) Say("Hasn't added you yet", 15, Quiet)
+                        if (!p.reachable) Say("Can't reach them now", 15, Quiet)
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { removing = p }.semantics { contentDescription = "Remove ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.PersonRemove, null, Modifier.size(22.dp), Quiet) }
                     }
                 }
@@ -102,7 +102,7 @@ private fun Act(text: String, color: androidx.compose.ui.graphics.Color = Sky, t
 private fun Fact(a: String, b: String) = Row(Modifier.fillMaxWidth().padding(16.dp)) { Say(a, 16, modifier = Modifier.weight(1f)); Say(b, 15, Quiet) }
 
 @Composable
-private fun Passphrase(close: () -> Unit) {
+fun Passphrase(close: () -> Unit) {
     var one by remember { mutableStateOf("") }
     var two by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }

@@ -45,14 +45,14 @@ fn people_meet_chat_and_warn_each_other() {
     // A shown code turns up on screens nearby, to be compared by eye.
     assert_eq!(v[0].p.show_code(), Ok(2));
     until("code seen", || v[1].see().nearby == vec![v[0].see().my_code]);
-    assert!(v[0].p.chat("hello?".into(), None).is_err(), "nobody met yet");
+    assert!(v[0].p.chat("hello?".into(), None, None).is_err(), "nobody met yet");
     all_meet(&v, &["Ana", "Ben", "Cy"]);
     assert!(v[1].see().nearby.is_empty());
     v[0].p.show_code().unwrap();
     until("told they've met", || v[1].e.notes.lock().unwrap().iter().any(|n| n.starts_with("Ana is showing")));
 
-    assert_eq!(v[0].p.chat("hi all".into(), None), Ok(0));
-    assert_eq!(v[1].p.chat("just you".into(), Some(v[0].see().my_code)), Ok(0));
+    assert_eq!(v[0].p.chat("hi all".into(), None, None), Ok(0));
+    assert_eq!(v[1].p.chat("just you".into(), Some(v[0].see().my_code), None), Ok(0));
     until("chat", || v[0].see().chat.len() == 2 && v[2].see().chat.len() == 1);
     let private = v[0].see().chat.into_iter().find(|l| l.text == "just you").unwrap();
     assert_eq!((private.from.as_str(), private.only.as_deref(), private.mine), ("Ben", Some("Ben"), false));
@@ -93,8 +93,8 @@ fn locking_hides_everything_and_five_wrong_tries_wipe_it() {
     v[0].p.lock().unwrap();
     let s = v[0].see();
     assert!(s.locked && s.contacts.is_empty() && s.my_code.is_empty() && s.crowd.is_none() && s.chat.is_empty());
-    assert!(v[0].p.chat("x".into(), None).is_err());
-    v[1].p.chat("while you were away".into(), None).unwrap();
+    assert!(v[0].p.chat("x".into(), None, None).is_err());
+    v[1].p.chat("while you were away".into(), None, None).unwrap();
     std::thread::sleep(Duration::from_millis(1500));
     assert_eq!(v[0].p.unlock("wrong".into()), Unlocked::Wrong { left: 4 });
     assert_eq!(v[0].p.unlock("three random words".into()), Unlocked::Open);
@@ -149,7 +149,7 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     v[0].p.save();
     assert_eq!(kept(keep.clone()), None, "nothing is kept without a passphrase");
     v[0].p.set_passphrase("three random words".into()).unwrap();
-    v[1].p.chat("before".into(), None).unwrap();
+    v[1].p.chat("before".into(), None, None).unwrap();
     until("chat", || v[0].see().chat.len() == 1);
     v[0].p.save();
     let (me, [a, b]) = (v[0].see().my_code, v);
@@ -168,7 +168,7 @@ fn a_closed_app_comes_back_with_its_people_but_only_with_the_passphrase() {
     let s = a.see();
     assert!(s.my_code == me && s.contacts[0].name == "Ben" && s.chat[0].text == "before" && s.crowd == Some(code.clone()) && s.can_lock && s.need == 2);
     until("in touch again", || a.see().near >= 1 && a.see().contacts[0].reachable);
-    a.p.chat("back again".into(), None).unwrap();
+    a.p.chat("back again".into(), None, None).unwrap();
     until("still trusted", || b.see().chat.iter().any(|l| l.text == "back again" && l.from == "Ana"));
 
     // Burning also replaces what's on disk.
@@ -224,7 +224,7 @@ fn a_phone_whose_app_runs_the_bluetooth() {
         });
     }
     all_meet(&v, &["Ana", "Ben"]);
-    v[0].p.chat("hello".into(), None).unwrap();
+    v[0].p.chat("hello".into(), None, None).unwrap();
     until("chat", || v[1].see().chat.len() == 1);
     v[0].p.burn_for(Some(Duration::from_secs(3600))).unwrap();
     until("told", || v[1].see().contacts.is_empty());
@@ -238,7 +238,7 @@ fn a_phone_whose_app_runs_the_bluetooth() {
 fn strangers_talk_in_public_and_can_be_hidden() {
     let (_rt, v) = room(3, 2);
     until("connected", || v.iter().all(|a| a.see().near == 2));
-    v[0].p.post("who's at the #fountain?".into()).unwrap();
+    v[0].p.post("who's at the #fountain?".into(), None).unwrap();
     until("public message", || v[1..].iter().all(|p| p.see().posts.len() == 1));
     let l = v[1].see().posts[0].clone();
     assert!(l.from.starts_with("Guest ") && !l.mine && v[1].see().chat.is_empty());
@@ -247,9 +247,9 @@ fn strangers_talk_in_public_and_can_be_hidden() {
     assert!(split_tags(l.text.clone())[1].tag.as_deref() == Some("fountain"));
     v[1].p.hide(l.id).unwrap();
     until("hidden", || v[1].see().posts.is_empty());
-    assert!(v[2].see().posts.len() == 1 && v[2].p.post(" ".into()).is_err());
-    for i in 1..5 { v[0].p.post(format!("{i}")).unwrap(); }
-    assert!(v[0].p.post("too many".into()).is_err());
+    assert!(v[2].see().posts.len() == 1 && v[2].p.post(" ".into(), None).is_err());
+    for i in 1..5 { v[0].p.post(format!("{i}"), None).unwrap(); }
+    assert!(v[0].p.post("too many".into(), None).is_err());
     assert!(v.iter().all(|p| p.e.buzzes.lock().unwrap().is_empty()));
 }
 
@@ -259,7 +259,7 @@ fn the_same_person_with_a_new_code_counts_once_and_anyone_can_be_removed() {
     let (_rt, v) = room(3, 3);
     until("connected", || v.iter().all(|a| a.see().near == 2));
     all_meet(&v, &["Ana", "Ben", "Cy"]);
-    v[1].p.chat("hi".into(), None).unwrap();
+    v[1].p.chat("hi".into(), None, None).unwrap();
     until("chat", || v[0].see().chat.len() == 1);
     // Cy's code, but Ana takes it for Ben's new one.
     let (ben, cy) = (v[1].see().my_code, v[2].see().my_code);
@@ -290,4 +290,55 @@ fn a_cleared_warning_is_gone_here_only_and_returns_once_confirmed() {
     until("back, now that it's confirmed", || v[1].see().alerts.first().is_some_and(|a| a.sure));
     v[1].p.clear(id).unwrap();
     until("cleared for good", || v[1].see().alerts.is_empty());
+}
+
+#[test]
+fn new_messages_are_marked_until_looked_at() {
+    let (_rt, v) = room(2, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 1));
+    all_meet(&v, &["Ana", "Ben"]);
+    let (ana, ben) = (v[0].see().my_code, v[1].see().my_code);
+    v[1].p.chat("hi all".into(), None, None).unwrap();
+    v[1].p.chat("just you".into(), Some(ana), None).unwrap();
+    until("both marked", || v[0].see().unread.len() == 2);
+    assert!(v[0].see().unread.contains(&ben) && v[0].see().unread.contains(&String::new()));
+    assert!(v[1].see().unread.is_empty(), "never our own");
+    v[0].p.read(None).unwrap();
+    until("one looked at", || v[0].see().unread == [ben.clone()]);
+    v[0].p.read(Some(ben.clone())).unwrap();
+    until("all looked at", || v[0].see().unread.is_empty());
+    v[1].p.chat("one more".into(), None, None).unwrap();
+    until("marked again", || v[0].see().unread == [String::new()]);
+}
+
+#[test]
+fn a_reply_shows_what_it_answers_but_nothing_private_elsewhere() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let (ana, ben) = (v[0].see().my_code, v[1].see().my_code);
+    v[0].p.chat("where is everyone?".into(), None, None).unwrap();
+    until("asked", || v[1].see().chat.len() == 1);
+    v[1].p.chat("at the fountain".into(), None, Some(v[1].see().chat[0].id.clone())).unwrap();
+    until("answered", || v[0].see().chat.len() == 2 && v[2].see().chat.len() == 2);
+    let re = |a: &One, text: &str| a.see().chat.iter().find(|l| l.text == text).unwrap().re.clone().unwrap();
+    assert_eq!(re(&v[2], "at the fountain"), Quote { from: "Ana".into(), mine: false, text: Some("where is everyone?".into()) });
+    assert!(re(&v[0], "at the fountain").mine);
+    // A private message can't be quoted to everyone.
+    v[1].p.chat("secret".into(), Some(ana), None).unwrap();
+    until("private", || v[0].see().chat.len() == 3);
+    let secret = v[0].see().chat.iter().find(|l| l.text == "secret").unwrap().id.clone();
+    v[0].p.chat("ok all".into(), None, Some(secret.clone())).unwrap();
+    until("to all", || v[1].see().chat.len() == 4 && v[2].see().chat.len() == 3);
+    assert!(v.iter().all(|a| re(a, "ok all").text.is_none()));
+    v[0].p.chat("ok".into(), Some(ben), Some(secret)).unwrap();
+    until("just to Ben", || v[1].see().chat.len() == 5);
+    assert_eq!(re(&v[1], "ok").text.as_deref(), Some("secret"));
+    // And in public.
+    v[2].p.post("open?".into(), None).unwrap();
+    until("post", || v[0].see().posts.len() == 1);
+    v[0].p.post("yes".into(), Some(v[0].see().posts[0].id.clone())).unwrap();
+    until("public answer", || v[2].see().posts.len() == 2);
+    let l = v[2].see().posts.into_iter().find(|l| l.text == "yes").unwrap();
+    assert_eq!(l.re.map(|q| (q.mine, q.text)), Some((true, Some("open?".into()))));
 }

@@ -224,6 +224,9 @@ The phone apps also have a **public chat**, for people you haven't met:
 - It's off in high-risk mode, as a stranger could write "run to X" there. Laptops and older versions pass
   it on without showing it.
 
+Hold a message to reply to it; your answer shows who and what it's about, under the name each person
+knows them by. Versions from before replies don't show them.
+
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
 ## Known gaps

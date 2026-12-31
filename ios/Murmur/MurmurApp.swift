@@ -80,6 +80,8 @@ struct Tabs: View {
     @State private var planning = false
     @State private var meeting = false
     @State private var inviting = false
+    @State private var offering = false
+    @State private var locking = false
     @Environment(\.accessibilityReduceMotion) private var reduce
     /// The center button has turned into the one that closes its menu.
     @State private var turned = false
@@ -100,7 +102,12 @@ struct Tabs: View {
         .overlay(alignment: .bottom) { if menu { choices } }
         .animation(.snappy(duration: 0.18), value: menu)
         .sheet(isPresented: $planning) { NewPlanSheet() }
-        .fullScreenCover(isPresented: $meeting) { Meet() }
+        .fullScreenCover(isPresented: $meeting, onDismiss: offer) { Meet() }
+        .alert("Keep the people you meet?", isPresented: $offering) {
+            Button("Set a passphrase") { locking = true }
+            Button("Not now", role: .cancel) {}
+        } message: { Text("Without a passphrase, murmur forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
+        .sheet(isPresented: $locking) { Passphrase() }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .onAppear { model.position = position }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
@@ -110,6 +117,11 @@ struct Tabs: View {
         .onAppear { if ["scan", "mycode", "met"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
+    }
+    /// Once they've met someone, there's something to lose. In high-risk mode, forgetting is the point.
+    private func offer() {
+        guard !model.offered, !model.highRisk, !model.now.canLock, !model.now.contacts.isEmpty else { return }
+        (model.offered, offering) = (true, true)
     }
     private var bar: some View {
         HStack(spacing: 0) {
@@ -166,16 +178,16 @@ struct Tabs: View {
         .disabled(!on).opacity(on ? 1 : 0.4)
     }
     private func item(_ t: Tab, _ name: String, _ icon: String) -> some View {
-        let on = model.tab == t
+        let on = model.tab == t, new = t == .chat && !model.now.unread.isEmpty
         return Button { model.tab = t } label: {
-            VStack(spacing: 3) { Image(systemName: icon).symbolVariant(on ? .fill : .none).font(.system(size: 21)).frame(height: 26); Text(name).font(.caption2.weight(.medium)) }
+            VStack(spacing: 3) { Image(systemName: icon).symbolVariant(on ? .fill : .none).font(.system(size: 21)).frame(height: 26).overlay(alignment: .topTrailing) { if new { Dot(size: 12).offset(x: 5, y: -2) } }; Text(name).font(.caption2.weight(.medium)) }
                 .foregroundStyle(on ? Color.sky : Color.quiet).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityLabel(new ? "\(name), new messages" : name).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 /// Someone nearby is showing their code.
-private struct Dot: View {
+struct Dot: View {
     let size: CGFloat
     var body: some View { Circle().fill(Color.paper).frame(width: size, height: size).overlay { Circle().stroke(Color.ink, lineWidth: 2) } }
 }

@@ -871,6 +871,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_post(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_read(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_refuse(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_remove(
@@ -967,7 +969,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_burn(`ptr`: Long,`quiet`: Byte,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_murmur_phone_fn_method_phone_chat(`ptr`: Long,`text`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_murmur_phone_fn_method_phone_chat(`ptr`: Long,`text`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_murmur_phone_fn_method_phone_clear(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -983,7 +985,9 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_murmur_phone_fn_method_phone_post(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_murmur_phone_fn_method_phone_post(`ptr`: Long,`text`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_read(`ptr`: Long,`from`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_refuse(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1250,7 +1254,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_burn() and 0xFFFF) != 28205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_phone_chat() and 0xFFFF) != 36245) {
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_chat() and 0xFFFF) != 64701) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_clear() and 0xFFFF) != 19123) {
@@ -1274,7 +1278,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_plan() and 0xFFFF) != 7763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_phone_post() and 0xFFFF) != 47730) {
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_post() and 0xFFFF) != 63983) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_read() and 0xFFFF) != 14096) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_refuse() and 0xFFFF) != 10473) {
@@ -3328,8 +3335,9 @@ public interface PhoneInterface {
     
     /**
      * Returns how many people can't get it yet. They will if they turn up within the hour.
+     * `re`: the message it answers.
      */
-    fun `chat`(`text`: kotlin.String, `to`: kotlin.String?): kotlin.UInt
+    fun `chat`(`text`: kotlin.String, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt
     
     /**
      * Take a warning off our own screen. Others keep theirs.
@@ -3363,7 +3371,12 @@ public interface PhoneInterface {
     /**
      * To anyone in the crowd, met or not. Not signed by us.
      */
-    fun `post`(`text`: kotlin.String)
+    fun `post`(`text`: kotlin.String, `re`: kotlin.String?)
+    
+    /**
+     * These messages are on screen now: from one person to us alone, or, with None, those to everyone.
+     */
+    fun `read`(`from`: kotlin.String?)
     
     /**
      * Wipe our piece of a plan's meeting place.
@@ -3556,8 +3569,9 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     
     /**
      * Returns how many people can't get it yet. They will if they turn up within the hour.
+     * `re`: the message it answers.
      */
-    @Throws(Oops::class)override fun `chat`(`text`: kotlin.String, `to`: kotlin.String?): kotlin.UInt {
+    @Throws(Oops::class)override fun `chat`(`text`: kotlin.String, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithHandle {
     uniffiRustCallWithError(Oops) { _status ->
@@ -3565,7 +3579,8 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterString.lower(`text`),
-        FfiConverterOptionalString.lower(`to`),_status)
+        FfiConverterOptionalString.lower(`to`),
+        FfiConverterOptionalString.lower(`re`),_status)
 }
     }
     )
@@ -3689,14 +3704,32 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     /**
      * To anyone in the crowd, met or not. Not signed by us.
      */
-    @Throws(Oops::class)override fun `post`(`text`: kotlin.String)
+    @Throws(Oops::class)override fun `post`(`text`: kotlin.String, `re`: kotlin.String?)
         = 
     callWithHandle {
     uniffiRustCallWithError(Oops) { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_phone_post(
         it,
         
-        FfiConverterString.lower(`text`),_status)
+        FfiConverterString.lower(`text`),
+        FfiConverterOptionalString.lower(`re`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * These messages are on screen now: from one person to us alone, or, with None, those to everyone.
+     */
+    @Throws(Oops::class)override fun `read`(`from`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_read(
+        it,
+        
+        FfiConverterOptionalString.lower(`from`),_status)
 }
     }
     
@@ -4934,6 +4967,11 @@ data class Line (
     var `text`: kotlin.String
     , 
     var `at`: kotlin.ULong
+    , 
+    /**
+     * The message it answers.
+     */
+    var `re`: Quote?
     
 ){
     
@@ -4956,6 +4994,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterOptionalTypeQuote.read(buf),
         )
     }
 
@@ -4965,7 +5004,8 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterBoolean.allocationSize(value.`mine`) +
             FfiConverterOptionalString.allocationSize(value.`only`) +
             FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterULong.allocationSize(value.`at`)
+            FfiConverterULong.allocationSize(value.`at`) +
+            FfiConverterOptionalTypeQuote.allocationSize(value.`re`)
     )
 
     override fun write(value: Line, buf: ByteBuffer) {
@@ -4975,6 +5015,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalString.write(value.`only`, buf)
             FfiConverterString.write(value.`text`, buf)
             FfiConverterULong.write(value.`at`, buf)
+            FfiConverterOptionalTypeQuote.write(value.`re`, buf)
     }
 }
 
@@ -5236,6 +5277,55 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
 
 
 
+data class Quote (
+    /**
+     * Empty if it's ours, or if we can't see it.
+     */
+    var `from`: kotlin.String
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    /**
+     * The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
+     */
+    var `text`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQuote: FfiConverterRustBuffer<Quote> {
+    override fun read(buf: ByteBuffer): Quote {
+        return Quote(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Quote) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterOptionalString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: Quote, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterOptionalString.write(value.`text`, buf)
+    }
+}
+
+
+
 /**
  * Everything the screens need. Nearly empty while locked.
  */
@@ -5279,6 +5369,11 @@ data class Snapshot (
     var `alerts`: List<Alert>
     , 
     var `plans`: List<Plan>
+    , 
+    /**
+     * Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
+     */
+    var `unread`: List<kotlin.String>
     
 ){
     
@@ -5309,6 +5404,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeLine.read(buf),
             FfiConverterSequenceTypeAlert.read(buf),
             FfiConverterSequenceTypePlan.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -5326,7 +5422,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeLine.allocationSize(value.`chat`) +
             FfiConverterSequenceTypeLine.allocationSize(value.`posts`) +
             FfiConverterSequenceTypeAlert.allocationSize(value.`alerts`) +
-            FfiConverterSequenceTypePlan.allocationSize(value.`plans`)
+            FfiConverterSequenceTypePlan.allocationSize(value.`plans`) +
+            FfiConverterSequenceString.allocationSize(value.`unread`)
     )
 
     override fun write(value: Snapshot, buf: ByteBuffer) {
@@ -5344,6 +5441,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeLine.write(value.`posts`, buf)
             FfiConverterSequenceTypeAlert.write(value.`alerts`, buf)
             FfiConverterSequenceTypePlan.write(value.`plans`, buf)
+            FfiConverterSequenceString.write(value.`unread`, buf)
     }
 }
 
@@ -6219,6 +6317,38 @@ public object FfiConverterOptionalTypePart: FfiConverterRustBuffer<Part?> {
         } else {
             buf.put(1)
             FfiConverterTypePart.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeQuote: FfiConverterRustBuffer<Quote?> {
+    override fun read(buf: ByteBuffer): Quote? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeQuote.read(buf)
+    }
+
+    override fun allocationSize(value: Quote?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeQuote.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Quote?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeQuote.write(value, buf)
         }
     }
 }

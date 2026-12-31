@@ -21,7 +21,7 @@ struct People: View {
                 if !now.contacts.isEmpty { Section {
                     ForEach(now.contacts) { c in
                         HStack(spacing: 4) {
-                            LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } }
+                            LabeledContent(c.name) { if !c.reachable { Text("Can't reach them now") } }
                             Button { removing = c } label: { Image(systemName: "person.badge.minus").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }
                                 .buttonStyle(.plain).accessibilityLabel("Remove \(c.name)")
                         }
@@ -194,7 +194,7 @@ struct Invite: View {
     }
 }
 
-private struct Passphrase: View {
+struct Passphrase: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var one = ""

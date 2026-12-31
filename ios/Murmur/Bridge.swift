@@ -1595,8 +1595,9 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     
     /**
      * Returns how many people can't get it yet. They will if they turn up within the hour.
+     * `re`: the message it answers.
      */
-    func chat(text: String, to: String?) throws  -> UInt32
+    func chat(text: String, to: String?, re: String?) throws  -> UInt32
     
     /**
      * Take a warning off our own screen. Others keep theirs.
@@ -1630,7 +1631,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     /**
      * To anyone in the crowd, met or not. Not signed by us.
      */
-    func post(text: String) throws 
+    func post(text: String, re: String?) throws 
+    
+    /**
+     * These messages are on screen now: from one person to us alone, or, with None, those to everyone.
+     */
+    func read(from: String?) throws 
     
     /**
      * Wipe our piece of a plan's meeting place.
@@ -1774,14 +1780,16 @@ open func burn(quiet: Bool)throws  -> UInt32  {
     
     /**
      * Returns how many people can't get it yet. They will if they turn up within the hour.
+     * `re`: the message it answers.
      */
-open func chat(text: String, to: String?)throws  -> UInt32  {
+open func chat(text: String, to: String?, re: String?)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_chat(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(text),
-        FfiConverterOptionString.lower(to),uniffiCallStatus
+        FfiConverterOptionString.lower(to),
+        FfiConverterOptionString.lower(re),uniffiCallStatus
     )
 })
 }
@@ -1867,11 +1875,24 @@ open func plan(p: NewPlan)throws   {try rustCallWithError(FfiConverterTypeOops_l
     /**
      * To anyone in the crowd, met or not. Not signed by us.
      */
-open func post(text: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+open func post(text: String, re: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_post(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(text),uniffiCallStatus
+        FfiConverterString.lower(text),
+        FfiConverterOptionString.lower(re),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * These messages are on screen now: from one person to us alone, or, with None, those to everyone.
+     */
+open func read(from: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_read(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(from),uniffiCallStatus
     )
 }
 }
@@ -2909,6 +2930,10 @@ public struct Line: Equatable, Hashable {
     public var only: String?
     public var text: String
     public var at: UInt64
+    /**
+     * The message it answers.
+     */
+    public var re: Quote?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2918,13 +2943,17 @@ public struct Line: Equatable, Hashable {
          */from: String, mine: Bool, 
         /**
          * The other person, if it's between two people.
-         */only: String?, text: String, at: UInt64) {
+         */only: String?, text: String, at: UInt64, 
+        /**
+         * The message it answers.
+         */re: Quote?) {
         self.id = id
         self.from = from
         self.mine = mine
         self.only = only
         self.text = text
         self.at = at
+        self.re = re
     }
 
     
@@ -2948,7 +2977,8 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
                 mine: FfiConverterBool.read(from: &buf), 
                 only: FfiConverterOptionString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf), 
-                at: FfiConverterUInt64.read(from: &buf)
+                at: FfiConverterUInt64.read(from: &buf), 
+                re: FfiConverterOptionTypeQuote.read(from: &buf)
         )
     }
 
@@ -2959,6 +2989,7 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.only, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
         FfiConverterUInt64.write(value.at, into: &buf)
+        FfiConverterOptionTypeQuote.write(value.re, into: &buf)
     }
 }
 
@@ -3303,6 +3334,76 @@ public func FfiConverterTypePlan_lift(_ buf: RustBuffer) throws -> Plan {
 }
 
 
+public struct Quote: Equatable, Hashable {
+    /**
+     * Empty if it's ours, or if we can't see it.
+     */
+    public var from: String
+    public var mine: Bool
+    /**
+     * The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
+     */
+    public var text: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Empty if it's ours, or if we can't see it.
+         */from: String, mine: Bool, 
+        /**
+         * The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
+         */text: String?) {
+        self.from = from
+        self.mine = mine
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Quote: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeQuote: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Quote {
+        return
+            try Quote(
+                from: FfiConverterString.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Quote, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterOptionString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQuote_lift(_ buf: RustBuffer) throws -> Quote {
+    return try FfiConverterTypeQuote.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeQuote_lower(_ value: Quote) -> RustBuffer {
+    return FfiConverterTypeQuote.lower(value)
+}
+
+
 /**
  * Everything the screens need. Nearly empty while locked.
  */
@@ -3333,6 +3434,10 @@ public struct Snapshot: Equatable, Hashable {
     public var posts: [Line]
     public var alerts: [Alert]
     public var plans: [Plan]
+    /**
+     * Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
+     */
+    public var unread: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3348,7 +3453,10 @@ public struct Snapshot: Equatable, Hashable {
          */nearby: [String], chat: [Line], 
         /**
          * The public chat, where anyone in the crowd can write.
-         */posts: [Line], alerts: [Alert], plans: [Plan]) {
+         */posts: [Line], alerts: [Alert], plans: [Plan], 
+        /**
+         * Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
+         */unread: [String]) {
         self.locked = locked
         self.triesLeft = triesLeft
         self.canLock = canLock
@@ -3363,6 +3471,7 @@ public struct Snapshot: Equatable, Hashable {
         self.posts = posts
         self.alerts = alerts
         self.plans = plans
+        self.unread = unread
     }
 
     
@@ -3394,7 +3503,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 chat: FfiConverterSequenceTypeLine.read(from: &buf), 
                 posts: FfiConverterSequenceTypeLine.read(from: &buf), 
                 alerts: FfiConverterSequenceTypeAlert.read(from: &buf), 
-                plans: FfiConverterSequenceTypePlan.read(from: &buf)
+                plans: FfiConverterSequenceTypePlan.read(from: &buf), 
+                unread: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -3413,6 +3523,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceTypeLine.write(value.posts, into: &buf)
         FfiConverterSequenceTypeAlert.write(value.alerts, into: &buf)
         FfiConverterSequenceTypePlan.write(value.plans, into: &buf)
+        FfiConverterSequenceString.write(value.unread, into: &buf)
     }
 }
 
@@ -4252,6 +4363,30 @@ fileprivate struct FfiConverterOptionTypePart: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeQuote: FfiConverterRustBuffer {
+    typealias SwiftType = Quote?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeQuote.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeQuote.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSquare: FfiConverterRustBuffer {
     typealias SwiftType = Square?
 
@@ -4600,7 +4735,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_burn() != 28205) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_chat() != 36245) {
+    if (uniffi_murmur_phone_checksum_method_phone_chat() != 64701) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_clear() != 19123) {
@@ -4624,7 +4759,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_plan() != 7763) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_post() != 47730) {
+    if (uniffi_murmur_phone_checksum_method_phone_post() != 63983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_read() != 14096) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_refuse() != 10473) {

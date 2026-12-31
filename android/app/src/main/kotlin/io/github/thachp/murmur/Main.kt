@@ -96,6 +96,8 @@ fun Tabs() {
     var planning by remember { mutableStateOf(Main.demo == "newplan") }
     var meeting by remember { mutableStateOf(Main.demo == "scan" || Main.demo == "mycode") }
     var inviting by remember { mutableStateOf(false) }
+    var offering by remember { mutableStateOf(false) }
+    var locking by remember { mutableStateOf(false) }
     // Asked for once murmur is running, when it's clear what for.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
     val c = LocalContext.current
@@ -117,7 +119,13 @@ fun Tabs() {
     }
     warning?.let { Warn(it) { warning = null } }
     if (planning) NewPlanScreen { planning = false }
-    if (meeting) Meet { meeting = false }
+    if (meeting) Meet {
+        meeting = false
+        // Now there's something to lose. In high-risk mode, forgetting is the point.
+        if (!m.offered && !m.highRisk && !m.now.canLock && m.now.contacts.isNotEmpty()) { m.offered = true; offering = true }
+    }
+    if (offering) Ask("Keep the people you meet? Without a passphrase, murmur forgets everyone when it closes. With one, they're saved on this phone, encrypted.", "Set a passphrase" to { locking = true }) { offering = false }
+    if (locking) Passphrase { locking = false }
     if (inviting) Invite { inviting = false }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -154,14 +162,15 @@ private fun Bar(menu: Boolean, plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
 @Composable
 private fun RowScope.Item(t: Tab, name: String, on: ImageVector, off: ImageVector) {
     val here = Model.tab == t
+    val new = t == Tab.CHAT && Model.now.unread.isNotEmpty()
     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(here, role = Role.Tab) { Model.tab = t }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(if (here) on else off, null, Modifier.size(26.dp), if (here) Sky else Quiet)
+        Box { Icon(if (here) on else off, null, Modifier.size(26.dp), if (here) Sky else Quiet); if (new) Dot(12, Modifier.align(Alignment.TopEnd).offset(4.dp, (-2).dp).semantics { contentDescription = "New messages" }) }
         Say(name, 12, if (here) Sky else Quiet, lines = 1)
     }
 }
-/** Someone nearby is showing their code. */
+/** Something new: a message, or someone nearby showing their code. */
 @Composable
-private fun Dot(size: Int, modifier: Modifier) = Box(modifier.size(size.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
+fun Dot(size: Int, modifier: Modifier) = Box(modifier.size(size.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
 private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clickable(role = role, onClick = tap).semantics { selected = on }
 
 /** Right above the thumb, with the warning biggest, as it can't wait. */

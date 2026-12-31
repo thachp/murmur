@@ -303,6 +303,21 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     me.purge(T + CHAT_LIFE);
     assert_eq!(me.held(), 0);
 }
+#[test] fn replies_are_chat_like_any_other_and_the_longest_fits() {
+    let (mut me, mut f) = pair();
+    swap_keys(&mut me, &mut f, T);
+    let first = chat(&f, "where?", None);
+    let long = Body::Reply { text: "x".repeat(MAX_CHAT), to: Some(me.key()), at: T, re: first.id() };
+    let env = f.seal_for_one(&me.key(), &[f.sign(long)], T).unwrap();
+    assert_eq!(me.receive(&me.open(&env).unwrap()[0], T).map(|r| r.chat), Ok(true));
+    assert_eq!(me.chats()[0].body.chat().unwrap().3, Some(first.id()));
+    let to = |text: String, to| Body::Reply { text, to, at: T, re: first.id() };
+    assert_eq!(me.receive(&stranger().sign(to("hi".into(), None)), T).unwrap_err(), Reject::Stranger);
+    assert_eq!(me.receive(&f.sign(to("hi".into(), Some([1; 32]))), T).unwrap_err(), Reject::NotForUs);
+    assert_eq!(me.receive(&f.sign(to("x".repeat(MAX_CHAT + 1), None)), T).unwrap_err(), Reject::TooLong);
+    me.purge(T + CHAT_LIFE);
+    assert!(me.chats().is_empty());
+}
 #[test] fn longest_chat_fits_and_reaches_only_its_reader() {
     let (mut a, mut b, mut c) = (stranger(), stranger(), stranger());
     a.befriend(b.key()); a.befriend(c.key()); b.befriend(a.key()); c.befriend(a.key());
@@ -416,7 +431,7 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
 #[test] fn nobody_can_take_over_the_public_chat() {
     use murmur::board::*;
     let mut b = Board::default();
-    let post = |n: &Node, i: usize, at| n.sign(Body::Post { text: format!("{i}"), at });
+    let post = |n: &Node, i: usize, at| n.sign(Body::Post { text: format!("{i}"), at, re: None });
     let (quiet, loud) = (stranger(), stranger());
     assert!(b.receive(&post(&quiet, 0, T), T));
     assert_eq!((0..50).filter(|i| b.receive(&post(&loud, *i, T), T)).count(), POSTS_A_MINUTE);
@@ -425,9 +440,9 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     assert!(b.posts().count() <= 31 && b.posts().any(|m| m.author == quiet.key()));
     for _ in 0..20 { let n = stranger(); for i in 0..30 { b.receive(&post(&n, i, T - 60 * i as u64), T); } }
     assert!(b.posts().count() <= 200 && b.posts().any(|m| m.author == quiet.key()), "whoever wrote most makes room");
-    let bad = |text: String, at| !Board::default().receive(&quiet.sign(Body::Post { text, at }), T);
+    let bad = |text: String, at| !Board::default().receive(&quiet.sign(Body::Post { text, at, re: None }), T);
     assert!(bad("x".repeat(MAX_POST + 1), T) && bad("  ".into(), T) && bad("x".into(), T + HOUR) && bad("x".into(), T - CHAT_LIFE) && bad("x".into(), u64::MAX));
-    let mut forged = post(&quiet, 9, T); forged.body = Body::Post { text: "forged".into(), at: T };
+    let mut forged = post(&quiet, 9, T); forged.body = Body::Post { text: "forged".into(), at: T, re: None };
     assert!(!b.receive(&forged, T));
     // Hiding someone hides all of theirs, now and later.
     let id = b.posts().find(|m| m.author == quiet.key()).unwrap().id();

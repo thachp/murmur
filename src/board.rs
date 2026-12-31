@@ -30,12 +30,14 @@ pub struct Board {
 
 impl Board {
     /// Our next message, or None if we're writing too fast.
-    pub fn write(&mut self, text: String, now: u64) -> Option<Msg> {
+    pub fn write(&mut self, text: String, now: u64) -> Option<Msg> { self.answer(text, None, now) }
+    /// `re`: the message it answers.
+    pub fn answer(&mut self, text: String, re: Option<Id>, now: u64) -> Option<Msg> {
         if self.me.as_ref().map_or(true, |(_, at)| now >= at + CHAT_LIFE || *at > now + CLOCK_SKEW) {
             if let Some((k, at)) = self.me.take() { self.past.push((k.verifying_key().to_bytes(), at)); }
             self.me = Some((Box::new(SigningKey::from_bytes(&rand::random())), now));
         }
-        let m = Msg::new(&self.me.as_ref()?.0, Body::Post { text, at: now });
+        let m = Msg::new(&self.me.as_ref()?.0, Body::Post { text, at: now, re });
         (!self.too_many(&m.author, now)).then_some(m)
     }
     fn too_many(&self, k: &Key, at: u64) -> bool {
@@ -44,7 +46,7 @@ impl Board {
     /// True if it's new and within the limits, so worth keeping and passing on.
     pub fn receive(&mut self, m: &Msg, now: u64) -> bool { self.receive_from(m, None, now) }
     pub fn receive_from(&mut self, m: &Msg, from: Option<u64>, now: u64) -> bool {
-        let Body::Post { text, at } = &m.body else { return false };
+        let Body::Post { text, at, .. } = &m.body else { return false };
         if text.trim().is_empty() || text.len() > MAX_POST || *at > now + CLOCK_SKEW || now >= at.saturating_add(CHAT_LIFE) { return false; }
         self.purge(now);
         if self.posts.contains(m) || self.too_many(&m.author, *at) || !m.valid() { return false; }

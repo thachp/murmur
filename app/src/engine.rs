@@ -224,7 +224,7 @@ impl Engine {
     fn fill_in(&mut self, k: Key, now: u64, out: &mut Out) {
         let mut sets: Vec<Vec<Msg>> = self.mine.iter().filter_map(|(id, (votes, _))| Some(std::iter::once(self.node.item(id)?.clone()).chain(votes.clone()).collect())).collect();
         let me = self.node.key();
-        sets.extend(self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Chat { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(|m| vec![m.clone()]));
+        sets.extend(self.node.chats().iter().filter(|m| m.author == me && m.body.chat().is_some_and(|(_, to, at, _)| to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(|m| vec![m.clone()]));
         for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
     }
     fn announce(&mut self, now: u64, out: &mut Out) {
@@ -289,11 +289,13 @@ impl Engine {
     }
     /// Chat to everyone we've met, or to one of them. Returns how many of them can't
     /// be reached yet (they get it if they turn up within the hour), or None if there's nobody.
-    pub fn chat(&mut self, text: String, to: Option<Key>, now: u64) -> (Option<usize>, Out) {
+    pub fn chat(&mut self, text: String, to: Option<Key>, now: u64) -> (Option<usize>, Out) { self.answer(text, to, None, now) }
+    /// `chat`, in answer to message `re`.
+    pub fn answer(&mut self, text: String, to: Option<Key>, re: Option<Id>, now: u64) -> (Option<usize>, Out) {
         let mut out = Out::default();
         let readers: Vec<Key> = self.node.contacts().filter(|k| to.map_or(true, |t| t == **k)).copied().collect();
         if readers.is_empty() { return (None, out); }
-        let m = self.node.sign(Body::Chat { text, to, at: now });
+        let m = self.node.sign(match re { None => Body::Chat { text, to, at: now }, Some(re) => Body::Reply { text, to, at: now, re } });
         let env = match to { Some(k) => self.node.seal_for_one(&k, &[m.clone()], now), None => self.node.seal_for_contacts(&[m.clone()], now) };
         if let Some(env) = env { self.launch(env, now, &mut out); }
         self.read(m, now, &mut out);
@@ -306,9 +308,10 @@ impl Engine {
         out
     }
     /// Say something anyone in the crowd can read. Not linked to us. False if that's too many in a minute.
-    pub fn post(&mut self, text: String, now: u64) -> (bool, Out) {
+    pub fn post(&mut self, text: String, now: u64) -> (bool, Out) { self.post_answer(text, None, now) }
+    pub fn post_answer(&mut self, text: String, re: Option<Id>, now: u64) -> (bool, Out) {
         let mut out = Out::default();
-        let Some(m) = self.board.write(text, now) else { return (false, out) };
+        let Some(m) = self.board.answer(text, re, now) else { return (false, out) };
         let Some(env) = seal_post(&m, now) else { return (false, out) };
         let Some(until) = seal::carry_until(&env, now) else { return (false, out) };
         if !self.board.receive_from(&m, Some(OURS), now) { return (false, out); }
