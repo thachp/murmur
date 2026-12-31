@@ -473,7 +473,7 @@ fn public_chat_reaches_strangers_without_crowding_out_warnings() {
     let one = &mut v[1];
     let flood: Vec<Vec<u8>> = (0..600).map(|i| Engine::new(node()).post(format!("buy {i}"), t).1.send.remove(0)).collect();
     let passed: usize = flood.iter().map(|e| one.take(e.clone(), t).send.len()).sum();
-    assert!(passed <= 20, "{passed} passed on at once");
+    assert!(passed <= 10, "{passed} passed on at once");
     assert!(one.missing_from(&Default::default(), t).len() <= 150);
     // What was dropped isn't asked for again, as the others think we have it.
     let have: std::collections::HashSet<Id> = one.have().into_iter().collect();
@@ -491,6 +491,31 @@ fn public_chat_reaches_strangers_without_crowding_out_warnings() {
     assert_eq!(v[2].board.posts().count(), 0);
     v[2].unlock(p, t);
     assert_eq!((v[2].board.posts().count(), v[2].board.posts().filter(|m| v[2].board.is_mine(m)).count()), (n, 1));
+}
+
+#[test]
+fn one_phone_with_many_names_cannot_take_over_the_public_chat() {
+    let t = now();
+    let mut me = Engine::new(node());
+    let mut post = |from: u64, text: String| { let e = Engine::new(node()).post(text, t).1.send.remove(0); let got = me.take_from(e.clone(), Some(from), t); (e, got.send.len()) };
+    let good: Vec<_> = (0..40).map(|i| post(1 + i % 2, format!("hi {i}"))).collect();
+    // One phone, 600 names. Then it hangs up and calls back again and again.
+    let passed: usize = (0..600).map(|i| post(3, format!("buy {i}")).1).sum();
+    assert!(passed <= 10);
+    // It doesn't use up what others may pass on.
+    assert_eq!(post(4, "me too".into()).1, 1);
+    let still = |me: &Engine| {
+        let shown = me.board.posts().filter(|m| matches!(&m.body, Body::Post { text, .. } if text.starts_with("hi"))).count();
+        let have: std::collections::HashSet<_> = me.missing_from(&Default::default(), t).into_iter().collect();
+        (shown, good.iter().filter(|(e, _)| have.contains(e)).count())
+    };
+    assert_eq!(still(&me), (40, 40));
+    me.left(3);
+    for call in 10..60 {
+        for i in 0..20 { let e = Engine::new(node()).post(format!("buy {call} {i}"), t).1.send.remove(0); me.take_from(e, Some(call), t); }
+        me.left(call);
+    }
+    assert_eq!(still(&me), (40, 40), "coming back again and again gains nothing");
 }
 
 #[test]

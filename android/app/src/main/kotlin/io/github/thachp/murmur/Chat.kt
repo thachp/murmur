@@ -102,7 +102,7 @@ fun Chat() {
         }
     }
     Column {
-        Header("Chat", "Erased after 3 hours")
+        Header("Chat", if (said.isEmpty()) "None yet" else if (said.size == 1) "1 message" else "${said.size} messages")
         Chips {
             Chip("Everyone you've met", to == To.Met, Icons.Filled.Groups) { go(To.Met) }
             if (!still) Chip("Public", to == To.Anyone, Icons.Filled.Public, true) { go(To.Anyone) }
@@ -110,7 +110,7 @@ fun Chat() {
         }
         if (tagged.isNotEmpty() || tag != null) Chips { (listOfNotNull(tag.takeIf { it !in tagged }) + tagged).forEach { t -> Label(t, tag == t) { tag = if (tag == t) null else t } } }
         HorizontalDivider()
-        if (lines.isEmpty()) Say(when { tag != null -> "Nothing with this hashtag any more."; to == To.Anyone -> "Nothing here yet. Say hi, or start a #hashtag."; now.contacts.isEmpty() -> "Meet someone first: tap +, then Meet someone."; to == To.Met -> "Only people you've met can read this."; else -> "Only the two of you can read this." },
+        if (lines.isEmpty()) Say(when { tag != null -> "Nothing with this hashtag any more."; to == To.Anyone -> "Nothing here yet. Say hi, or start a #hashtag. Messages are erased after 3 hours."; now.contacts.isEmpty() -> "Meet someone first: tap +, then Meet someone."; to == To.Met -> "Only people you've met can read this. Messages are erased after 3 hours."; else -> "Only the two of you can read this. Messages are erased after 3 hours." },
             color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp))
         // Another chat is another list, not lots of messages coming in.
         else key(to, tag) {

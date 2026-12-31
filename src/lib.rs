@@ -335,6 +335,14 @@ impl Node {
         self.met_in_person(k);
         true
     }
+    /// Stop trusting someone. Their votes no longer count towards anything not yet confirmed.
+    pub fn forget(&mut self, k: &Key) {
+        self.direct.remove(k);
+        self.fresh.remove(k);
+        self.vouches.retain(|_, by| { by.remove(k); !by.is_empty() });
+    }
+    /// Erase what they wrote to us, and what we wrote to them alone.
+    pub fn drop_chats(&mut self, k: &Key) { self.chats.retain(|c| c.author != *k && !matches!(c.body, Body::Chat { to: Some(t), .. } if t == *k)); }
     pub fn add_vouch(&mut self, v: &Vouch) {
         if verify(&v.by, &Vouch::bytes(&v.by, &v.subject), &v.sig) { self.add_verified_vouch(v.by, v.subject); }
     }
@@ -473,7 +481,10 @@ impl Node {
     }
     /// What the alerts screen shows: confirmed first, then up to
     /// `MAX_UNCONFIRMED` greyed warnings, those from contacts ahead of strangers'.
-    pub fn alerts(&mut self, now: u64) -> Vec<Shown> {
+    pub fn alerts(&mut self, now: u64) -> Vec<Shown> { self.alerts_but(now, |_, _| false) }
+    /// Without the ones cleared: `cleared` is asked about the id, and whether it's confirmed.
+    /// Their places stay taken, so the same warning from someone else doesn't pop up instead.
+    pub fn alerts_but(&mut self, now: u64, cleared: impl Fn(&Id, bool) -> bool) -> Vec<Shown> {
         self.purge(now);
         let mut ids: Vec<Id> = self.items.keys().copied().collect();
         ids.sort_by_key(|id| (!self.confirmed.contains(id), !self.trusts(&self.items[id].author), self.arrival[id]));
@@ -485,6 +496,7 @@ impl Node {
             match &m.body {
                 Body::Warning { hazard, square, note, .. } => {
                     let first = places.insert((*hazard, *square));
+                    if cleared(&id, confirmed) { continue; }
                     if !confirmed {
                         // A false one could lead people into a trap, so a stranger's isn't even shown in grey.
                         if *hazard == Hazard::Safe && m.author != self.key() && !self.trusts(&m.author) { places.remove(&(*hazard, *square)); continue; }
@@ -493,7 +505,7 @@ impl Node {
                     }
                     out.push(Shown { id, status, hazard: Some((*hazard, *square)), text: confirmed.then(|| note.clone()) });
                 }
-                Body::Direction { text, .. } if confirmed =>
+                Body::Direction { text, .. } if confirmed && !cleared(&id, true) =>
                     out.push(Shown { id, status, hazard: None, text: Some(text.clone()) }),
                 _ => {}
             }
@@ -536,8 +548,9 @@ impl Node {
             }
             Body::Support { target, at } | Body::Echo { target, at } => {
                 let mut e = Self::fresh(*at, now)?;
-                // Backing for a plan we know lasts as long as the plan does.
-                if self.locked(target).is_some() { e = self.backing[target].expires; }
+                // Backing for something we know lasts as long as it does. It never makes it last
+                // longer, or one person could keep an old warning alive with the others' old votes.
+                if self.items.contains_key(target) { e = self.backing[target].expires; }
                 if e <= now { return Err(Reject::Expired); }
                 // Votes from strangers never count, so don't store them.
                 if !stranger || !self.policy.require_trust {
@@ -575,9 +588,7 @@ impl Node {
             Body::Gone { at } => {
                 if !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
                 if *at > now + CLOCK_SKEW { return Err(Reject::BadTime); }
-                self.direct.remove(&m.author);
-                self.fresh.remove(&m.author);
-                self.vouches.retain(|_, by| { by.remove(&m.author); !by.is_empty() });
+                self.forget(&m.author);
                 self.seen.insert(id, now + DAY);
                 return Ok(Received { gone: Some(m.author), ..Received::default() });
             }

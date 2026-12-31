@@ -1,6 +1,6 @@
 //! Glue between the rules (`murmur::Node`) and any transport. Only sealed
 //! envelopes go in and out. Everyone carries envelopes for others, readable or not.
-use murmur::{board::{seal_post, Board}, seal::{self, CARRY_FOR}, *};
+use murmur::{board::{loudest, seal_post, Board}, seal::{self, CARRY_FOR}, *};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -14,11 +14,15 @@ const ANNOUNCE: u64 = CARRY_FOR / 2;
 
 /// Room for public messages, apart from the rest so they can't crowd out a warning.
 const POSTS_CARRIED: usize = 150;
-/// Public messages passed on the moment they come in: this many at once, then one a second.
-/// The others wait for the next time phones compare what they have.
-const POSTS_AT_ONCE: f64 = 20.0;
+/// Public messages from one phone next to us, passed on the moment they come in: this many
+/// at once, then one every two seconds. The others wait for the next time phones compare what they have.
+const POSTS_AT_ONCE: f64 = 10.0;
+const POSTS_A_SECOND: f64 = 0.5;
 /// Most public messages remembered as turned away.
 const TURNED_AWAY: usize = 1000;
+
+/// Stands for ourselves among the phones next to us.
+const OURS: u64 = u64::MAX;
 
 pub type Envelope = Vec<u8>;
 
@@ -43,7 +47,8 @@ pub enum Event {
 #[derive(Default)]
 pub struct Out { pub send: Vec<Envelope>, pub events: Vec<Event> }
 
-struct Carried { env: Envelope, until: u64, read: bool, post: bool }
+/// `from`: the phone that brought it, if known and still here. Only kept for public messages.
+struct Carried { env: Envelope, until: u64, read: bool, post: bool, from: Option<u64> }
 
 pub struct Engine {
     pub node: Node,
@@ -61,8 +66,8 @@ pub struct Engine {
     pub board: Board,
     /// Public messages we no longer carry. Without this, others would offer them again and again.
     away: HashMap<Id, u64>,
-    /// How many more may be passed on at once, and as of when.
-    pace: (f64, u64),
+    /// How many more may be passed on at once from each phone, and as of when.
+    pace: HashMap<Option<u64>, (f64, u64)>,
 }
 
 /// Everything worth protecting. Encrypted while locked.
@@ -85,7 +90,7 @@ fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, board: Board::default(), away: HashMap::new(), pace: (POSTS_AT_ONCE, 0) }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, board: Board::default(), away: HashMap::new(), pace: HashMap::new() }
     }
 
     /// A copy of everything worth protecting, for saving. Encrypt it at once.
@@ -146,21 +151,23 @@ impl Engine {
     pub fn drop_carried(&mut self) { self.carry.clear(); self.away.clear(); }
 
     /// An envelope arrived from a peer.
-    pub fn take(&mut self, env: Envelope, now: u64) -> Out {
+    pub fn take(&mut self, env: Envelope, now: u64) -> Out { self.take_from(env, None, now) }
+    /// `from`: any number that stands for the phone that sent it.
+    pub fn take_from(&mut self, env: Envelope, from: Option<u64>, now: u64) -> Out {
         let mut out = Out::default();
         let id = env_id(&env);
         if self.carry.contains_key(&id) || self.away.contains_key(&id) { return out; }
         let Some(until) = seal::carry_until(&env, now) else { return out };
         let inside = self.node.open(&env);
         if let Some([m @ Msg { body: Body::Post { .. }, .. }]) = inside.as_deref() {
-            if !self.board.receive(m, now) { self.turn_away(id, until); return out; }
-            self.carry_post(id, env.clone(), until);
-            if self.may_pass(now) { out.send.push(env); }
+            if !self.board.receive_from(m, from, now) { self.turn_away(id, until); return out; }
+            self.carry_post(id, env.clone(), from, until);
+            if self.may_pass(from, now) { out.send.push(env); }
             return out;
         }
         let read = inside.is_some();
         if self.carry.values().filter(|c| !c.post).count() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
-        self.carry.insert(id, Carried { env: env.clone(), until, read, post: false });
+        self.carry.insert(id, Carried { env: env.clone(), until, read, post: false, from: None });
         out.send.push(env);
         for m in inside.unwrap_or_default() { self.read(m, now, &mut out); }
         self.catch_up(now, &mut out);
@@ -168,16 +175,25 @@ impl Engine {
     }
 
     fn turn_away(&mut self, id: Id, until: u64) { if self.away.len() < TURNED_AWAY { self.away.insert(id, until); } }
-    fn carry_post(&mut self, id: Id, env: Envelope, until: u64) {
-        if self.carry.values().filter(|c| c.post).count() >= POSTS_CARRIED {
-            if let Some((old, t)) = self.carry.iter().filter(|(_, c)| c.post).map(|(id, c)| (*id, c.until)).min_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
-        }
-        self.carry.insert(id, Carried { env, until, read: true, post: true });
+    /// A phone next to us has gone.
+    pub fn left(&mut self, from: u64) {
+        self.board.left(from);
+        for c in self.carry.values_mut() { if c.from == Some(from) { c.from = None; } }
+        self.pace.remove(&Some(from));
     }
-    fn may_pass(&mut self, now: u64) -> bool {
-        let left = (self.pace.0 + now.saturating_sub(self.pace.1) as f64).min(POSTS_AT_ONCE);
+    fn carry_post(&mut self, id: Id, env: Envelope, from: Option<u64>, until: u64) {
+        if self.carry.values().filter(|c| c.post).count() >= POSTS_CARRIED {
+            // The phone that brought most makes room, so nobody can push out what others brought.
+            let phone = loudest(self.carry.values().filter(|c| c.post).map(|c| c.from));
+            if let Some((old, t)) = self.carry.iter().filter(|(_, c)| c.post && Some(c.from) == phone).map(|(id, c)| (*id, c.until)).min_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
+        }
+        self.carry.insert(id, Carried { env, until, read: true, post: true, from });
+    }
+    fn may_pass(&mut self, from: Option<u64>, now: u64) -> bool {
+        let had = self.pace.get(&from).copied().unwrap_or((POSTS_AT_ONCE, now));
+        let left = (had.0 + now.saturating_sub(had.1) as f64 * POSTS_A_SECOND).min(POSTS_AT_ONCE);
         let ok = left >= 1.0;
-        self.pace = (if ok { left - 1.0 } else { left }, now);
+        self.pace.insert(from, (if ok { left - 1.0 } else { left }, now));
         ok
     }
 
@@ -229,7 +245,7 @@ impl Engine {
     }
     fn launch(&mut self, env: Envelope, now: u64, out: &mut Out) {
         if let Some(until) = seal::carry_until(&env, now) {
-            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, post: false });
+            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, post: false, from: None });
             out.send.push(env);
         }
     }
@@ -295,8 +311,8 @@ impl Engine {
         let Some(m) = self.board.write(text, now) else { return (false, out) };
         let Some(env) = seal_post(&m, now) else { return (false, out) };
         let Some(until) = seal::carry_until(&env, now) else { return (false, out) };
-        if !self.board.receive(&m, now) { return (false, out); }
-        self.carry_post(env_id(&env), env.clone(), until);
+        if !self.board.receive_from(&m, Some(OURS), now) { return (false, out); }
+        self.carry_post(env_id(&env), env.clone(), Some(OURS), until);
         out.send.push(env);
         (true, out)
     }

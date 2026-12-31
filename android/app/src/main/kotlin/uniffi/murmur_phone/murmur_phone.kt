@@ -855,6 +855,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_chat(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_clear(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_come_back(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide(
@@ -863,11 +865,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_meet_again(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_plan(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_post(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_refuse(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_remove(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_resumed(
     ): Int
@@ -963,6 +969,8 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_murmur_phone_fn_method_phone_chat(`ptr`: Long,`text`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_murmur_phone_fn_method_phone_clear(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_come_back(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -971,11 +979,15 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_meet_again(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_post(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_refuse(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_remove(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_resumed(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -1241,6 +1253,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_chat() and 0xFFFF) != 36245) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_clear() and 0xFFFF) != 19123) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_come_back() and 0xFFFF) != 37416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1253,6 +1268,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet() and 0xFFFF) != 477) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_again() and 0xFFFF) != 28422) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_plan() and 0xFFFF) != 7763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1260,6 +1278,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_refuse() and 0xFFFF) != 10473) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_remove() and 0xFFFF) != 51961) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_resumed() and 0xFFFF) != 62239) {
@@ -3311,6 +3332,11 @@ public interface PhoneInterface {
     fun `chat`(`text`: kotlin.String, `to`: kotlin.String?): kotlin.UInt
     
     /**
+     * Take a warning off our own screen. Others keep theirs.
+     */
+    fun `clear`(`id`: kotlin.String)
+    
+    /**
      * End the quiet time early.
      */
     fun `comeBack`()
@@ -3327,6 +3353,11 @@ public interface PhoneInterface {
      */
     fun `meet`(`code`: kotlin.String, `name`: kotlin.String)
     
+    /**
+     * The same person with a new code, as after a restart. Replaces the one we know by that name.
+     */
+    fun `meetAgain`(`code`: kotlin.String, `name`: kotlin.String)
+    
     fun `plan`(`p`: NewPlan)
     
     /**
@@ -3338,6 +3369,11 @@ public interface PhoneInterface {
      * Wipe our piece of a plan's meeting place.
      */
     fun `refuse`(`id`: kotlin.String)
+    
+    /**
+     * Stop trusting someone, and erase the messages between us. They aren't told.
+     */
+    fun `remove`(`code`: kotlin.String)
     
     /**
      * Call when the app is back on screen.
@@ -3538,6 +3574,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * Take a warning off our own screen. Others keep theirs.
+     */
+    @Throws(Oops::class)override fun `clear`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_clear(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * End the quiet time early.
      */
     @Throws(Oops::class)override fun `comeBack`()
@@ -3601,6 +3654,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     
 
     
+    /**
+     * The same person with a new code, as after a restart. Replaces the one we know by that name.
+     */
+    @Throws(Oops::class)override fun `meetAgain`(`code`: kotlin.String, `name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_meet_again(
+        it,
+        
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(Oops::class)override fun `plan`(`p`: NewPlan)
         = 
     callWithHandle {
@@ -3643,6 +3714,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Stop trusting someone, and erase the messages between us. They aren't told.
+     */
+    @Throws(Oops::class)override fun `remove`(`code`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_remove(
+        it,
+        
+        FfiConverterString.lower(`code`),_status)
 }
     }
     

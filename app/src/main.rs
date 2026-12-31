@@ -22,6 +22,7 @@ const COMMANDS: &[(&str, &str, &str, bool)] = &[
     ("share", "", "show your contact code to screens next to you", true),
     ("met", "<code or number> <name>", "trust someone, after checking their code in person", false),
     ("contacts", "", "who you trust", true),
+    ("remove", "<name>", "stop trusting someone, and erase your messages with them", false),
     ("msg", "<name> <message>", "message one person", false),
     ("say", "<message>", "message everyone you've met; or just type it without /say", false),
     ("messages", "", "recent messages", true),
@@ -164,7 +165,7 @@ impl App {
             };
             match cmd {
                 "warn" | "shout" => for (w, h) in HAZARDS { add(w, h.to_string(), false); },
-                "msg" => { let mut n: Vec<_> = self.names.values().collect(); n.sort(); for n in n { add(n, String::new(), false); } }
+                "msg" | "remove" => { let mut n: Vec<_> = self.names.values().collect(); n.sort(); for n in n { add(n, String::new(), false); } }
                 "met" => for (i, k) in self.nearby.iter().enumerate() { if !self.names.contains_key(k) { add(&(i + 1).to_string(), format!("the screen showing {}...", &code(k)[..14]), false); } },
                 "burn" => if self.s.quiet_until().is_some() { add("back", "stop being quiet, come back now".into(), true) } else {
                     add("yes", "can't be undone; tells contacts, goes quiet for about 20 minutes".into(), true);
@@ -362,6 +363,12 @@ impl App {
                 let k = *self.names.iter().find(|(_, n)| n.to_lowercase() == name.to_lowercase()).ok_or_else(|| format!("You haven't met anyone called {}. Type /contacts to see names.", clean(name)))?.0;
                 return self.chat(text.trim(), Some(k));
             }
+            "remove" => {
+                let k = *self.names.iter().find(|(_, n)| n.to_lowercase() == rest.to_lowercase()).ok_or_else(|| format!("You haven't met anyone called {}. Type /contacts to see names.", clean(rest)))?.0;
+                self.s.engine.node.forget(&k);
+                self.s.engine.node.drop_chats(&k);
+                if let Some(n) = self.names.remove(&k) { out!("You no longer trust {n}. They aren't told."); }
+            }
             "messages" => {
                 let mut c: Vec<Msg> = self.node().chats().to_vec();
                 c.sort_by_key(|m| if let Body::Chat { at, .. } = m.body { at } else { 0 });
@@ -396,7 +403,7 @@ impl App {
                     _ => decode(c).and_then(|v| v.try_into().ok()).ok_or("That isn't a full contact code.")?,
                 };
                 if k == self.node().key() { return Err("That's your own code.".into()); }
-                if self.names.iter().any(|(o, n)| *o != k && n.to_lowercase() == clean(name).to_lowercase()) { return Err("You already know someone by that name. Pick another.".into()); }
+                if self.names.iter().any(|(o, n)| *o != k && n.to_lowercase() == clean(name).to_lowercase()) { return Err(format!("You already know someone by that name. Pick another. If it's the same person with a new code, type /remove {} first.", clean(name))); }
                 let ev = self.s.befriend(k).ok_or("That code is not valid.")?;
                 self.names.insert(k, clean(name));
                 out!("You now trust {}. They must add you too before you can read each other's messages.", clean(name));

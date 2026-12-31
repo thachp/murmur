@@ -446,3 +446,23 @@ fn chat(n: &Node, text: &str, to: Option<Key>) -> Msg { n.sign(Body::Chat { text
     assert_eq!(tags(&format!("#{}", "x".repeat(41))), Vec::<String>::new());
     assert!(murmur::board::split_tags("").is_empty());
 }
+#[test] fn one_person_cannot_keep_an_old_warning_alive() {
+    let (mut me, f) = world(3);
+    let a = f[0].sign(Body::Warning { hazard: Hazard::Safe, square: (1, 0), note: "gate open".into(), at: T });
+    back(&mut me, &f, &a);
+    assert!(me.is_confirmed(&a.id()));
+    // The gate closed long ago, but one of them says again and again that it's open.
+    for t in (T..T + HOUR).step_by(300) {
+        let _ = me.receive(&f[0].sign(Body::Support { target: a.id(), at: t }), t);
+        let _ = me.receive(&f[0].sign(Body::Echo { target: a.id(), at: t }), t);
+    }
+    assert!(me.alerts(T + ALERT_LIFE).is_empty());
+}
+#[test] fn a_forgotten_contact_no_longer_counts() {
+    let (mut me, f) = world(3);
+    let a = alert(&f[0]);
+    me.receive(&a, T).unwrap();
+    me.forget(&f[0].key());
+    for x in &f[1..] { me.receive(&x.sign(Body::Support { target: a.id(), at: T }), T).unwrap(); }
+    assert!(!me.is_confirmed(&a.id()) && !me.trusts(&f[0].key()));
+}

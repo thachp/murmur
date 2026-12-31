@@ -60,8 +60,9 @@ const BT_ITEMS: usize = 25;
 const BT_SYNC_EVERY: std::ops::Range<u32> = 30..60;
 
 /// Where something came from, so it isn't sent straight back.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Hash)]
 enum Via { Net(PeerId), Bt(LinkId) }
+impl Via { fn number(&self) -> u64 { let mut h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(self, &mut h); std::hash::Hasher::finish(&h) } }
 
 #[derive(NetworkBehaviour)]
 pub struct Behaviour {
@@ -289,7 +290,7 @@ impl Session {
         match e {
             BtEvent::Note(n) => vec![Update::Note(n)],
             BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.introduce(id); self.small_sync(id); vec![] }
-            BtEvent::Down(id) => { self.links.remove(&id); self.same.remove(&id); vec![] }
+            BtEvent::Down(id) => { self.links.remove(&id); self.engine.left(Via::Bt(id).number()); self.same.remove(&id); vec![] }
             BtEvent::Msg(id, b) => {
                 let cost = 1.0 + b.len() as f64 / 1000.0;
                 let ok = self.links.get_mut(&id).map_or(false, |l| l.spend(cost));
@@ -379,7 +380,7 @@ impl Session {
     fn arrived(&mut self, envs: Vec<Envelope>, via: Via) -> Vec<Update> {
         let mut all = vec![];
         for env in envs {
-            let mut out = self.engine.take(env.clone(), now());
+            let mut out = self.engine.take_from(env.clone(), Some(via.number()), now());
             // The sender has this one already, but not anything we made in reply.
             if out.send.first() == Some(&env) { let e = out.send.remove(0); self.spread(vec![e], Some(via)); }
             all.extend(self.done(out));
@@ -458,6 +459,7 @@ impl Session {
             }
             SwarmEvent::ConnectionClosed { peer_id, num_established: 0, .. } => {
                 self.peers.remove(&peer_id);
+                self.engine.left(Via::Net(peer_id).number());
                 if self.peers.is_empty() { if let Some(f) = &mut self.finder { f.hurry(); } }
                 vec![]
             }

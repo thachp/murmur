@@ -68,7 +68,7 @@ fun Around(warn: (Spot) -> Unit) {
                 if (!Streets.has(here) || Streets.progress != null) SaveStreets(here)
             } else Place()
             if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
-            now.alerts.forEach { a -> AlertRow(a) }
+            now.alerts.forEach { a -> key(a.id) { AlertRow(a) } }
         }
     }
 }
@@ -99,11 +99,23 @@ private fun LocationManager.isLocationEnabled2() = if (android.os.Build.VERSION.
 
 /** A warning, on the map screen and in the chat. */
 @Composable
-fun AlertRow(a: Alert, tap: (() -> Unit)? = null) {
+fun AlertRow(a: Alert, tap: (() -> Unit)? = null) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val wide = maxWidth
+    val clear = { Model.go { act { it.clear(a.id) } } }
+    // Swiped left, there's a button to take it off this phone. Let go halfway, it goes to the nearer side.
+    val side = rememberScrollState()
+    LaunchedEffect(side) { snapshotFlow { side.isScrollInProgress }.collect { if (!it) side.animateScrollTo(if (side.value > side.maxValue / 2) side.maxValue else 0) } }
+    Row(Modifier.horizontalScroll(side).height(IntrinsicSize.Min).semantics { customActions = listOf(CustomAccessibilityAction("Clear") { clear(); true }) }, Arrangement.spacedBy(8.dp)) {
+        AlertCard(a, Modifier.width(wide), tap)
+        Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Coral).clickable(role = Role.Button) { clear() }.padding(horizontal = 22.dp), Alignment.Center) { Say("Clear", 17, OnCoral, bold = true) }
+    }
+}
+@Composable
+private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
     val d = a.danger
     val ink = if (a.sure) OnAmber else Paper
     val shape = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(modifier.clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Say(if (d == null) "Go: ${a.text}" else "${d.title}, ${a.square?.let(Where::away)?.words ?: "place unknown"}", 17, ink, bold = true)
             Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else "Unconfirmed, may be false. From ${a.from.ifEmpty { "you" }}", 15, if (a.sure) OnAmber else Quiet)

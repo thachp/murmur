@@ -125,7 +125,8 @@ pub fn split_tags(text: String) -> Vec<Bit> { board::split_tags(&text).into_iter
 struct App {
     s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
     seen: HashMap<Id, u64>, /// Plans whose organiser dealt us a useless piece.
-    useless: HashSet<Id>,
+    useless: HashSet<Id>, /// Warnings taken off our own screen, and whether they were confirmed by then.
+    cleared: HashSet<(Id, bool)>,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, last: Option<Snapshot>, over: bool,
     keep: Option<Keep>, need: u32, changed: bool, saved: Instant,
 }
@@ -152,8 +153,10 @@ pub fn kept(keep: Keep) -> Option<u32> { keep.read().map(|k| TRIES.saturating_su
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id> }
-/// How it was before `useless`, `quiet` and `seen`. Files from then must still open.
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)> }
+/// How it was before `cleared`, `useless`, `quiet` and `seen`. Files from then must still open.
+#[derive(Deserialize)]
+struct Everything4 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id> }
 #[derive(Deserialize)]
 struct Everything3 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64> }
 #[derive(Deserialize)]
@@ -163,9 +166,10 @@ struct Everything1 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key
 impl Everything {
     fn read(b: &[u8]) -> Option<Self> {
         postcard::from_bytes(b).ok()
-            .or_else(|| postcard::from_bytes::<Everything3>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: HashSet::new() }))
-            .or_else(|| postcard::from_bytes::<Everything2>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: None, useless: HashSet::new() }))
-            .or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new(), quiet: None, useless: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything4>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: e.useless, cleared: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything3>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: HashSet::new(), cleared: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything2>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: None, useless: HashSet::new(), cleared: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new(), quiet: None, useless: HashSet::new(), cleared: HashSet::new() }))
     }
 }
 
@@ -194,7 +198,10 @@ impl App {
             let mine = board.is_mine(m);
             Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at })
         }).filter(|l| !l.text.trim().is_empty()).collect();
-        let shown = self.s.engine.node.alerts(t);
+        let gone = &mut self.cleared;
+        gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());
+        // Back once it's confirmed, as that's when it matters most.
+        let shown = self.s.engine.node.alerts_but(t, |id, sure| gone.contains(&(*id, sure)));
         st.alerts = shown.into_iter().filter_map(|a| {
             let m = self.node().item(&a.id)?;
             let at = match m.body { Body::Warning { at, .. } | Body::Direction { at, .. } => at, _ => return None };
@@ -250,18 +257,28 @@ impl App {
     fn events(&mut self, ev: Vec<Event>) { for e in ev { self.update(Update::Engine(e)); } }
     fn say(&mut self, b: Body) -> Id { let (id, ev) = self.s.say(b); self.events(ev); id }
 
-    fn meet(&mut self, code: &str, name: &str) -> Result<(), Oops> {
+    /// `again`: someone we know by that name has a new code. The old one must stop counting,
+    /// or one person could confirm a warning alone.
+    fn meet(&mut self, code: &str, name: &str, again: bool) -> Result<(), Oops> {
         let name = clean(name).replace('\n', " ").trim().to_string();
         let Some(k) = key(code) else { return oops("That isn't a full contact code.") };
         if k == self.node().key() { return oops("That's your own code."); }
         if name.is_empty() { return oops("Give them a name you'll recognise."); }
         if name.len() > MAX_NAME { return oops("That name is too long."); }
-        if self.names.iter().any(|(o, n)| *o != k && n.to_lowercase() == name.to_lowercase()) { return oops("You already know someone by that name. Pick another."); }
+        let old = self.names.iter().find(|(o, n)| **o != k && n.to_lowercase() == name.to_lowercase()).map(|(o, _)| *o);
+        if old.is_some() && !again { return oops("You already know someone by that name. Pick another."); }
         let Some(ev) = self.s.befriend(k) else { return oops("That code is not valid.") };
+        if let Some(o) = old { self.remove(&o); }
         self.names.insert(k, name);
         self.nearby.retain(|n| *n != k);
         self.events(ev);
         Ok(())
+    }
+    fn remove(&mut self, k: &Key) {
+        self.s.engine.node.forget(k);
+        self.s.engine.node.drop_chats(k);
+        self.names.remove(k);
+        self.changed = true;
     }
     fn chat(&mut self, text: &str, to: Option<String>) -> Result<u32, Oops> {
         let text = text.trim();
@@ -324,12 +341,12 @@ impl App {
         self.save();
         let locked = lock.close(&self.everything());
         self.s.lock();
-        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new());
+        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new());
         self.locked = Some((locked, 0));
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone() }).expect("serialisable")
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Does nothing without one.
     fn save(&mut self) {
@@ -340,7 +357,7 @@ impl App {
     fn restore(&mut self, plain: &[u8]) {
         let all = Everything::read(plain).expect("we wrote it");
         self.locked = None;
-        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless);
+        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless, all.cleared);
         let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
         self.events(ev);
     }
@@ -417,7 +434,7 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), lock: None, locked: None, last: None, over: false, keep, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.lock = Some(l); a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
@@ -446,7 +463,7 @@ impl Phone {
     /// `burn`, with a chosen quiet time.
     pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
         self.act(move |a| {
-            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear();
+            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear();
             let done = a.s.burn(quiet).map(|n| n as u32).map_err(|e| Oops::Say { text: e.to_string() });
             // Straight away: the file still holds the old identity.
             a.save();
@@ -482,7 +499,13 @@ impl Phone {
     /// Returns how many are connected right now.
     pub fn show_code(&self) -> Result<u32, Oops> { self.send(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
     /// Trust someone. Only after checking their code face to face.
-    pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name)) }
+    pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name, false)) }
+    /// The same person with a new code, as after a restart. Replaces the one we know by that name.
+    pub fn meet_again(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| a.meet(&code, &name, true)) }
+    /// Stop trusting someone, and erase the messages between us. They aren't told.
+    pub fn remove(&self, code: String) -> Result<(), Oops> {
+        self.act(move |a| match key(&code).filter(|k| a.names.contains_key(k)) { Some(k) => { a.remove(&k); a.save(); Ok(()) } None => oops("You haven't met them.") })
+    }
     /// Returns how many people can't get it yet. They will if they turn up within the hour.
     pub fn chat(&self, text: String, to: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.chat(&text, to)) }
     /// To anyone in the crowd, met or not. Not signed by us.
@@ -491,6 +514,10 @@ impl Phone {
     pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
     /// `everyone`: also to strangers in range, and not signed.
     pub fn warn(&self, danger: Danger, at: Square, note: String, everyone: bool) -> Result<(), Oops> { self.send(move |a| a.warn(danger, at, &note, everyone)) }
+    /// Take a warning off our own screen. Others keep theirs.
+    pub fn clear(&self, id: String) -> Result<(), Oops> {
+        self.act(move |a| { let id = a.item(&id)?; let sure = a.node().is_confirmed(&id); a.cleared.insert((id, sure)); a.changed = true; Ok(()) })
+    }
     pub fn back(&self, id: String) -> Result<(), Oops> { self.send(move |a| a.back(&id)) }
     pub fn plan(&self, p: NewPlan) -> Result<(), Oops> { self.send(move |a| a.plan(p)) }
     /// Wipe our piece of a plan's meeting place.

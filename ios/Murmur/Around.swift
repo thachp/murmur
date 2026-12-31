@@ -107,6 +107,18 @@ struct AlertRow: View {
     @Environment(Model.self) private var model
     let a: Alert, away: Away?
     var body: some View {
+        // Swiped left, there's a button to take it off this phone.
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                row.containerRelativeFrame(.horizontal)
+                Button { Task { await model.clear(a) } } label: { Text("Clear").font(.headline).padding(.horizontal, 22).frame(maxHeight: .infinity).foregroundStyle(Color.onCoral).background(Color.coral, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)
+            }
+            .fixedSize(horizontal: false, vertical: true).scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+        .accessibilityAction(named: "Clear") { Task { await model.clear(a) } }
+    }
+    private var row: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)

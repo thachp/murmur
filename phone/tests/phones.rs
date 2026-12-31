@@ -252,3 +252,42 @@ fn strangers_talk_in_public_and_can_be_hidden() {
     assert!(v[0].p.post("too many".into()).is_err());
     assert!(v.iter().all(|p| p.e.buzzes.lock().unwrap().is_empty()));
 }
+
+/// Someone who asks to be added again must not end up with two votes.
+#[test]
+fn the_same_person_with_a_new_code_counts_once_and_anyone_can_be_removed() {
+    let (_rt, v) = room(3, 3);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    v[1].p.chat("hi".into(), None).unwrap();
+    until("chat", || v[0].see().chat.len() == 1);
+    // Cy's code, but Ana takes it for Ben's new one.
+    let (ben, cy) = (v[1].see().my_code, v[2].see().my_code);
+    v[0].p.remove(cy.clone()).unwrap();
+    assert!(v[0].p.remove(cy.clone()).is_err());
+    assert!(v[0].p.meet(cy.clone(), "ben".into()).is_err());
+    v[0].p.meet_again(cy.clone(), "ben".into()).unwrap();
+    until("replaced", || { let s = v[0].see(); s.contacts.len() == 1 && s.contacts[0].code == cy && s.chat.is_empty() });
+    // The old code counts for nothing any more: with Ana's own vote that's two, not three.
+    v[1].p.warn(Danger::Gas, Square { x: 1, y: 1 }, "".into(), true).unwrap();
+    until("warning", || !v[0].see().alerts.is_empty());
+    assert!(v[0].see().alerts.iter().all(|a| a.from != "Ben") && ben != cy);
+}
+
+#[test]
+fn a_cleared_warning_is_gone_here_only_and_returns_once_confirmed() {
+    let (_rt, v) = room(3, 3);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    v[0].p.warn(Danger::Gas, Square { x: 5, y: -6 }, "".into(), false).unwrap();
+    until("warning", || v.iter().all(|a| a.see().alerts.len() == 1));
+    let id = v[1].see().alerts[0].id.clone();
+    v[1].p.clear(id.clone()).unwrap();
+    until("cleared", || v[1].see().alerts.is_empty());
+    assert!(v[0].see().alerts.len() == 1 && v[2].see().alerts.len() == 1);
+    v[2].p.back(id.clone()).unwrap();
+    v[1].p.back(id.clone()).unwrap();
+    until("back, now that it's confirmed", || v[1].see().alerts.first().is_some_and(|a| a.sure));
+    v[1].p.clear(id).unwrap();
+    until("cleared for good", || v[1].see().alerts.is_empty());
+}

@@ -1599,6 +1599,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func chat(text: String, to: String?) throws  -> UInt32
     
     /**
+     * Take a warning off our own screen. Others keep theirs.
+     */
+    func clear(id: String) throws 
+    
+    /**
      * End the quiet time early.
      */
     func comeBack() throws 
@@ -1615,6 +1620,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func meet(code: String, name: String) throws 
     
+    /**
+     * The same person with a new code, as after a restart. Replaces the one we know by that name.
+     */
+    func meetAgain(code: String, name: String) throws 
+    
     func plan(p: NewPlan) throws 
     
     /**
@@ -1626,6 +1636,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * Wipe our piece of a plan's meeting place.
      */
     func refuse(id: String) throws 
+    
+    /**
+     * Stop trusting someone, and erase the messages between us. They aren't told.
+     */
+    func remove(code: String) throws 
     
     /**
      * Call when the app is back on screen.
@@ -1772,6 +1787,18 @@ open func chat(text: String, to: String?)throws  -> UInt32  {
 }
     
     /**
+     * Take a warning off our own screen. Others keep theirs.
+     */
+open func clear(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_clear(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * End the quiet time early.
      */
 open func comeBack()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -1815,6 +1842,19 @@ open func meet(code: String, name: String)throws   {try rustCallWithError(FfiCon
 }
 }
     
+    /**
+     * The same person with a new code, as after a restart. Replaces the one we know by that name.
+     */
+open func meetAgain(code: String, name: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_meet_again(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
 open func plan(p: NewPlan)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_plan(
@@ -1844,6 +1884,18 @@ open func refuse(id: String)throws   {try rustCallWithError(FfiConverterTypeOops
     uniffi_murmur_phone_fn_method_phone_refuse(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Stop trusting someone, and erase the messages between us. They aren't told.
+     */
+open func remove(code: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_remove(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 }
 }
@@ -4551,6 +4603,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_chat() != 36245) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_clear() != 19123) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_come_back() != 37416) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4563,6 +4618,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_meet() != 477) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_meet_again() != 28422) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_plan() != 7763) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4570,6 +4628,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_refuse() != 10473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_remove() != 51961) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_resumed() != 62239) {

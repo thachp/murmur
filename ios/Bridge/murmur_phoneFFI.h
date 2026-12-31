@@ -361,6 +361,11 @@ uint32_t uniffi_murmur_phone_fn_method_phone_burn(uint64_t ptr, int8_t quiet, Ru
 uint32_t uniffi_murmur_phone_fn_method_phone_chat(uint64_t ptr, RustBuffer text, RustBuffer to, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_CLEAR
+void uniffi_murmur_phone_fn_method_phone_clear(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_COME_BACK
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_COME_BACK
 void uniffi_murmur_phone_fn_method_phone_come_back(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -381,6 +386,11 @@ void uniffi_murmur_phone_fn_method_phone_lock(uint64_t ptr, RustCallStatus *_Non
 void uniffi_murmur_phone_fn_method_phone_meet(uint64_t ptr, RustBuffer code, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_AGAIN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_AGAIN
+void uniffi_murmur_phone_fn_method_phone_meet_again(uint64_t ptr, RustBuffer code, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
 void uniffi_murmur_phone_fn_method_phone_plan(uint64_t ptr, RustBuffer p, RustCallStatus *_Nonnull out_status
@@ -394,6 +404,11 @@ void uniffi_murmur_phone_fn_method_phone_post(uint64_t ptr, RustBuffer text, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REFUSE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REFUSE
 void uniffi_murmur_phone_fn_method_phone_refuse(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REMOVE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REMOVE
+void uniffi_murmur_phone_fn_method_phone_remove(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_RESUMED
@@ -1000,6 +1015,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_chat(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_CLEAR
+uint16_t uniffi_murmur_phone_checksum_method_phone_clear(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_COME_BACK
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_COME_BACK
 uint16_t uniffi_murmur_phone_checksum_method_phone_come_back(void
@@ -1024,6 +1045,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_meet(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_AGAIN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_AGAIN
+uint16_t uniffi_murmur_phone_checksum_method_phone_meet_again(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PLAN
 uint16_t uniffi_murmur_phone_checksum_method_phone_plan(void
@@ -1039,6 +1066,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_post(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REFUSE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REFUSE
 uint16_t uniffi_murmur_phone_checksum_method_phone_refuse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REMOVE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REMOVE
+uint16_t uniffi_murmur_phone_checksum_method_phone_remove(void
     
 );
 #endif

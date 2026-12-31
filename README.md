@@ -117,7 +117,11 @@ The code is in `app/`; the rules in `src/` know nothing about networking.
 - **"Go here" messages** are invisible until confirmed.
 - **Echoes:** when your phone confirms something, it tells people who trust you,
   so confirmation can travel from group to group.
-- **Expiry:** alerts go after 20 minutes, plans 6 hours after the start.
+- **Clearing:** swipe a warning left on a phone to take it off your own screen. It comes back if it's
+  confirmed later.
+- **Expiry:** alerts go after 20 minutes, however often they're backed, plans 6 hours after the start.
+- **One person, one vote:** someone with a new code replaces their old one, if you say it's the same
+  person. You can remove anyone, and their votes stop counting.
 
 ## Simulation results
 
@@ -214,7 +218,8 @@ The phone apps also have a **public chat**, for people you haven't met:
 - Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with murmur.
 - Your messages there aren't tied to you. They're signed with a passing key, shown to others as
   a name like "Guest K7QJ", that changes after 3 hours. Nobody can choose their name, so nobody can pose as a friend.
-- One name can write 5 messages a minute, and you can hide a name. Public messages have their
+- One name can write 5 messages a minute, and you can hide a name. When space runs out, the phone next to
+  you that brought the most makes room first, however many names it uses. Public messages have their
   own small space on each phone and go last, so they can't hold up warnings.
 - It's off in high-risk mode, as a stranger could write "run to X" there. Laptops and older versions pass
   it on without showing it.
@@ -259,6 +264,7 @@ Hashtags like `#food` can be tapped to see only the messages with them. They're 
 - A plant who was trusted by one person can read, and leak, all that person's contacts back.
 - Relays can't tell spam from real sealed messages, so filling their storage is easier than before.
 - The sealing is built from standard parts, but the design is new and unreviewed.
-- The public chat's limits are per name, and someone determined can make many names. Nobody checks what's
+- Someone who meets you as two different people gets two votes. Only add faces you'd recognise.
+- Someone with many devices, or many network addresses, can still flood the public chat. Nobody checks what's
   said there. Four letters of a name can also be matched by trying long enough.
 - Jamming and spam are barely handled: there is only a cap on strangers' items.

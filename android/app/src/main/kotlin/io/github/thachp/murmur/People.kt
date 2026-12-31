@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ fun People() {
     val now = m.now
     val c = LocalContext.current
     var burning by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Contact?>(null) }
     var locking by remember { mutableStateOf(false) }
     val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
     Column {
@@ -51,7 +53,15 @@ fun People() {
                 Act("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
             }
             if (now.contacts.isEmpty()) Section { Say("Tap + to meet someone. You scan each other's codes, face to face.", 16, Quiet, modifier = Modifier.padding(16.dp)) }
-            if (now.contacts.isNotEmpty()) Section { now.contacts.forEach { Fact(it.name, if (it.reachable) "" else "Hasn't added you yet") } }
+            if (now.contacts.isNotEmpty()) Section {
+                now.contacts.forEach { p ->
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Say(p.name, 16, modifier = Modifier.weight(1f))
+                        if (!p.reachable) Say("Hasn't added you yet", 15, Quiet)
+                        Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { removing = p }.semantics { contentDescription = "Remove ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.PersonRemove, null, Modifier.size(22.dp), Quiet) }
+                    }
+                }
+            }
             if (now.crowd == null) Section { Fact("Crowd", "Open") }
             Section {
                 if (now.canLock) {
@@ -69,6 +79,10 @@ fun People() {
     }
     if (burning) Ask("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.",
         "Become someone new" to { m.go { burn(true) } }, "Skip the quiet time" to { m.go { burn(false) } }) { burning = false }
+    removing?.let { p ->
+        Ask("Remove ${p.name}? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again.",
+            "Remove ${p.name}" to { m.go { if (act { it.remove(p.code) } != null) say("${p.name} is removed.") } }) { removing = null }
+    }
     if (locking) Passphrase { locking = false }
 }
 @Composable
@@ -161,11 +175,19 @@ private fun Name(code: String, done: () -> Unit, cancel: () -> Unit) {
     var name by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    fun save() { val n = name; if (n.isNotBlank()) Model.go { if (act { it.meet(code, n) } != null) { say("$n is added. Now let them scan yours."); done() } } }
+    // One person must never count as two, or they could confirm a warning alone.
+    var twice by remember { mutableStateOf(false) }
+    fun save(again: Boolean = false) {
+        val n = name
+        if (!again && Model.now.contacts.any { it.name.equals(n.trim(), true) && it.code != code }) { twice = true; return }
+        if (n.isNotBlank()) Model.go { if (act { if (again) it.meetAgain(code, n) else it.meet(code, n) } != null) { say("$n is added. Now let them scan yours."); done() } }
+    }
+    if (twice) Ask("You already know someone called $name. Is this the same person? They get a new code when murmur restarts without a passphrase.",
+        "Same person, new code" to { save(true) }, "Someone else, I'll pick another name" to { focus.requestFocus() }) { twice = false }
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         Say("What will you call them?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())
-        Field(name, "Nickname, only you see it", Modifier.focusRequester(focus), done = ::save) { name = it }
-        Big("Add them", on = name.isNotBlank(), tap = ::save)
+        Field(name, "Nickname, only you see it", Modifier.focusRequester(focus), done = { save() }) { name = it }
+        Big("Add them", on = name.isNotBlank(), tap = { save() })
         Link("Cancel", tap = cancel)
     }
 }

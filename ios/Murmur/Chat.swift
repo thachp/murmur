@@ -47,7 +47,7 @@ struct Chat: View {
     var body: some View {
         let lines = lines, tagged = tagged, still = reduce || model.highRisk
         VStack(spacing: 0) {
-            Header(title: "Chat", under: "Erased after 3 hours")
+            Header(title: "Chat", under: said.isEmpty ? "None yet" : said.count == 1 ? "1 message" : "\(said.count) messages")
             row {
                 chip("Everyone you've met", on: to == .met, icon: "person.3.fill") { go(.met) }
                 // Strangers could use it to send people into a trap, so not when that matters.
@@ -141,9 +141,9 @@ struct Chat: View {
     }
     private var empty: String {
         if tag != nil { return "Nothing with this hashtag any more." }
-        if to == .anyone { return "Nothing here yet. Say hi, or start a #hashtag." }
+        if to == .anyone { return "Nothing here yet. Say hi, or start a #hashtag. Messages are erased after 3 hours." }
         if model.now.contacts.isEmpty { return "Meet someone first: tap +, then Meet someone." }
-        return to == .met ? "Only people you've met can read this." : "Only the two of you can read this."
+        return to == .met ? "Only people you've met can read this. Messages are erased after 3 hours." : "Only the two of you can read this. Messages are erased after 3 hours."
     }
     private func row(@ViewBuilder _ chips: () -> some View) -> some View {
         ScrollView(.horizontal) { HStack(spacing: 8, content: chips).padding(.horizontal, 16) }.scrollIndicators(.hidden).padding(.bottom, 12)

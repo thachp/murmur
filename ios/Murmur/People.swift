@@ -5,6 +5,7 @@ struct People: View {
     @Environment(Model.self) private var model
     @State private var locking = false
     @State private var burning = false
+    @State private var removing: Contact?
 
     var body: some View {
         @Bindable var model = model
@@ -18,7 +19,14 @@ struct People: View {
                 }
                 if now.contacts.isEmpty { Section { Text("Tap + to meet someone. You scan each other's codes, face to face.").foregroundStyle(Color.quiet) } }
                 if !now.contacts.isEmpty { Section {
-                    ForEach(now.contacts) { c in LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } } }
+                    ForEach(now.contacts) { c in
+                        HStack(spacing: 4) {
+                            LabeledContent(c.name) { if !c.reachable { Text("Hasn't added you yet") } }
+                            Button { removing = c } label: { Image(systemName: "person.badge.minus").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }
+                                .buttonStyle(.plain).accessibilityLabel("Remove \(c.name)")
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
+                    }
                 } }
                 if now.crowd == nil { Section { LabeledContent("Crowd", value: "Open") } }
                 Section {
@@ -41,6 +49,9 @@ struct People: View {
         .confirmationDialog("Forget everyone you've met and every message? People near you are told to stop trusting the old you.\n\nThen murmur is off the air for about 20 minutes, so nobody sees one person leave as another arrives. No warnings reach you in that time.", isPresented: $burning, titleVisibility: .visible) {
             Button("Become someone new", role: .destructive) { Task { await model.burn(quiet: true) } }
             Button("Skip the quiet time", role: .destructive) { Task { await model.burn(quiet: false) } }
+        }
+        .confirmationDialog(removing.map { "Remove \($0.name)? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again." } ?? "", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, titleVisibility: .visible, presenting: removing) { c in
+            Button("Remove \(c.name)", role: .destructive) { Task { if await model.act({ try $0.remove(code: c.code) }) != nil { model.say("\(c.name) is removed.") } } }
         }
         .sheet(isPresented: $locking) { Passphrase() }
     }
@@ -145,21 +156,29 @@ private struct Name: View {
     let code: String
     let done: () -> Void, cancel: () -> Void
     @State private var name = ""
+    @State private var twice = false
     @FocusState private var typing: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("What will you call them?").font(.title2.bold())
-            TextField("Nickname, only you see it", text: $name).autocorrectionDisabled().focused($typing).onSubmit(save)
+            TextField("Nickname, only you see it", text: $name).autocorrectionDisabled().focused($typing).onSubmit { save() }
                 .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
-            Button("Add them", action: save).buttonStyle(Big()).disabled(name.isEmpty)
+            Button("Add them") { save() }.buttonStyle(Big()).disabled(name.isEmpty)
             Button("Cancel", action: cancel).frame(maxWidth: .infinity, minHeight: 44)
             Spacer()
         }
         .padding(20).onAppear { typing = true }
+        // One person must never count as two, or they could confirm a warning alone.
+        .confirmationDialog("You already know someone called \(name). Is this the same person? They get a new code when murmur restarts without a passphrase.", isPresented: $twice, titleVisibility: .visible) {
+            Button("Same person, new code") { save(again: true) }
+            Button("Someone else, I'll pick another name") { typing = true }
+        }
     }
-    private func save() {
+    private func save(again: Bool = false) {
         let (c, n) = (code, name)
-        Task { if await model.act({ try $0.meet(code: c, name: n) }) != nil { model.say("\(n) is added. Now let them scan yours."); done() } }
+        let same = n.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !again, model.now.contacts.contains(where: { $0.name.lowercased() == same && $0.code != c }) { twice = true; return }
+        Task { if await model.act({ again ? try $0.meetAgain(code: c, name: n) : try $0.meet(code: c, name: n) }) != nil { model.say("\(n) is added. Now let them scan yours."); done() } }
     }
 }
 

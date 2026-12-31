@@ -82,6 +82,13 @@ final class Model {
         say(left == 1 ? "Wrong. One more wrong try wipes everything." : "Wrong. \(left) tries left.")
     }
 
+    /// Off this phone only. It comes back if it's confirmed later.
+    func clear(_ a: Alert) async {
+        #if DEBUG
+        if phone == nil { withAnimation { now.alerts.removeAll { $0.id == a.id } }; return }
+        #endif
+        await act { try $0.clear(id: a.id) }
+    }
     /// Do something with the core. Shows a note and returns nil if it couldn't be done.
     @discardableResult
     func act<T: Sendable>(_ f: @escaping @Sendable (Phone) throws -> T) async -> T? {
