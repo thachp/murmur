@@ -3120,6 +3120,60 @@ public func FfiConverterTypeLine_lift(_ buf: RustBuffer) throws -> Line {
 }
 
 
+public struct MapPick: Equatable, Hashable {
+    public var index: UInt32
+    public var nearEdge: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: UInt32, nearEdge: Bool) {
+        self.index = index
+        self.nearEdge = nearEdge
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MapPick: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMapPick: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MapPick {
+        return
+            try MapPick(
+                index: FfiConverterUInt32.read(from: &buf), 
+                nearEdge: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MapPick, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterBool.write(value.nearEdge, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMapPick_lift(_ buf: RustBuffer) throws -> MapPick {
+    return try FfiConverterTypeMapPick.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMapPick_lower(_ value: MapPick) -> RustBuffer {
+    return FfiConverterTypeMapPick.lower(value)
+}
+
+
 public struct Names: Equatable, Hashable {
     /**
      * What to advertise and look for.
@@ -4530,6 +4584,30 @@ fileprivate struct FfiConverterOptionTypeKeep: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMapPick: FfiConverterRustBuffer {
+    typealias SwiftType = MapPick?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMapPick.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMapPick.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePart: FfiConverterRustBuffer {
     typealias SwiftType = Part?
 
@@ -4725,6 +4803,31 @@ fileprivate struct FfiConverterSequenceTypeBit: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBounds: FfiConverterRustBuffer {
+    typealias SwiftType = [Bounds]
+
+    public static func write(_ value: [Bounds], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBounds.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bounds] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bounds]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBounds.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeContact: FfiConverterRustBuffer {
     typealias SwiftType = [Contact]
 
@@ -4882,6 +4985,34 @@ public func mapBounds(path: String) -> Bounds?  {
 })
 }
 /**
+ * Where a saved map is, seen from here: "Around you", or like "42 km north-east".
+ */
+public func mapPlace(map: Bounds, lat: Double, lon: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_map_place(
+        FfiConverterTypeBounds_lower(map),
+        FfiConverterDouble.lower(lat),
+        FfiConverterDouble.lower(lon),uniffiCallStatus
+    )
+})
+}
+/**
+ * Which of the saved maps to show here, or None if none has this place. Stays with the one `showing`
+ * until its edge is near, so the map doesn't jump back and forth where two overlap.
+ */
+public func pickMap(maps: [Bounds], showing: UInt32?, lat: Double, lon: Double) -> MapPick?  {
+    return try!  FfiConverterOptionTypeMapPick.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_pick_map(
+        FfiConverterSequenceTypeBounds.lower(maps),
+        FfiConverterOptionUInt32.lower(showing),
+        FfiConverterDouble.lower(lat),
+        FfiConverterDouble.lower(lon),uniffiCallStatus
+    )
+})
+}
+/**
  * Where a square is, seen from this position. None if it can't be anywhere near.
  */
 public func away(square: Square, lat: Double, lon: Double) -> Away?  {
@@ -4949,6 +5080,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_map_place() != 51121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_pick_map() != 28693) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_away() != 48205) {

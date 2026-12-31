@@ -167,6 +167,39 @@ pub fn map_bounds(path: String) -> Option<Bounds> {
     Header::read(&b).filter(|h| h.kind == 1).map(|h| h.bounds)
 }
 
+/// Closer than this to the edge, in degrees, it's time for the next map: 2 to 3 km in most cities.
+/// Less than the 0.05 every new map has around the place it was saved for, or a fresh one would already be too small.
+const EDGE: f64 = 0.03;
+impl Bounds {
+    /// Degrees left to the nearest edge. Below 0 outside. The ends of the world aren't edges.
+    fn room(&self, lat: f64, lon: f64) -> f64 {
+        if !lat.is_finite() || !lon.is_finite() { return f64::NEG_INFINITY; }
+        let side = |d: f64, end: bool| if end && d >= 0.0 { f64::INFINITY } else { d };
+        side(lat - self.south, self.south <= -85.0).min(side(self.north - lat, self.north >= 85.0)).min(side(lon - self.west, self.west <= -180.0)).min(side(self.east - lon, self.east >= 180.0))
+    }
+}
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MapPick { pub index: u32, pub near_edge: bool }
+/// Which of the saved maps to show here, or None if none has this place. Stays with the one `showing`
+/// until its edge is near, so the map doesn't jump back and forth where two overlap.
+#[uniffi::export]
+pub fn pick_map(maps: Vec<Bounds>, showing: Option<u32>, lat: f64, lon: f64) -> Option<MapPick> {
+    let room = |i: usize| maps[i].room(lat, lon);
+    let i = showing.map(|i| i as usize).filter(|i| *i < maps.len() && room(*i) >= EDGE)
+        .or_else(|| (0..maps.len()).filter(|i| room(*i) >= 0.0).max_by(|a, b| room(*a).total_cmp(&room(*b))))?;
+    Some(MapPick { index: i as u32, near_edge: room(i) < EDGE })
+}
+/// Where a saved map is, seen from here: "Around you", or like "42 km north-east".
+#[uniffi::export]
+pub fn map_place(map: Bounds, lat: f64, lon: f64) -> String {
+    if map.room(lat, lon) >= 0.0 { return "Around you".into(); }
+    let (a, b) = ((map.south + map.north) / 2.0, (map.west + map.east) / 2.0);
+    // The short way around the world.
+    let east = (b - lon + 540.0).rem_euclid(360.0) - 180.0;
+    let (e, n) = (east * 111.2 * ((a + lat) / 2.0).to_radians().cos(), (a - lat) * 111.2);
+    format!("{} km {}", e.hypot(n).round().max(1.0), crate::place::way(e, n))
+}
+
 impl Work {
     fn give(&mut self, b: Vec<u8>) -> Result<(), Oops> {
         match std::mem::replace(&mut self.doing, Doing::Done) {
@@ -329,6 +362,33 @@ mod tests {
     #[test]
     fn tiles_are_numbered_like_the_standard_says() {
         for ((z, x, y), id) in [((0, 0, 0), 0), ((1, 0, 0), 1), ((1, 0, 1), 2), ((1, 1, 1), 3), ((1, 1, 0), 4), ((2, 0, 0), 5), ((12, 3423, 1763), 19078479)] { assert_eq!(tile_id(z, x, y), id, "{z}/{x}/{y}"); }
+    }
+    #[test]
+    fn the_right_map_shows_and_the_next_is_offered_before_the_edge() {
+        // Fresh maps are never near their own edge, wherever they're saved.
+        for i in 0..2000 { let (lat, lon) = (-84.0 + i as f64 * 0.0837, -179.9 + i as f64 * 0.1799); assert_eq!(pick_map(vec![Bounds::around(lat, lon)], None, lat, lon), Some(MapPick { index: 0, near_edge: false }), "{lat} {lon}"); }
+        let a = Bounds { south: 10.0, west: 20.0, north: 10.2, east: 20.2 };
+        let b = Bounds { south: 10.0, west: 20.1, north: 10.2, east: 20.3 };
+        let at = |maps: &[Bounds], showing, lon| pick_map(maps.to_vec(), showing, 10.1, lon).map(|p| (p.index, p.near_edge));
+        assert_eq!(at(&[a], None, 20.1), Some((0, false)));
+        assert_eq!(at(&[a], Some(0), 20.18), Some((0, true)));
+        assert_eq!(at(&[a], Some(0), 20.21), None);
+        assert_eq!(at(&[], None, 20.1), None);
+        // Where they overlap, it stays with the one on screen until that runs out.
+        assert_eq!(at(&[a, b], Some(0), 20.16), Some((0, false)));
+        assert_eq!(at(&[a, b], Some(1), 20.16), Some((1, false)));
+        assert_eq!(at(&[a, b], Some(0), 20.18), Some((1, false)));
+        assert_eq!(at(&[a, b], Some(7), 20.12), Some((0, false)));
+        assert_eq!(pick_map(vec![a], None, f64::NAN, 20.1), None);
+    }
+    #[test]
+    fn saved_maps_say_where_they_are() {
+        let seattle = Bounds::around(47.6062, -122.3321);
+        assert_eq!(map_place(seattle, 47.6, -122.3), "Around you");
+        let s = map_place(seattle, 45.5152, -122.6784);
+        assert!(s.ends_with(" km north") && s[..3].parse::<i32>().is_ok_and(|k| (228..242).contains(&k)), "{s}");
+        // Across the date line, not around the world.
+        assert_eq!(map_place(Bounds::around(0.05, -179.5), 0.05, 179.5), "111 km east");
     }
     #[test]
     fn the_cutout_holds_the_area_and_nothing_else() {

@@ -44,6 +44,7 @@ struct Around: View {
     let streets: Streets
     @State private var center = 0
     @State private var opening = false
+    @State private var listing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,18 +52,21 @@ struct Around: View {
             ScrollView {
                 VStack(spacing: 10) {
                     if let here = position.here {
-                        if streets.has(here) {
-                            StreetMap(here: here, marks: marks, center: center, showing: model.tab == .around, fresh: model.unseen) { warning = $0 }
-                                .id(streets.version).frame(height: 380).clipShape(.rect(cornerRadius: 14))
+                        let on = streets.here(here)
+                        if let on {
+                            StreetMap(area: on.area, here: here, marks: marks, center: center, showing: model.tab == .around, fresh: model.unseen) { warning = $0 }
+                                .id(on.area.id).frame(height: 380).clipShape(.rect(cornerRadius: 14))
                                 .overlay(alignment: .topTrailing) { Button { center += 1 } label: { Image(systemName: "location.fill").frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }.accessibilityLabel("Back to where you are").padding(8) }
                                 .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
                         } else { Grid7(marks: marks, picked: nil) { warning = $0 } }
                         HStack(alignment: .top) {
                             Text("Tap a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
                             Spacer()
-                            if streets.covers != nil { options(here) }
+                            if !streets.areas.isEmpty { options(on?.area) }
                         }
-                        if !streets.has(here) || streets.progress != nil { SaveStreets(streets: streets, here: here) }
+                        if let on, streets.progress == nil {
+                            if on.nearEdge && streets.notNow != on.area.id { SaveStreets(streets: streets, here: here, edge: on.area) }
+                        } else { SaveStreets(streets: streets, here: here) }
                     } else { place }
                     if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.alerts) { a in AlertRow(a: a, away: a.square.flatMap(position.away)) }
@@ -72,18 +76,19 @@ struct Around: View {
         }
         .background(Color.ink)
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
+        .sheet(isPresented: $listing) { YourMaps(streets: streets, here: position.here) }
         #if DEBUG
         .onAppear {
             if UserDefaults.standard.string(forKey: "demo") == "streets", let here = position.here { streets.save(around: here, model) }
         }
         #endif
     }
-    private func options(_ here: CLLocationCoordinate2D) -> some View {
+    private func options(_ on: Area?) -> some View {
         Menu {
-            ShareLink(item: Streets.file) { Label("Give this map to someone", systemImage: "square.and.arrow.up") }
+            if let on { ShareLink(item: on.file) { Label("Give this map to someone", systemImage: "square.and.arrow.up") } }
             Button("Open a map file", systemImage: "folder") { opening = true }
-            Button("Save this area again", systemImage: "arrow.clockwise") { streets.save(around: here, model) }
-            Button("Delete the map", systemImage: "trash", role: .destructive) { streets.delete() }
+            if let on { Button("Update this map", systemImage: "arrow.clockwise") { streets.update(on, model) } }
+            Button("Your maps", systemImage: "map") { listing = true }
         } label: { Text("Map options").font(.footnote.weight(.semibold)).frame(minHeight: 32) }
     }
     private var place: some View {
@@ -143,25 +148,67 @@ struct AlertRow: View {
 struct SaveStreets: View {
     @Environment(Model.self) private var model
     let streets: Streets, here: CLLocationCoordinate2D
+    /// The map whose edge is near, if that's why this shows.
+    var edge: Area?
     @State private var opening = false
+    @State private var listing = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let p = streets.progress {
                 Text(streets.megabytes == 0 ? "Finding your streets..." : "Saving the map, \(streets.megabytes) MB").font(.headline)
                 ProgressView(value: p).tint(.sky)
                 Button("Stop") { streets.stop() }.buttonStyle(Small())
+            } else if streets.full {
+                Text(edge == nil ? "No streets saved here" : "Your map ends near here").font(.headline)
+                Text("You have \(Streets.most) maps, the most Crowdhum keeps. Delete one to save this area.").font(.subheadline).foregroundStyle(Color.quiet)
+                HStack {
+                    Button("Your maps") { listing = true }.buttonStyle(Small(fill: .paper, text: .ink))
+                    if let edge { Button("Not now") { streets.notNow = edge.id }.buttonStyle(Small()) }
+                }
             } else {
-                Text("Save the streets here").font(.headline)
+                Text(edge == nil ? "Save the streets here" : "Your map ends near here. Save the next area?").font(.headline)
                 Text("Needs internet once. The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
                 HStack {
                     Button("Save") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
-                    Button("I have the file") { opening = true }.buttonStyle(Small())
+                    if let edge { Button("Not now") { streets.notNow = edge.id }.buttonStyle(Small()) }
+                    else { Button("I have the file") { opening = true }.buttonStyle(Small()) }
                 }
             }
         }
         .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
+        .sheet(isPresented: $listing) { YourMaps(streets: streets, here: here) }
     }
+}
+
+/// The saved maps, and where each one is.
+struct YourMaps: View {
+    @Environment(\.dismiss) private var dismiss
+    let streets: Streets, here: CLLocationCoordinate2D?
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(streets.areas) { a in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(title(a)).font(.headline)
+                                Text("Saved \(a.saved.formatted(date: .abbreviated, time: .omitted)), \(max(1, a.bytes / 1_000_000)) MB").font(.subheadline).foregroundStyle(Color.quiet)
+                            }
+                            Spacer()
+                            Button { streets.delete(a) } label: { Image(systemName: "trash").foregroundStyle(Color.coral).frame(width: 44, height: 44) }
+                                .buttonStyle(.plain).accessibilityLabel("Delete the map: \(title(a))")
+                        }
+                    }
+                } footer: { Text(streets.areas.isEmpty ? "No maps saved." : "Up to \(Streets.most) maps. They work without internet.") }
+                .listRowBackground(Color.panel)
+            }
+            .scrollContentBackground(.hidden).background(Color.ink)
+            .navigationTitle("Your maps").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+    private func title(_ a: Area) -> String { here.map { mapPlace(map: a.bounds, lat: $0.latitude, lon: $0.longitude) } ?? "Street map" }
 }
 
 /// You in the middle, three squares each way.
@@ -223,9 +270,9 @@ struct Warn: View {
                     }
                     Text(spot == Spot() ? "Where? Here, or tap another spot" : "Where? The marked spot").font(.headline).padding(.top, 8)
                     if spot != Spot() { HStack { Text(words(spot) + " of you").font(.subheadline).foregroundStyle(Color.quiet); Spacer(); Button("Use where I am") { spot = Spot() }.font(.subheadline.weight(.semibold)) } }
-                    if let here = position.here, streets.has(here) {
-                        StreetMap(here: here, marks: [:], picked: spot, center: 0) { spot = $0 }
-                            .id(streets.version).frame(height: 300).clipShape(.rect(cornerRadius: 14))
+                    if let here = position.here, let on = streets.here(here) {
+                        StreetMap(area: on.area, here: here, marks: [:], picked: spot, center: 0) { spot = $0 }
+                            .id(on.area.id).frame(height: 300).clipShape(.rect(cornerRadius: 14))
                             .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(6) }
                     } else {
                         Grid7(marks: [:], picked: spot) { spot = $0 }

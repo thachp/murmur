@@ -19,6 +19,10 @@ pub struct Away { pub east: i32, pub north: i32, pub meters: u32, /// Like "250 
 fn cell(degrees: f64) -> i64 { (degrees * PER_DEGREE).floor() as i64 }
 fn usable(lat: f64, lon: f64) -> bool { lat.is_finite() && lon.is_finite() && lat.abs() <= 90.0 && lon.abs() <= 180.0 }
 
+pub(crate) fn way(east: f64, north: f64) -> &'static str {
+    ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][((east.atan2(north).to_degrees() + 360.0 + 22.5) / 45.0) as usize % 8]
+}
+
 /// The square `east` and `north` squares away from this position.
 #[uniffi::export]
 pub fn square_at(lat: f64, lon: f64, east: i32, north: i32) -> Option<Square> {
@@ -37,7 +41,7 @@ pub fn away(square: Square, lat: f64, lon: f64) -> Option<Away> {
     let far = e.hypot(n);
     if far > FAR { return None; }
     let words = if (east, north) == (0, 0) { "here".into() } else {
-        let way = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][((e.atan2(n).to_degrees() + 360.0 + 22.5) / 45.0) as usize % 8];
+        let way = way(e, n);
         if far < 950.0 { format!("{} m {way}", ((far / 50.0).round().max(1.0) * 50.0) as u32) } else { format!("{:.1} km {way}", far / 1000.0) }
     };
     Some(Away { east, north, meters: far as u32, words })

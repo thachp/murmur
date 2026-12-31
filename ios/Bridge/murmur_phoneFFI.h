@@ -706,6 +706,16 @@ RustBuffer uniffi_murmur_phone_fn_func_split_tags(RustBuffer text, RustCallStatu
 RustBuffer uniffi_murmur_phone_fn_func_map_bounds(RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAP_PLACE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAP_PLACE
+RustBuffer uniffi_murmur_phone_fn_func_map_place(RustBuffer map, double lat, double lon, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_PICK_MAP
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_PICK_MAP
+RustBuffer uniffi_murmur_phone_fn_func_pick_map(RustBuffer maps, RustBuffer showing, double lat, double lon, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_AWAY
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_AWAY
 RustBuffer uniffi_murmur_phone_fn_func_away(RustBuffer square, double lat, double lon, RustCallStatus *_Nonnull out_status
@@ -1027,6 +1037,18 @@ uint16_t uniffi_murmur_phone_checksum_func_split_tags(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_BOUNDS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_BOUNDS
 uint16_t uniffi_murmur_phone_checksum_func_map_bounds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_PLACE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAP_PLACE
+uint16_t uniffi_murmur_phone_checksum_func_map_place(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_PICK_MAP
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_PICK_MAP
+uint16_t uniffi_murmur_phone_checksum_func_pick_map(void
     
 );
 #endif

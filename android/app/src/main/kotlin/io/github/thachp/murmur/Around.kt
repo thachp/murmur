@@ -63,9 +63,11 @@ fun Around(warn: (Spot) -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
             val here = Model.here
             if (here != null) {
-                if (Streets.has(here)) StreetMap(here, marks(), null, 380, warn) else Grid7(marks(), null, warn)
-                Row(verticalAlignment = Alignment.CenterVertically) { Say("Tap a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.covers != null) MapOptions(here) }
-                if (!Streets.has(here) || Streets.progress != null) SaveStreets(here)
+                val on = Streets.here(here)
+                if (on != null) StreetMap(on.first, here, marks(), null, 380, warn) else Grid7(marks(), null, warn)
+                Row(verticalAlignment = Alignment.CenterVertically) { Say("Tap a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, on?.first) }
+                if (on == null || Streets.progress != null) SaveStreets(here)
+                else if (on.second && Streets.notNow != on.first.id) SaveStreets(here, on.first)
             } else Place()
             if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
             now.alerts.forEach { a -> key(a.id) { AlertRow(a) } }
@@ -204,7 +206,8 @@ fun Warn(first: Spot, close: () -> Unit) {
             Say(if (spot == Spot()) "Where? Here, or tap another spot" else "Where? The marked spot", 18, bold = true)
             if (spot != Spot()) Row(verticalAlignment = Alignment.CenterVertically) { Say(words(spot) + " of you", 15, Quiet, modifier = Modifier.weight(1f)); Link("Use where I am") { spot = Spot() } }
             val here = Model.here
-            if (here != null && Streets.has(here)) StreetMap(here, mapOf(), spot, 300) { spot = it }
+            val on = here?.let(Streets::here)
+            if (here != null && on != null) StreetMap(on.first, here, mapOf(), spot, 300) { spot = it }
             else { Grid7(mapOf(), spot) { spot = it }; if (here != null) SaveStreets(here) }
             Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
             Pick("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }

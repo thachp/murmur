@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,38 +52,68 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.floor
 
-/** The street map kept on this phone: one file, cut out of a map of the world. */
+/** One saved piece of the street map, in its own file. */
+class Area(val file: File, val bounds: Bounds) {
+    val id: String = file.name
+    val bytes = file.length()
+    val saved = file.lastModified()
+}
+
+/** The street maps kept on this phone: a few files, each cut out of a map of the world. */
 object Streets {
-    var covers by mutableStateOf<Bounds?>(null)
+    /** Oldest first. */
+    var areas by mutableStateOf<List<Area>>(listOf())
         private set
+    const val MOST = 5
+    val full get() = areas.size >= MOST
+    /** The map whose edge offer was turned down, until the app closes. */
+    var notNow by mutableStateOf<String?>(null)
+    /** The map on screen. Not watched: it's only here so the choice is steady. */
+    private var showing: String? = null
     /** From 0 to 1 while saving. */
     var progress by mutableStateOf<Double?>(null)
         private set
     var megabytes by mutableIntStateOf(0)
         private set
-    /** Goes up when the file changes, so the map is drawn anew. */
-    var version by mutableIntStateOf(0)
-        private set
     private var job: Job? = null
     private lateinit var app: Context
-    val file get() = File(app.filesDir, "streets.pmtiles")
+    private val folder get() = File(app.filesDir, "maps")
     private val coming get() = File(app.filesDir, "streets.part")
     // Free daily maps by the Protomaps project. Fine for a prototype; a real release needs its own copy.
     private const val SERVER = "https://build.protomaps.com/"
 
-    fun open(c: Context) { app = c.applicationContext; covers = mapBounds(file.path) }
-    fun has(l: Location) = covers?.let { l.latitude in it.south..it.north && l.longitude in it.west..it.east } ?: false
+    fun open(c: Context) {
+        app = c.applicationContext
+        // Versions with a single map kept it here.
+        val old = File(app.filesDir, "streets.pmtiles")
+        if (old.exists()) { folder.mkdirs(); old.renameTo(File(folder, "streets.pmtiles")) }
+        look()
+    }
+    private fun look() { areas = (folder.listFiles() ?: arrayOf()).mapNotNull { f -> mapBounds(f.path)?.let { Area(f, it) } }.sortedBy { it.saved } }
+    /** The map to show here, and whether its edge is near. */
+    fun here(l: Location): Pair<Area, Boolean>? {
+        val now = areas.indexOfFirst { it.id == showing }.takeIf { it >= 0 }?.toUInt()
+        val p = pickMap(areas.map { it.bounds }, now, l.latitude, l.longitude) ?: return null
+        val a = areas[p.index.toInt()]
+        showing = a.id
+        return a to p.nearEdge
+    }
+    /** Get a newer copy of a map we have. */
+    fun update(a: Area) = save((a.bounds.south + a.bounds.north) / 2, (a.bounds.west + a.bounds.east) / 2, a)
+    fun save(l: Location) = save(l.latitude, l.longitude, null)
+    private const val TOO_MANY = "You have $MOST maps, the most Crowdhum keeps. Delete one first."
 
-    fun save(l: Location) {
+    private fun save(lat: Double, lon: Double, old: Area?) {
         if (job != null) return
+        if (old == null && full) { Model.say(TOO_MANY); return }
         progress = 0.0
         megabytes = 0
         Model.go {
             coroutineScope {
                 job = launch {
                     try {
-                        withContext(Dispatchers.IO) { fetch(MapCutter(l.latitude, l.longitude, coming.path)) }
-                        keep()
+                        withContext(Dispatchers.IO) { fetch(MapCutter(lat, lon, coming.path)) }
+                        keep(old)
                         say("Map saved. It works without internet.")
                     } catch (e: CancellationException) { } catch (e: Oops.Say) { say(e.text) } catch (e: Exception) { say("The map couldn't be downloaded. Check your internet and try again.") }
                 }
@@ -121,16 +152,30 @@ object Streets {
 
     /** Use a map file someone gave us. */
     fun open(given: Uri) = Model.go {
+        // Both would write to the same place.
+        if (job != null) { say("Wait until the map is saved."); return@go }
         try {
-            val good = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(given)!!.use { i -> coming.outputStream().use { i.copyTo(it) } }; mapBounds(coming.path) != null }
-            if (good) { keep(); say("The map is ready.") } else say("That isn't a street map.")
+            val b = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(given)!!.use { i -> coming.outputStream().use { i.copyTo(it) } }; mapBounds(coming.path) }
+            if (b == null) say("That isn't a street map.")
+            else if (full && areas.none { it.bounds == b }) say(TOO_MANY)
+            else { keep(null); say("The map is ready.") }
         } catch (e: Exception) { say("That file couldn't be read.") }
         coming.delete()
     }
-    private fun keep() { if (!coming.renameTo(file)) throw IOException("storage"); covers = mapBounds(file.path); version++ }
-    fun delete() { file.delete(); covers = null; version++ }
-    fun share(c: Context) {
-        val u = FileProvider.getUriForFile(c, "${c.packageName}.files", file)
+    /** Takes the place of `old`, and of any map of exactly the same area. */
+    private fun keep(old: Area?) {
+        val b = mapBounds(coming.path) ?: throw IOException("no map")
+        folder.mkdirs()
+        // A new name each time, so the map on screen never mixes two files.
+        val f = File(folder, "streets-${UUID.randomUUID()}.pmtiles")
+        if (!coming.renameTo(f)) throw IOException("storage")
+        f.setLastModified(System.currentTimeMillis())
+        for (a in areas) if (a.id == old?.id || a.bounds == b) a.file.delete()
+        look()
+    }
+    fun delete(a: Area) { a.file.delete(); look() }
+    fun share(c: Context, a: Area) {
+        val u = FileProvider.getUriForFile(c, "${c.packageName}.files", a.file)
         Model.stepping = true
         c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
     }
@@ -149,37 +194,65 @@ private fun opener(): () -> Unit {
     return { Model.stepping = true; l.launch(arrayOf("*/*")) }
 }
 
-/** Offers to save the map of this area, and shows how far along it is. */
+/** Offers to save the map of this area, and shows how far along it is. `edge`: the map whose edge is near, if that's why this shows. */
 @Composable
-fun SaveStreets(here: Location) = Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+fun SaveStreets(here: Location, edge: Area? = null) = Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
     val open = opener()
+    var listing by remember { mutableStateOf(false) }
     val p = Streets.progress
     if (p != null) {
         Say(if (Streets.megabytes == 0) "Finding your streets..." else "Saving the map, ${Streets.megabytes} MB", 18, bold = true)
         LinearProgressIndicator({ p.toFloat() }, Modifier.fillMaxWidth())
         Small("Stop") { Streets.stop() }
+    } else if (Streets.full) {
+        Say(if (edge == null) "No streets saved here" else "Your map ends near here", 18, bold = true)
+        Say("You have ${Streets.MOST} maps, the most Crowdhum keeps. Delete one to save this area.", 15, Quiet)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Your maps", Paper, Ink) { listing = true }; if (edge != null) Small("Not now") { Streets.notNow = edge.id } }
     } else {
-        Say("Save the streets here", 18, bold = true)
+        Say(if (edge == null) "Save the streets here" else "Your map ends near here. Save the next area?", 18, bold = true)
         Say("Needs internet once. The map server sees your internet address and which 20 km area you're in.", 15, Quiet)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Save", Paper, Ink) { Streets.save(here) }; Small("I have the file", tap = open) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Save", Paper, Ink) { Streets.save(here) }; if (edge != null) Small("Not now") { Streets.notNow = edge.id } else Small("I have the file", tap = open) }
     }
+    if (listing) YourMaps(here) { listing = false }
 }
 @Composable
-fun MapOptions(here: Location) = Box {
+fun MapOptions(here: Location, on: Area?) = Box {
     var shown by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
     val c = LocalContext.current
     val open = opener()
     Link("Map options") { shown = true }
     DropdownMenu(shown, { shown = false }) {
-        for ((t, f) in listOf("Give this map to someone" to { Streets.share(c) }, "Open a map file" to open, "Save this area again" to { Streets.save(here) }, "Delete the map" to { Streets.delete() }))
-            DropdownMenuItem({ Say(t, 16, if (t.startsWith("Delete")) Coral else Paper) }, { shown = false; f() })
+        if (on != null) DropdownMenuItem({ Say("Give this map to someone", 16, Paper) }, { shown = false; Streets.share(c, on) })
+        DropdownMenuItem({ Say("Open a map file", 16, Paper) }, { shown = false; open() })
+        if (on != null) DropdownMenuItem({ Say("Update this map", 16, Paper) }, { shown = false; Streets.update(on) })
+        DropdownMenuItem({ Say("Your maps", 16, Paper) }, { shown = false; listing = true })
+    }
+    if (listing) YourMaps(here) { listing = false }
+}
+
+/** The saved maps, and where each one is. */
+@Composable
+private fun YourMaps(here: Location, close: () -> Unit) = Over("Your maps", close) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+        for (a in Streets.areas) key(a.id) {
+            val title = mapPlace(a.bounds, here.latitude, here.longitude)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Say(title, 17, bold = true)
+                    Say("Saved ${java.text.DateFormat.getDateInstance().format(Date(a.saved))}, ${maxOf(1L, a.bytes / 1_000_000)} MB", 15, Quiet)
+                }
+                Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { Streets.delete(a) }.semantics { contentDescription = "Delete the map: $title" }, Alignment.Center) { Icon(Icons.Filled.Delete, null, Modifier.size(22.dp), Coral) }
+            }
+        }
+        Say(if (Streets.areas.isEmpty()) "No maps saved." else "Up to ${Streets.MOST} maps. They work without internet.", 14, Quiet)
     }
 }
 
 /** Streets with the warning squares on top. `picked`: the square being warned about, if choosing one. */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun StreetMap(here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int, tap: (Spot) -> Unit) = key(Streets.version) {
+fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int, tap: (Spot) -> Unit) = key(area.id) {
     val c = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val drawer = remember {
@@ -199,7 +272,7 @@ fun StreetMap(here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: In
             getMapAsync { m ->
                 drawer.map = m
                 m.addOnMapClickListener { drawer.spot(it).let { s -> now(s) }; true }
-                val style = c.assets.open("streets.json").bufferedReader().readText().replace("\"GLYPHS\"", "\"asset://noto-{range}.pbf\"").replace("\"STREETS\"", "\"pmtiles://file://${Streets.file.path}\"")
+                val style = c.assets.open("streets.json").bufferedReader().readText().replace("\"GLYPHS\"", "\"asset://noto-{range}.pbf\"").replace("\"STREETS\"", "\"pmtiles://file://${area.file.path}\"")
                 m.setStyle(Style.Builder().fromJson(style)) { drawer.dress(it) }
             }
         }

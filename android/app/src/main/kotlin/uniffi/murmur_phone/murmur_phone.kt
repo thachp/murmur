@@ -853,6 +853,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_map_bounds(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_map_place(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_func_pick_map(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_away(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_square_at(
@@ -1121,6 +1125,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_map_bounds(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_map_place(`map`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_pick_map(`maps`: RustBuffer.ByValue,`showing`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_away(`square`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_square_at(`lat`: Double,`lon`: Double,`east`: Int,`north`: Int,uniffi_out_err: Pointer, 
@@ -1269,6 +1277,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_map_bounds() and 0xFFFF) != 13070) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_map_place() and 0xFFFF) != 51121) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_pick_map() and 0xFFFF) != 28693) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_away() and 0xFFFF) != 48205) {
@@ -5178,6 +5192,44 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
 
 
 
+data class MapPick (
+    var `index`: kotlin.UInt
+    , 
+    var `nearEdge`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMapPick: FfiConverterRustBuffer<MapPick> {
+    override fun read(buf: ByteBuffer): MapPick {
+        return MapPick(
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MapPick) = (
+            FfiConverterUInt.allocationSize(value.`index`) +
+            FfiConverterBoolean.allocationSize(value.`nearEdge`)
+    )
+
+    override fun write(value: MapPick, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`index`, buf)
+            FfiConverterBoolean.write(value.`nearEdge`, buf)
+    }
+}
+
+
+
 data class Names (
     /**
      * What to advertise and look for.
@@ -6509,6 +6561,38 @@ public object FfiConverterOptionalTypeKeep: FfiConverterRustBuffer<Keep?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMapPick: FfiConverterRustBuffer<MapPick?> {
+    override fun read(buf: ByteBuffer): MapPick? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMapPick.read(buf)
+    }
+
+    override fun allocationSize(value: MapPick?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMapPick.allocationSize(value)
+        }
+    }
+
+    override fun write(value: MapPick?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMapPick.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePart: FfiConverterRustBuffer<Part?> {
     override fun read(buf: ByteBuffer): Part? {
         if (buf.get().toInt() == 0) {
@@ -6753,6 +6837,34 @@ public object FfiConverterSequenceTypeBit: FfiConverterRustBuffer<List<Bit>> {
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeBounds: FfiConverterRustBuffer<List<Bounds>> {
+    override fun read(buf: ByteBuffer): List<Bounds> {
+        val len = buf.getInt()
+        return List<Bounds>(len) {
+            FfiConverterTypeBounds.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Bounds>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBounds.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Bounds>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBounds.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeContact: FfiConverterRustBuffer<List<Contact>> {
     override fun read(buf: ByteBuffer): List<Contact> {
         val len = buf.getInt()
@@ -6937,6 +7049,40 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     
         
         FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Where a saved map is, seen from here: "Around you", or like "42 km north-east".
+         */ fun `mapPlace`(`map`: Bounds, `lat`: kotlin.Double, `lon`: kotlin.Double): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_map_place(
+    
+        
+        FfiConverterTypeBounds.lower(`map`),
+        FfiConverterDouble.lower(`lat`),
+        FfiConverterDouble.lower(`lon`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which of the saved maps to show here, or None if none has this place. Stays with the one `showing`
+         * until its edge is near, so the map doesn't jump back and forth where two overlap.
+         */ fun `pickMap`(`maps`: List<Bounds>, `showing`: kotlin.UInt?, `lat`: kotlin.Double, `lon`: kotlin.Double): MapPick? {
+            return FfiConverterOptionalTypeMapPick.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_pick_map(
+    
+        
+        FfiConverterSequenceTypeBounds.lower(`maps`),
+        FfiConverterOptionalUInt.lower(`showing`),
+        FfiConverterDouble.lower(`lat`),
+        FfiConverterDouble.lower(`lon`),_status)
 }
     )
     }

@@ -2,38 +2,67 @@ import CoreLocation
 import MapLibre
 import SwiftUI
 
-/// The street map kept on this phone: one file, cut out of a map of the world.
+/// One saved piece of the street map, in its own file.
+struct Area: Identifiable, Equatable {
+    let file: URL, bounds: Bounds, bytes: Int, saved: Date
+    var id: String { file.lastPathComponent }
+}
+
+/// The street maps kept on this phone: a few files, each cut out of a map of the world.
 @MainActor @Observable
 final class Streets {
-    private(set) var covers: Bounds?
+    /// Oldest first.
+    private(set) var areas: [Area] = []
+    static let most = 5
+    var full: Bool { areas.count >= Self.most }
+    /// The map whose edge offer was turned down, until the app closes.
+    var notNow: String?
     /// From 0 to 1 while saving.
     private(set) var progress: Double?
     private(set) var megabytes = 0
-    /// Goes up when the file changes, so the map is drawn anew.
-    private(set) var version = 0
+    /// The map on screen. Not watched: it's only here so the choice is steady.
+    @ObservationIgnored private var showing: String?
     @ObservationIgnored private var job: Task<Void, Never>?
 
-    /// No spaces in this path; the map library can't read them.
-    static let file = URL.libraryDirectory.appending(path: "streets.pmtiles")
+    /// No spaces in these paths; the map library can't read them. Versions with a single map called it "streets.pmtiles".
+    private static var new: URL { URL.libraryDirectory.appending(path: "streets-\(UUID().uuidString).pmtiles") }
     private static let coming = URL.libraryDirectory.appending(path: "streets.part")
     // Free daily maps by the Protomaps project. Fine for a prototype; a real release needs its own copy.
     private static let server = "https://build.protomaps.com/"
 
-    init() { covers = mapBounds(path: Self.file.path) }
+    init() { look() }
 
-    func has(_ c: CLLocationCoordinate2D) -> Bool {
-        guard let b = covers else { return false }
-        return (b.south...b.north).contains(c.latitude) && (b.west...b.east).contains(c.longitude)
+    private func look() {
+        let all = (try? FileManager.default.contentsOfDirectory(at: .libraryDirectory, includingPropertiesForKeys: nil)) ?? []
+        areas = all.filter { $0.lastPathComponent.hasPrefix("streets") && $0.pathExtension == "pmtiles" }.compactMap { f in
+            guard let b = mapBounds(path: f.path) else { return nil }
+            let about = try? FileManager.default.attributesOfItem(atPath: f.path)
+            // Not the address we were given, which can be written another way.
+            return Area(file: URL.libraryDirectory.appending(path: f.lastPathComponent), bounds: b, bytes: about?[.size] as? Int ?? 0, saved: about?[.modificationDate] as? Date ?? .distantPast)
+        }.sorted { $0.saved < $1.saved }
     }
-    func save(around c: CLLocationCoordinate2D, _ model: Model) {
+    /// The map to show here, and whether its edge is near.
+    func here(_ c: CLLocationCoordinate2D) -> (area: Area, nearEdge: Bool)? {
+        let now = areas.firstIndex { $0.id == showing }.map(UInt32.init)
+        guard let p = pickMap(maps: areas.map(\.bounds), showing: now, lat: c.latitude, lon: c.longitude) else { return nil }
+        let a = areas[Int(p.index)]
+        showing = a.id
+        return (a, p.nearEdge)
+    }
+    /// Get a newer copy of a map we have.
+    func update(_ a: Area, _ model: Model) {
+        save(around: .init(latitude: (a.bounds.south + a.bounds.north) / 2, longitude: (a.bounds.west + a.bounds.east) / 2), instead: a, model)
+    }
+    func save(around c: CLLocationCoordinate2D, instead old: Area? = nil, _ model: Model) {
         guard job == nil else { return }
+        guard old != nil || !full else { model.say(Self.tooMany); return }
         progress = 0
         megabytes = 0
         job = Task {
             do {
                 let cutter = MapCutter(lat: c.latitude, lon: c.longitude, path: Self.coming.path)
                 try await fetch(cutter)
-                try keep(Self.coming)
+                try keep(Self.coming, instead: old)
                 model.say("Map saved. It works without internet.")
             } catch is CancellationError {} catch {
                 if !Task.isCancelled { if error is Oops { model.tell(error) } else { model.say("The map couldn't be downloaded. Check your internet and try again.") } }
@@ -44,6 +73,7 @@ final class Streets {
         }
     }
     func stop() { job?.cancel() }
+    private static let tooMany = "You have \(most) maps, the most Crowdhum keeps. Delete one first."
 
     private struct NoMap: Error {}
     private func fetch(_ cutter: MapCutter) async throws {
@@ -86,28 +116,34 @@ final class Streets {
 
     /// Use a map file someone gave us.
     func open(_ given: URL, _ model: Model) {
+        // Both would write to the same place.
+        guard job == nil else { model.say("Wait until the map is saved."); return }
         let allowed = given.startAccessingSecurityScopedResource()
         defer { if allowed { given.stopAccessingSecurityScopedResource() } }
         do {
             try? FileManager.default.removeItem(at: Self.coming)
             try FileManager.default.copyItem(at: given, to: Self.coming)
-            guard mapBounds(path: Self.coming.path) != nil else { model.say("That isn't a street map."); try? FileManager.default.removeItem(at: Self.coming); return }
+            defer { try? FileManager.default.removeItem(at: Self.coming) }
+            guard let b = mapBounds(path: Self.coming.path) else { model.say("That isn't a street map."); return }
+            guard !full || areas.contains(where: { $0.bounds == b }) else { model.say(Self.tooMany); return }
             try keep(Self.coming)
             model.say("The map is ready.")
         } catch { model.say("That file couldn't be read.") }
     }
-    private func keep(_ new: URL) throws {
-        try? FileManager.default.removeItem(at: Self.file)
-        try FileManager.default.moveItem(at: new, to: Self.file)
-        var f = Self.file, v = URLResourceValues()
+    /// Takes the place of `old`, and of any map of exactly the same area.
+    private func keep(_ part: URL, instead old: Area? = nil) throws {
+        guard let b = mapBounds(path: part.path) else { throw NoMap() }
+        // A new name each time, so the map on screen never mixes two files.
+        var f = Self.new, v = URLResourceValues()
+        try FileManager.default.moveItem(at: part, to: f)
         // Not in iCloud, and unreadable while the phone is locked.
         v.isExcludedFromBackup = true
         try? f.setResourceValues(v)
-        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: f.path)
-        covers = mapBounds(path: f.path)
-        version += 1
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen, .modificationDate: Date.now], ofItemAtPath: f.path)
+        for a in areas where a.id == old?.id || a.bounds == b { try? FileManager.default.removeItem(at: a.file) }
+        look()
     }
-    func delete() { try? FileManager.default.removeItem(at: Self.file); covers = nil; version += 1 }
+    func delete(_ a: Area) { try? FileManager.default.removeItem(at: a.file); look() }
 
     /// Everything this app ever put on disk. Only when closing for good.
     nonisolated static func eraseDisk() {
@@ -125,6 +161,7 @@ final class Streets {
 
 /// Streets with the warning squares on top.
 struct StreetMap: UIViewRepresentable {
+    let area: Area
     let here: CLLocationCoordinate2D
     let marks: [Spot: Alert]
     /// The square being warned about, if choosing one.
@@ -138,7 +175,7 @@ struct StreetMap: UIViewRepresentable {
 
     func makeCoordinator() -> Drawer { Drawer(self) }
     func makeUIView(context: Context) -> MLNMapView {
-        let m = MLNMapView(frame: .zero, styleURL: Self.style())
+        let m = MLNMapView(frame: .zero, styleURL: style())
         m.delegate = context.coordinator
         m.logoView.isHidden = true
         m.attributionButton.isHidden = true
@@ -161,11 +198,11 @@ struct StreetMap: UIViewRepresentable {
     }
 
     /// The style in the app, pointed at the files on this phone.
-    private static func style() -> URL? {
+    private func style() -> URL? {
         guard let u = Bundle.main.url(forResource: "streets", withExtension: "json"), var s = try? String(contentsOf: u, encoding: .utf8) else { return nil }
         s = s.replacingOccurrences(of: "\"GLYPHS\"", with: "\"\(Bundle.main.bundleURL.absoluteString)noto-{range}.pbf\"")
-            .replacingOccurrences(of: "\"STREETS\"", with: "\"pmtiles://\(Streets.file.absoluteString)\"")
-        let out = URL.temporaryDirectory.appending(path: "streets-style.json")
+            .replacingOccurrences(of: "\"STREETS\"", with: "\"pmtiles://\(area.file.absoluteString)\"")
+        let out = URL.temporaryDirectory.appending(path: area.id + ".json")
         try? s.write(to: out, atomically: true, encoding: .utf8)
         return out
     }
