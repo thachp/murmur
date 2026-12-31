@@ -35,7 +35,15 @@ final class Position: NSObject, CLLocationManagerDelegate {
 }
 private func murmur_away(_ s: Square, _ c: CLLocationCoordinate2D) -> Away? { away(square: s, lat: c.latitude, lon: c.longitude) }
 
-struct Spot: Hashable, Identifiable { var east = 0, north = 0; var id: Self { self } }
+struct Spot: Hashable, Identifiable {
+    var east = 0, north = 0
+    var id: Self { self }
+    /// The same place, seen from the square we've since walked to. Both are numbered from the equator and Greenwich.
+    func from(_ now: Spot, was: Spot) -> Spot { Spot(east: east - now.east + was.east, north: north - now.north + was.north) }
+}
+extension Position {
+    var cell: Spot? { here.map { Spot(east: Int(($0.longitude * 1000).rounded(.down)), north: Int(($0.latitude * 1000).rounded(.down))) } }
+}
 
 struct Around: View {
     @Environment(Model.self) private var model
@@ -45,6 +53,8 @@ struct Around: View {
     @State private var center = 0
     @State private var opening = false
     @State private var listing = false
+    /// The square that was tapped.
+    @State private var chosen: Spot?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,13 +64,13 @@ struct Around: View {
                     if let here = position.here {
                         let on = streets.here(here)
                         if let on {
-                            StreetMap(area: on.area, here: here, marks: marks, center: center, showing: model.tab == .around, fresh: model.unseen) { warning = $0 }
+                            StreetMap(area: on.area, here: here, marks: marks, picked: chosen, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
                                 .id(on.area.id).frame(height: 380).clipShape(.rect(cornerRadius: 14))
                                 .overlay(alignment: .topTrailing) { Button { center += 1 } label: { Image(systemName: "location.fill").frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }.accessibilityLabel("Back to where you are").padding(8) }
                                 .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
-                        } else { Grid7(marks: marks, picked: nil) { warning = $0 } }
+                        } else { Grid7(marks: marks, picked: chosen, hold: warn) { chosen = $0 } }
                         HStack(alignment: .top) {
-                            Text("Tap a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
+                            Text(chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + ". Hold it to warn" } ?? "Hold a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
                             Spacer()
                             if !streets.areas.isEmpty { options(on?.area) }
                         }
@@ -77,11 +87,16 @@ struct Around: View {
         .background(Color.ink)
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
         .sheet(isPresented: $listing) { YourMaps(streets: streets, here: position.here) }
+        .onChange(of: position.cell) { was, now in if let was, let now { chosen = chosen?.from(now, was: was) } }
         #if DEBUG
         .onAppear {
             if UserDefaults.standard.string(forKey: "demo") == "streets", let here = position.here { streets.save(around: here, model) }
         }
         #endif
+    }
+    private func warn(_ s: Spot) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        (chosen, warning) = (s, s)
     }
     private func options(_ on: Area?) -> some View {
         Menu {
@@ -214,6 +229,7 @@ struct YourMaps: View {
 /// You in the middle, three squares each way.
 struct Grid7: View {
     let marks: [Spot: Alert], picked: Spot?
+    var hold: ((Spot) -> Void)?
     let tap: (Spot) -> Void
     var body: some View {
         Grid(horizontalSpacing: 3, verticalSpacing: 3) {
@@ -236,6 +252,9 @@ struct Grid7: View {
             .overlay { if let a { Pulse(a: a) } }
         }
         .buttonStyle(.plain).zIndex(a == nil ? 0 : 1)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in hold?(s) }, including: hold == nil ? .subviews : .all)
+        .accessibilityActions { if let hold { Button("Warn about it") { hold(s) } } }
+        .accessibilityAddTraits(picked == s ? .isSelected : [])
         .accessibilityLabel("\(a?.danger.map { "\($0.name), \(a?.sure == true ? "confirmed" : "unconfirmed"), " } ?? "")\(words(s))")
     }
 }
@@ -252,6 +271,7 @@ struct Warn: View {
     let position: Position, streets: Streets
     @State private var danger: Danger?
     @State private var everyone = false
+    @State private var looking = false
     @State private var note = ""
 
     var body: some View {
@@ -268,16 +288,25 @@ struct Warn: View {
                         }
                         .font(.subheadline).foregroundStyle(Color.amber)
                     }
-                    Text(spot == Spot() ? "Where? Here, or tap another spot" : "Where? The marked spot").font(.headline).padding(.top, 8)
-                    if spot != Spot() { HStack { Text(words(spot) + " of you").font(.subheadline).foregroundStyle(Color.quiet); Spacer(); Button("Use where I am") { spot = Spot() }.font(.subheadline.weight(.semibold)) } }
-                    if let here = position.here, let on = streets.here(here) {
-                        StreetMap(area: on.area, here: here, marks: [:], picked: spot, center: 0) { spot = $0 }
-                            .id(on.area.id).frame(height: 300).clipShape(.rect(cornerRadius: 14))
-                            .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(6) }
-                    } else {
-                        Grid7(marks: [:], picked: spot) { spot = $0 }
-                        if let here = position.here { SaveStreets(streets: streets, here: here) }
+                    // Picked on the map just before. To look at, not to change: that's done on the map itself.
+                    Text("Where?").font(.headline).padding(.top, 8)
+                    VStack(spacing: 8) {
+                        HStack {
+                            Text(spot == Spot() ? "Where you are" : words(spot) + " of you").font(.body.weight(.semibold))
+                            Spacer()
+                            if position.here != nil { Button(looking ? "Hide map" : "Show map") { withAnimation { looking.toggle() } }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
+                        }
+                        .frame(minHeight: 44).padding(.horizontal, 14)
+                        if looking, let here = position.here {
+                            if let on = streets.here(here) {
+                                StreetMap(area: on.area, here: here, marks: [:], picked: spot, center: 0) { _ in }
+                                    .id(on.area.id).frame(height: 260).clipShape(.rect(cornerRadius: 10))
+                                    .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(6) }
+                                    .padding([.horizontal, .bottom], 8)
+                            } else { Grid7(marks: [:], picked: spot) { _ in }.allowsHitTesting(false).accessibilityHidden(true).padding([.horizontal, .bottom], 8) }
+                        }
                     }
+                    .padding(.vertical, 4).background(Color.panel, in: .rect(cornerRadius: 14))
                     Text("Who can read it?").font(.headline).padding(.top, 8)
                     choice("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }
                     choice("Everyone nearby", "Strangers too, without your name", everyone) { everyone = true }
@@ -288,6 +317,8 @@ struct Warn: View {
             }
             .safeAreaInset(edge: .bottom) { Button("Send warning", action: send).buttonStyle(Big()).disabled(danger == nil || position.here == nil).padding(16).background(Color.ink) }
             .background(Color.ink)
+            // A square we picked stays where it is when we walk on. "Where you are" comes along.
+            .onChange(of: position.cell) { was, now in if let was, let now, spot != Spot() { spot = spot.from(now, was: was) } }
             .navigationTitle("Send a warning").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }

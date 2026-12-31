@@ -57,6 +57,9 @@ data class Spot(val east: Int = 0, val north: Int = 0)
 
 @Composable
 fun Around(warn: (Spot) -> Unit) {
+    // The square that was tapped.
+    var chosen by remember { mutableStateOf<Spot?>(null) }
+    Walked { now, was -> chosen = chosen?.from(now, was) }
     val now = Model.now
     Column {
         Header("Map", if (now.near == 0u) "Nobody connected yet" else "${now.near} connected nearby")
@@ -64,8 +67,9 @@ fun Around(warn: (Spot) -> Unit) {
             val here = Model.here
             if (here != null) {
                 val on = Streets.here(here)
-                if (on != null) StreetMap(on.first, here, marks(), null, 380, warn) else Grid7(marks(), null, warn)
-                Row(verticalAlignment = Alignment.CenterVertically) { Say("Tap a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, on?.first) }
+                val hold = { s: Spot -> chosen = s; warn(s) }
+                if (on != null) StreetMap(on.first, here, marks(), chosen, 380, hold) { chosen = it } else Grid7(marks(), chosen, hold) { chosen = it }
+                Row(verticalAlignment = Alignment.CenterVertically) { Say(chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + ". Hold it to warn" } ?: "Hold a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, on?.first) }
                 if (on == null || Streets.progress != null) SaveStreets(here)
                 else if (on.second && Streets.notNow != on.first.id) SaveStreets(here, on.first)
             } else Place()
@@ -127,8 +131,9 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
 }
 
 /** You in the middle, three squares each way. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, tap: (Spot) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, hold: ((Spot) -> Unit)?, tap: ((Spot) -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     // Marked squares on top, so their pulse isn't covered by the next ones.
     for (row in 0..6) Row(Modifier.zIndex(if ((0..6).any { Spot(it - 3, 3 - row) in marks }) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (col in 0..6) {
@@ -140,7 +145,7 @@ fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, tap: (Spot) -> Unit) = Column(
             Box(Modifier.weight(1f).aspectRatio(1f).zIndex(if (a != null) 1f else 0f)) {
             Box(Modifier.fillMaxSize().clip(shape).background(if (sure) d?.fill ?: Amber else Raised)
                 .then(if (a != null && !sure) Modifier.padding(1.dp).dashed(Quiet, 6.dp) else Modifier).then(if (picked == s) Modifier.border(3.dp, Sky, shape) else Modifier)
-                .clickable { tap(s) }.semantics { contentDescription = (d?.let { "${it.title}, ${if (sure) "confirmed" else "unconfirmed"}, " } ?: "") + words(s) }, Alignment.Center) {
+                .combinedClickable(enabled = tap != null, onLongClickLabel = if (hold != null) "Warn about it" else null, onLongClick = hold?.let { h -> { h(s) } }, onClick = { tap?.invoke(s) }).semantics { selected = picked == s; contentDescription = (d?.let { "${it.title}, ${if (sure) "confirmed" else "unconfirmed"}, " } ?: "") + words(s) }, Alignment.Center) {
                 if (d != null) Icon(d.icon, null, tint = if (sure) OnAmber else Quiet)
                 else if (s == Spot()) Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(12.dp).background(Sky, CircleShape)); Say("You", 11, Sky, bold = true, lines = 1) }
             }
@@ -153,6 +158,20 @@ fun words(s: Spot): String {
     if (s == Spot()) return "where you are"
     fun part(n: Int, plus: String, minus: String) = if (n == 0) null else "${abs(n)} ${if (abs(n) == 1) "square" else "squares"} ${if (n > 0) plus else minus}"
     return listOfNotNull(part(s.north, "north", "south"), part(s.east, "east", "west")).joinToString(", ")
+}
+
+/** The same place, seen from the square we've since walked to. */
+private fun Spot.from(now: Spot, was: Spot) = Spot(east - now.east + was.east, north - now.north + was.north)
+/** Tells when we've walked to another square. Squares are numbered from the equator and Greenwich. */
+@Composable
+private fun Walked(tell: (now: Spot, was: Spot) -> Unit) {
+    val now = Model.here?.let { Spot(kotlin.math.floor(it.longitude * 1000).toInt(), kotlin.math.floor(it.latitude * 1000).toInt()) }
+    var was by remember { mutableStateOf(now) }
+    LaunchedEffect(now) {
+        val w = was
+        if (now != null && w != null && now != w) tell(now, w)
+        if (now != null) was = now
+    }
 }
 
 /** What's open over the other screens, the newest last. */
@@ -188,7 +207,10 @@ fun Warn(first: Spot, close: () -> Unit) {
     var spot by remember { mutableStateOf(first) }
     var danger by remember { mutableStateOf<Danger?>(null) }
     var everyone by remember { mutableStateOf(false) }
+    var looking by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
+    // A square we picked stays where it is when we walk on. "Where you are" comes along.
+    Walked { now, was -> if (spot != Spot()) spot = spot.from(now, was) }
     Over("Send a warning", close) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Say("What do you see?", 18, bold = true)
@@ -203,12 +225,19 @@ fun Warn(first: Spot, close: () -> Unit) {
             }
             if (Model.here == null) Place()
             Spacer(Modifier.height(4.dp))
-            Say(if (spot == Spot()) "Where? Here, or tap another spot" else "Where? The marked spot", 18, bold = true)
-            if (spot != Spot()) Row(verticalAlignment = Alignment.CenterVertically) { Say(words(spot) + " of you", 15, Quiet, modifier = Modifier.weight(1f)); Link("Use where I am") { spot = Spot() } }
-            val here = Model.here
-            val on = here?.let(Streets::here)
-            if (here != null && on != null) StreetMap(on.first, here, mapOf(), spot, 300) { spot = it }
-            else { Grid7(mapOf(), spot) { spot = it }; if (here != null) SaveStreets(here) }
+            // Picked on the map just before. To look at, not to change: that's done on the map itself.
+            Say("Where?", 18, bold = true)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(vertical = 4.dp)) {
+                val here = Model.here
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Say(if (spot == Spot()) "Where you are" else words(spot) + " of you", 16, bold = true, modifier = Modifier.weight(1f))
+                    if (here != null) Link(if (looking) "Hide map" else "Show map") { looking = !looking }
+                }
+                if (looking && here != null) Box(Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
+                    val on = Streets.here(here)
+                    if (on != null) StreetMap(on.first, here, mapOf(), spot, 260, null) {} else Grid7(mapOf(), spot, null, null)
+                }
+            }
             Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
             Pick("People you've met", "Then people they know, if they back it", !everyone) { everyone = false }
             Pick("Everyone nearby", "Strangers too, without your name", everyone) { everyone = true }

@@ -249,10 +249,10 @@ private fun YourMaps(here: Location, close: () -> Unit) = Over("Your maps", clos
     }
 }
 
-/** Streets with the warning squares on top. `picked`: the square being warned about, if choosing one. */
+/** Streets with the warning squares on top. `picked`: the marked square. `hold`: null if this map only shows it, closer in. */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int, tap: (Spot) -> Unit) = key(area.id) {
+fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int, hold: ((Spot) -> Unit)?, tap: (Spot) -> Unit) = key(area.id) {
     val c = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val drawer = remember {
@@ -260,18 +260,20 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
         MapLibre.getInstance(c)
         // Everything it needs is on the phone.
         MapLibre.setConnected(false)
-        Drawer(here, picked != null)
+        Drawer(here)
     }
     val now by rememberUpdatedState(tap)
+    val held by rememberUpdatedState(hold)
     val view = remember {
         MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).logoEnabled(false).attributionEnabled(false).compassEnabled(true).compassGravity(Gravity.TOP or Gravity.START).tiltGesturesEnabled(false).minZoomPreference(10.0).maxZoomPreference(18.0)
-            .foregroundLoadColor(0xFF10141A.toInt()).camera(CameraPosition.Builder().target(picked?.let(drawer::middle) ?: LatLng(here.latitude, here.longitude)).zoom(if (picked == null) 14.6 else 15.2).build())).apply {
+            .foregroundLoadColor(0xFF10141A.toInt()).camera(CameraPosition.Builder().target((if (hold == null) picked?.let(drawer::middle) else null) ?: LatLng(here.latitude, here.longitude)).zoom(if (hold == null) 15.2 else 14.6).build())).apply {
             onCreate(null)
             // Or the page would scroll instead of the map.
             setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }
             getMapAsync { m ->
                 drawer.map = m
                 m.addOnMapClickListener { drawer.spot(it).let { s -> now(s) }; true }
+                m.addOnMapLongClickListener { p -> held?.let { h -> performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); h(drawer.spot(p)) }; true }
                 val style = c.assets.open("streets.json").bufferedReader().readText().replace("\"GLYPHS\"", "\"asset://noto-{range}.pbf\"").replace("\"STREETS\"", "\"pmtiles://file://${area.file.path}\"")
                 m.setStyle(Style.Builder().fromJson(style)) { drawer.dress(it) }
             }
@@ -286,7 +288,7 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch); drawer.map = null; stop(); view.onDestroy() }
     }
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "Street map. Tap a place to warn about it" }) {
+    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "Street map. Hold a place to warn about it" }) {
         AndroidView({ view }, Modifier.fillMaxSize()) { drawer.draw(here, marks, picked) }
         for ((s, a) in marks) key(a.id, a.sure) {
             // Where it is on the screen, once the map is there.
@@ -294,12 +296,12 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
             LaunchedEffect(Unit) { while (at == null) { at = drawer.place(s); delay(200) } }
             at?.let { p -> Pulse(a, Modifier.offset { p - IntOffset(20.dp.roundToPx(), 20.dp.roundToPx()) }.size(40.dp)) }
         }
-        if (picked == null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(46.dp).clip(CircleShape).background(Ink.copy(alpha = 0.85f)).clickable(role = Role.Button) { drawer.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.latitude, here.longitude), 14.6)) }.semantics { contentDescription = "Back to where you are" }, Alignment.Center) { Icon(Icons.Filled.MyLocation, null, tint = Sky) }
+        if (hold != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(46.dp).clip(CircleShape).background(Ink.copy(alpha = 0.85f)).clickable(role = Role.Button) { drawer.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.latitude, here.longitude), 14.6)) }.semantics { contentDescription = "Back to where you are" }, Alignment.Center) { Icon(Icons.Filled.MyLocation, null, tint = Sky) }
         Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Ink.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) { Say("\u00a9 OpenStreetMap", 11, Quiet, lines = 1) }
     }
 }
 
-private class Drawer(private var here: Location, private val choosing: Boolean) {
+private class Drawer(private var here: Location) {
     var map: MapLibreMap? = null
     private var ready = false
     private var marks: Map<Spot, Alert> = mapOf()
@@ -340,7 +342,7 @@ private class Drawer(private var here: Location, private val choosing: Boolean) 
     fun draw(here: Location, marks: Map<Spot, Alert>, picked: Spot?) {
         this.here = here; this.marks = marks; this.picked = picked
         if (!ready || map == null) return
-        chosen.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(if (choosing) picked?.let { Feature.fromGeometry(outline(it)) } else null)))
+        chosen.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(picked?.let { Feature.fromGeometry(outline(it)) })))
         squares.setGeoJson(FeatureCollection.fromFeatures(marks.map { (s, a) -> Feature.fromGeometry(outline(s)).apply { addBooleanProperty("sure", a.sure); addBooleanProperty("safe", a.danger == Danger.SAFE); addStringProperty("name", (a.danger?.short ?: "Go") + if (a.sure) "" else "?") } }))
         // Real dashes rather than the library's, which need more from the graphics chip.
         edges.setGeoJson(FeatureCollection.fromFeatures(marks.filter { !it.value.sure }.keys.flatMap { s -> outline(s).coordinates()[0].zipWithNext().flatMap { (a, b) -> dashes(a, b) } }))

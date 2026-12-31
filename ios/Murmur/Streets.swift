@@ -164,13 +164,15 @@ struct StreetMap: UIViewRepresentable {
     let area: Area
     let here: CLLocationCoordinate2D
     let marks: [Spot: Alert]
-    /// The square being warned about, if choosing one.
+    /// The marked square.
     var picked: Spot?
     /// Changing it brings the map back to where you are.
     let center: Int
     var showing = false
     /// Whether a warning is new here, so worth a pulse. True only once.
     var fresh: (Alert) -> Bool = { _ in false }
+    /// Without it, this map only shows the marked square, closer in.
+    var hold: ((Spot) -> Void)?
     let tap: (Spot) -> Void
 
     func makeCoordinator() -> Drawer { Drawer(self) }
@@ -184,10 +186,15 @@ struct StreetMap: UIViewRepresentable {
         m.maximumZoomLevel = 18
         m.tintColor = UIColor(Color.sky)
         // While choosing, closer in and on the chosen square.
-        m.setCenter(picked.map(context.coordinator.middle) ?? here, zoomLevel: picked == nil ? 14.6 : 15.2, animated: false)
+        m.setCenter(hold == nil ? picked.map(context.coordinator.middle) ?? here : here, zoomLevel: hold == nil ? 15.2 : 14.6, animated: false)
         let t = UITapGestureRecognizer(target: context.coordinator, action: #selector(Drawer.tapped))
         for g in m.gestureRecognizers ?? [] { if let g = g as? UITapGestureRecognizer, g.numberOfTapsRequired > 1 { t.require(toFail: g) } }
         m.addGestureRecognizer(t)
+        if hold != nil {
+            let h = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Drawer.held))
+            h.minimumPressDuration = 0.4
+            m.addGestureRecognizer(h)
+        }
         return m
     }
     func updateUIView(_ m: MLNMapView, context: Context) {
@@ -305,10 +312,12 @@ struct StreetMap: UIViewRepresentable {
                 UIView.modifyAnimations(withRepeatCount: 3, autoreverses: false) { v.transform = .init(scaleX: 2.8, y: 2.8); v.alpha = 0 }
             } completion: { _ in v.removeFromSuperview() }
         }
-        @objc func tapped(_ g: UITapGestureRecognizer) {
-            guard let m = g.view as? MLNMapView else { return }
+        @objc func tapped(_ g: UITapGestureRecognizer) { if let s = spot(g) { map.tap(s) } }
+        @objc func held(_ g: UILongPressGestureRecognizer) { if g.state == .began, let s = spot(g) { map.hold?(s) } }
+        private func spot(_ g: UIGestureRecognizer) -> Spot? {
+            guard let m = g.view as? MLNMapView else { return nil }
             let c = m.convert(g.location(in: m), toCoordinateFrom: m)
-            map.tap(Spot(east: Self.cell(c.longitude) - Self.cell(map.here.longitude), north: Self.cell(c.latitude) - Self.cell(map.here.latitude)))
+            return Spot(east: Self.cell(c.longitude) - Self.cell(map.here.longitude), north: Self.cell(c.latitude) - Self.cell(map.here.latitude))
         }
     }
 }
