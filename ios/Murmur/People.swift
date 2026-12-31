@@ -24,7 +24,7 @@ struct People: View {
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                     }
-                } }
+                } footer: { if now.contacts.contains(where: { !$0.reachable }) { Text("If someone can't be reached, check that you're both in the same crowd and have scanned each other's codes.") } } }
                 }
                 .listRowBackground(Color.panel)
             }

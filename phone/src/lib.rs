@@ -358,6 +358,12 @@ impl App {
     }
     fn warn(&mut self, danger: Danger, at: Square, note: &str, everyone: bool) -> Result<(), Oops> {
         if note.len() > MAX_TEXT { return oops("That note is too long."); }
+        if !everyone {
+            // Never let someone think a warning went out when nobody can get it.
+            if self.names.is_empty() { return oops("You haven't met anyone yet, so nobody would get this. Pick Everyone nearby."); }
+            let t = now();
+            if !self.names.keys().any(|k| self.node().reachable(k, t)) { self.watcher.note("Nobody you've met can be reached right now. They get this if they turn up soon. To reach others, send it to Everyone nearby.".into()); }
+        }
         let b = Body::Warning { hazard: danger.into(), square: (at.x, at.y), note: note.trim().into(), at: now() };
         // People we've met should know it's us who needs help. Strangers still get no name.
         if everyone && danger == Danger::Help { self.say(b.clone()); }

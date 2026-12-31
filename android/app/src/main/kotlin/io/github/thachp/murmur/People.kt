@@ -66,6 +66,7 @@ fun People() {
                     }
                 }
             }
+            if (now.contacts.any { !it.reachable }) Say("If someone can't be reached, check that you're both in the same crowd and have scanned each other's codes.", 14, Quiet, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
     removing?.let { p ->

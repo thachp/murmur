@@ -71,6 +71,8 @@ fn people_meet_chat_and_warn_each_other() {
 fn a_call_for_help_reaches_friends_by_name_and_strangers_without() {
     let (_rt, v) = room(3, 2);
     until("connected", || v.iter().all(|a| a.see().near == 2));
+    // With nobody met, it would reach nobody. That must not look like it was sent.
+    assert!(v[0].p.warn(Danger::Help, Square { x: 5, y: -6 }, String::new(), false).is_err() && v[0].see().alerts.is_empty());
     // Ana and Ben have met. Cy is a stranger to both.
     let (a, b) = (v[0].see().my_code, v[1].see().my_code);
     v[0].p.meet(b, "Ben".into()).unwrap();
