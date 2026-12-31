@@ -61,6 +61,7 @@ struct Options: View {
                     if let l = Safe.phoneLock, !model.highRisk, !(now.canLock && model.phoneLocked) { Button(now.canLock ? "Unlock with \(l) instead" : "Lock Crowdhum with \(l)") { Task { await model.lockWithPhone() } }.foregroundStyle(Color.sky) }
                     if !now.canLock || model.phoneLocked { Button(now.canLock ? "Use a passphrase instead" : "Lock Crowdhum with a passphrase") { locking = true }.foregroundStyle(Color.sky) }
                 } footer: { Group { Text(!now.canLock ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }.foregroundStyle(Color.quiet) }
+                Section { Toggle("Save maps automatically", isOn: $model.saveMaps).disabled(model.highRisk) } footer: { Text("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.").foregroundStyle(Color.quiet) }
                 Section {
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
                     Button("Bluetooth status") { Task { await model.act { $0.status() } } }.foregroundStyle(Color.sky)

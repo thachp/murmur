@@ -95,6 +95,8 @@ fun Options(close: () -> Unit) {
             }
             Say(if (!now.canLock) "Without a lock, everything is gone when Crowdhum closes." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
                 (if (!m.phoneLocked) "" else if (m.highRisk) " Someone could make you unlock with your face or finger. A passphrase is safer." else " If you turn off your phone's lock, what's saved can't be opened again."), 14, Quiet)
+            Section { Toggle("Save maps automatically", m.saveMaps, !m.highRisk) { m.mapsByThemselves(it) } }
+            Say("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.", 14, Quiet)
             Section {
                 Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
                 Act("Bluetooth status") { m.go { act { it.status() } } }

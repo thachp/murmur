@@ -45,8 +45,14 @@ object Model {
     fun risk(on: Boolean) {
         highRisk = on
         settings.edit().putBoolean("highRisk", on).apply()
-        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") else "Everyday mode. Erasing everything is behind the cog now.")
+        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") else "Everyday mode. Erasing everything is in Settings now.")
     }
+    /** Get the street map here without being asked. */
+    var saveMaps by mutableStateOf(true)
+        private set
+    fun mapsByThemselves(on: Boolean) { saveMaps = on; Streets.again(); settings.edit().putBoolean("saveMaps", on).apply() }
+    /** It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new. */
+    val savesMaps get() = saveMaps && !highRisk && now.quiet == null
     /** Whether we've asked about a passphrase. */
     var offered = false
     private val seen = mutableSetOf<String>()
@@ -71,6 +77,7 @@ object Model {
         app = c.applicationContext
         Streets.open(app)
         highRisk = settings.getBoolean("highRisk", false)
+        saveMaps = settings.getBoolean("saveMaps", true)
         phoneLocked = Safe.hasKey(app)
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }

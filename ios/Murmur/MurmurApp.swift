@@ -71,6 +71,8 @@ struct Cover: View {
     var body: some View { ZStack { Color.ink.ignoresSafeArea(); Flock().frame(width: 120, height: 120) } }
 }
 
+private struct Looking: Equatable { let cell: Spot?, on: Bool }
+
 struct Tabs: View {
     @Environment(Model.self) private var model
     @State private var position = Position()
@@ -113,6 +115,14 @@ struct Tabs: View {
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .sheet(isPresented: $moving) { OwnCrowd() }
         .onAppear { model.position = position }
+        // Again now and then, as the internet comes and goes.
+        .task(id: Looking(cell: position.cell, on: model.savesMaps)) {
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "demo") != nil { return }
+            #endif
+            while !Task.isCancelled { streets.auto(position.here, model); try? await Task.sleep(for: .seconds(20)) }
+        }
+        .onChange(of: model.saveMaps) { streets.again() }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }

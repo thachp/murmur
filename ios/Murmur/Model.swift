@@ -24,9 +24,13 @@ final class Model {
     var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
         didSet {
             UserDefaults.standard.set(highRisk, forKey: "highRisk")
-            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") : "Everyday mode. Erasing everything is behind the cog now.")
+            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") : "Everyday mode. Erasing everything is in Settings now.")
         }
     }
+    /// Get the street map here without being asked.
+    var saveMaps = UserDefaults.standard.object(forKey: "saveMaps") == nil || UserDefaults.standard.bool(forKey: "saveMaps") { didSet { UserDefaults.standard.set(saveMaps, forKey: "saveMaps") } }
+    /// It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new.
+    var savesMaps: Bool { saveMaps && !highRisk && now.quiet == nil }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 
     /// Whether we've asked about a passphrase.

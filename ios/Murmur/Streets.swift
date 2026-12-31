@@ -1,5 +1,6 @@
 import CoreLocation
 import MapLibre
+import Network
 import SwiftUI
 
 /// One saved piece of the street map, in its own file.
@@ -23,6 +24,15 @@ final class Streets {
     /// The map on screen. Not watched: it's only here so the choice is steady.
     @ObservationIgnored private var showing: String?
     @ObservationIgnored private var job: Task<Void, Never>?
+    /// The one being saved wasn't asked for.
+    @ObservationIgnored private var unasked = false
+    /// Someone stopped or deleted a map, so don't get it right back. Until the app closes.
+    private var paused = false
+    /// Whether to try again without being asked.
+    var trying: Bool { !paused }
+    func again() { (paused, nextTry) = (false, .distantPast) }
+    @ObservationIgnored private var nextTry = Date.distantPast
+    private static let net = { let m = NWPathMonitor(); m.start(queue: .global(qos: .utility)); return m }()
 
     /// No spaces in these paths; the map library can't read them. Versions with a single map called it "streets.pmtiles".
     private static var new: URL { URL.libraryDirectory.appending(path: "streets-\(UUID().uuidString).pmtiles") }
@@ -49,15 +59,24 @@ final class Streets {
         showing = a.id
         return (a, p.nearEdge)
     }
+    /// Saves the map here if there's none, or the next one near the edge. Quiet if it can't.
+    func auto(_ c: CLLocationCoordinate2D?, _ model: Model) {
+        guard model.savesMaps else { if unasked { job?.cancel() }; return }
+        let net = Self.net.currentPath
+        guard let c, !paused, !full, job == nil, .now > nextTry, UIApplication.shared.applicationState == .active, net.status == .satisfied, !net.isConstrained else { return }
+        if let on = here(c), !on.nearEdge || notNow == on.area.id { return }
+        save(around: c, unasked: true, model)
+    }
     /// Get a newer copy of a map we have.
     func update(_ a: Area, _ model: Model) {
         save(around: .init(latitude: (a.bounds.south + a.bounds.north) / 2, longitude: (a.bounds.west + a.bounds.east) / 2), instead: a, model)
     }
-    func save(around c: CLLocationCoordinate2D, instead old: Area? = nil, _ model: Model) {
+    func save(around c: CLLocationCoordinate2D, instead old: Area? = nil, unasked: Bool = false, _ model: Model) {
         guard job == nil else { return }
         guard old != nil || !full else { model.say(Self.tooMany); return }
         progress = 0
         megabytes = 0
+        self.unasked = unasked
         job = Task {
             do {
                 let cutter = MapCutter(lat: c.latitude, lon: c.longitude, path: Self.coming.path)
@@ -65,14 +84,16 @@ final class Streets {
                 try keep(Self.coming, instead: old)
                 model.say("Map saved. It works without internet.")
             } catch is CancellationError {} catch {
-                if !Task.isCancelled { if error is Oops { model.tell(error) } else { model.say("The map couldn't be downloaded. Check your internet and try again.") } }
+                // Stopping it ends up here too.
+                if Task.isCancelled {} else if unasked { nextTry = .now + 600 } else { if error is Oops { model.tell(error) } else { model.say("The map couldn't be downloaded. Check your internet and try again.") } }
             }
             try? FileManager.default.removeItem(at: Self.coming)
             progress = nil
             job = nil
+            self.unasked = false
         }
     }
-    func stop() { job?.cancel() }
+    func stop() { paused = true; job?.cancel() }
     private static let tooMany = "You have \(most) maps, the most Crowdhum keeps. Delete one first."
 
     private struct NoMap: Error {}
@@ -143,7 +164,7 @@ final class Streets {
         for a in areas where a.id == old?.id || a.bounds == b { try? FileManager.default.removeItem(at: a.file) }
         look()
     }
-    func delete(_ a: Area) { try? FileManager.default.removeItem(at: a.file); look() }
+    func delete(_ a: Area) { paused = true; try? FileManager.default.removeItem(at: a.file); look() }
 
     /// Everything this app ever put on disk. Only when closing for good.
     nonisolated static func eraseDisk() {

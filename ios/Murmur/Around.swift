@@ -109,7 +109,7 @@ struct Around: View {
     private var place: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(position.refused ? "Location is off for Crowdhum" : position.asked ? "Finding where you are..." : "Where are you?").font(.headline)
-            Text(position.refused ? "Turn it on in Settings to see and send warnings." : "Shows how far away a danger is. Your place is only sent with a warning, as a 100 meter square.").foregroundStyle(Color.quiet)
+            Text(position.refused ? "Turn it on in Settings to see and send warnings." : "Shows how far away a danger is. Other people only get your place with a warning, as a 100 meter square." + (model.savesMaps ? " The street map saves itself, so the map server sees your internet address and which 20 km area you're in." : "")).foregroundStyle(Color.quiet)
             if position.refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Small()) }
             else if !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
         }
@@ -182,7 +182,7 @@ struct SaveStreets: View {
                 }
             } else {
                 Text(edge == nil ? "Save the streets here" : "Your map ends near here. Save the next area?").font(.headline)
-                Text("Needs internet once. The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
+                Text((model.savesMaps && streets.trying ? "Saves by itself when there's internet, or tap Save. " : "Needs internet once. ") + "The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
                 HStack {
                     Button("Save") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
                     if let edge { Button("Not now") { streets.notNow = edge.id }.buttonStyle(Small()) }

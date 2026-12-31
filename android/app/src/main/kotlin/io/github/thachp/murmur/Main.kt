@@ -106,6 +106,8 @@ fun Tabs() {
         val missing = (bluetoothPermissions + if (Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS) else listOf()).filterNot(c::may)
         if (missing.isNotEmpty() && Main.demo == null) ask.launch(missing.toTypedArray())
     }
+    // Again now and then, as the internet comes and goes.
+    LaunchedEffect(m.savesMaps, m.here == null) { if (Main.demo == null) while (true) { Streets.auto(); kotlinx.coroutines.delay(20_000) } }
     BackHandler(m.tab != Tab.AROUND) { m.tab = Tab.AROUND }
     val typing = WindowInsets.isImeVisible()
     Box(Modifier.fillMaxSize()) {

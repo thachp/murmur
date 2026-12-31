@@ -36,9 +36,10 @@ With a free account the app stops opening after 7 days. Press Run again to renew
   Either way it's saved encrypted: the file needs the passphrase and a secret in the
   iPhone's keychain, so a copy of the file is useless. Five wrong tries or a wipe destroy both.
   Someone who fully breaks into the phone could still guess at a weak passphrase.
-- **Street map.** One tap saves the streets around you, about 20 km across. It works
-  without internet. The app keeps up to five areas, and offers the next one near the edge. The server that
-  has the maps sees your internet address and that rough area.
+- **Street map.** The streets around you, about 20 km across, save themselves when there's internet, and so does
+  the next area near the edge, up to five. After that the map works without internet. The server that has the maps
+  sees your internet address and that rough area. **Save maps automatically** in Settings turns it off, and
+  high-risk mode never does it: there, you tap Save.
   Anyone with the map can pass the file on. Wiping deletes it too.
 - **Type by speaking.** In Chat, hold the microphone while you talk, or tap to start and stop. The words
   land in the message box to check before sending. It works without internet: the sound becomes text on

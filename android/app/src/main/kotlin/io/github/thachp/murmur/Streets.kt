@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.location.Location
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.view.Gravity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,6 +78,13 @@ object Streets {
     var megabytes by mutableIntStateOf(0)
         private set
     private var job: Job? = null
+    /** The one being saved wasn't asked for. */
+    private var unasked = false
+    /** Someone stopped or deleted a map, so don't get it right back. Until the app closes. */
+    var paused by mutableStateOf(false)
+        private set
+    private var nextTry = 0L
+    fun again() { paused = false; nextTry = 0L }
     private lateinit var app: Context
     private val folder get() = File(app.filesDir, "maps")
     private val coming get() = File(app.filesDir, "streets.part")
@@ -98,16 +107,33 @@ object Streets {
         showing = a.id
         return a to p.nearEdge
     }
+    /** Saves the map here if there's none, or the next one near the edge. Quiet if it can't. */
+    fun auto() {
+        if (!Model.savesMaps) { if (unasked) job?.cancel(); return }
+        val l = Model.here ?: return
+        if (paused || full || job != null || !Model.onScreen || System.currentTimeMillis() < nextTry || !online()) return
+        val on = here(l)
+        if (on != null && (!on.second || notNow == on.first.id)) return
+        save(l.latitude, l.longitude, null, true)
+    }
+    private fun online(): Boolean {
+        val m = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val can = m.getNetworkCapabilities(m.activeNetwork ?: return false) ?: return false
+        // Data Saver is on: they'd rather decide themselves.
+        if (m.isActiveNetworkMetered && m.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED) return false
+        return can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
     /** Get a newer copy of a map we have. */
     fun update(a: Area) = save((a.bounds.south + a.bounds.north) / 2, (a.bounds.west + a.bounds.east) / 2, a)
     fun save(l: Location) = save(l.latitude, l.longitude, null)
     private const val TOO_MANY = "You have $MOST maps, the most Crowdhum keeps. Delete one first."
 
-    private fun save(lat: Double, lon: Double, old: Area?) {
+    private fun save(lat: Double, lon: Double, old: Area?, byItself: Boolean = false) {
         if (job != null) return
         if (old == null && full) { Model.say(TOO_MANY); return }
         progress = 0.0
         megabytes = 0
+        unasked = byItself
         Model.go {
             coroutineScope {
                 job = launch {
@@ -115,15 +141,17 @@ object Streets {
                         withContext(Dispatchers.IO) { fetch(MapCutter(lat, lon, coming.path)) }
                         keep(old)
                         say("Map saved. It works without internet.")
-                    } catch (e: CancellationException) { } catch (e: Oops.Say) { say(e.text) } catch (e: Exception) { say("The map couldn't be downloaded. Check your internet and try again.") }
+                    } catch (e: CancellationException) { } catch (e: Oops.Say) { failed(byItself, e.text) } catch (e: Exception) { failed(byItself, "The map couldn't be downloaded. Check your internet and try again.") }
                 }
             }
             coming.delete()
             progress = null
             job = null
+            unasked = false
         }
     }
-    fun stop() { job?.cancel() }
+    private fun failed(quietly: Boolean, why: String) { if (quietly) { nextTry = System.currentTimeMillis() + 600_000 } else { Model.say(why) } }
+    fun stop() { paused = true; job?.cancel() }
 
     private suspend fun fetch(cutter: MapCutter) = coroutineScope {
         var source: String? = null
@@ -173,7 +201,7 @@ object Streets {
         for (a in areas) if (a.id == old?.id || a.bounds == b) a.file.delete()
         look()
     }
-    fun delete(a: Area) { a.file.delete(); look() }
+    fun delete(a: Area) { paused = true; a.file.delete(); look() }
     fun share(c: Context, a: Area) {
         val u = FileProvider.getUriForFile(c, "${c.packageName}.files", a.file)
         Model.stepping = true
@@ -210,7 +238,7 @@ fun SaveStreets(here: Location, edge: Area? = null) = Column(Modifier.padding(ve
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Your maps", Paper, Ink) { listing = true }; if (edge != null) Small("Not now") { Streets.notNow = edge.id } }
     } else {
         Say(if (edge == null) "Save the streets here" else "Your map ends near here. Save the next area?", 18, bold = true)
-        Say("Needs internet once. The map server sees your internet address and which 20 km area you're in.", 15, Quiet)
+        Say((if (Model.savesMaps && !Streets.paused) "Saves by itself when there's internet, or tap Save. " else "Needs internet once. ") + "The map server sees your internet address and which 20 km area you're in.", 15, Quiet)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Save", Paper, Ink) { Streets.save(here) }; if (edge != null) Small("Not now") { Streets.notNow = edge.id } else Small("I have the file", tap = open) }
     }
     if (listing) YourMaps(here) { listing = false }
