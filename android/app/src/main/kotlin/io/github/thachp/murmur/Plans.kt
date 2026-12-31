@@ -28,13 +28,20 @@ fun Plans() {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
             if (now.plans.isEmpty()) Say((if (now.contacts.isEmpty()) "Meet someone first, then tap + to propose a plan. " else "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.", color = Quiet)
             now.plans.forEachIndexed { i, p -> if (i > 0) HorizontalDivider(); key(p.id) { Card(p) } }
+            // The same for every plan, so only once.
+            if (now.plans.isNotEmpty()) {
+                var how by remember { mutableStateOf(false) }
+                HorizontalDivider()
+                Box(Modifier.fillMaxWidth().clickable { how = !how }.padding(vertical = 10.dp)) { Say(if (how) "How plans work  \u2212" else "How plans work  +", 15, Sky, bold = true) }
+                if (how) Say("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.", 15, Quiet)
+            }
         }
     }
 }
 
 @Composable
 private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
-    var how by remember { mutableStateOf(false) }
+    var wiping by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Say(p.what, 20, bold = true, modifier = Modifier.weight(1f))
         Box(Modifier.background(if (p.sure) Amber else Raised, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp)) { Say(if (p.sure) "Confirmed" else "Unconfirmed", 13, if (p.sure) OnAmber else Quiet, bold = true) }
@@ -47,11 +54,12 @@ private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.
     else if (p.opens.toLong() > System.currentTimeMillis() / 1000) Say("Place appears ${clock(p.opens)}", bold = true)
     else Say("Waiting for more phones to unlock the place.")
     if (!p.backed && p.trouble == null) Small("Back this plan", Paper, Ink) { Model.go { act { it.back(p.id) } } }
-    Box(Modifier.fillMaxWidth().clickable { how = !how }.padding(vertical = 10.dp)) { Say(if (how) "How this works  \u2212" else "How this works  +", 15, Sky, bold = true) }
-    if (how) {
-        Say("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.", 15, Quiet)
-        if (p.holding) { Say("Your phone holds a piece.", 15, bold = true); Small("Wipe my piece", Raised, Coral) { Model.go { act { it.refuse(p.id) } } } }
+    if (p.holding) Row(verticalAlignment = Alignment.CenterVertically) {
+        Say("Your phone holds a piece of the key.", 15, Quiet, modifier = Modifier.weight(1f))
+        // Only where someone may take the phone.
+        if (Model.highRisk) Link("Wipe my piece", Coral) { wiping = true }
     }
+    if (wiping) Ask("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", "Wipe my piece" to { Model.go { act { it.refuse(p.id) } } }) { wiping = false }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

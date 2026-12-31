@@ -9,6 +9,15 @@ struct Plans: View {
                 VStack(spacing: 14) {
                     if model.now.plans.isEmpty { Text((model.now.contacts.isEmpty ? "Meet someone first, then tap + to propose a plan. " : "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.plans) { p in Card(p: p); if p.id != model.now.plans.last?.id { Divider() } }
+                    // The same for every plan, so only once.
+                    if !model.now.plans.isEmpty {
+                        Divider()
+                        DisclosureGroup("How plans work") {
+                            Text("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.")
+                                .foregroundStyle(Color.quiet).fontWeight(.regular).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                    }
                 }
                 .padding(16)
             }
@@ -19,6 +28,7 @@ struct Plans: View {
     private struct Card: View {
         @Environment(Model.self) private var model
         let p: Plan
+        @State private var wiping = false
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -36,17 +46,18 @@ struct Plans: View {
                     else { Text("Waiting for more phones to unlock the place.") }
                 }
                 if !p.backed && p.trouble == nil { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
-                DisclosureGroup("How this works") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Several people each hold a piece of the key. Their phones release the pieces when it's time. Arresting the organizer neither stops it nor reveals the place.")
-                        if p.holding {
-                            Text("Your phone holds a piece.").bold()
-                            Button("Wipe my piece") { Task { await model.act { try $0.refuse(id: p.id) } } }.buttonStyle(Small(fill: .raised, text: .coral))
-                        }
+                if p.holding {
+                    HStack {
+                        Text("Your phone holds a piece of the key.").foregroundStyle(Color.quiet)
+                        Spacer(minLength: 8)
+                        // Only where someone may take the phone.
+                        if model.highRisk { Button("Wipe my piece") { wiping = true }.bold().foregroundStyle(Color.coral).frame(minHeight: 44) }
                     }
-                    .font(.subheadline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    .font(.subheadline)
+                    .confirmationDialog("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", isPresented: $wiping, titleVisibility: .visible) {
+                        Button("Wipe my piece", role: .destructive) { Task { await model.act { try $0.refuse(id: p.id) } } }
+                    }
                 }
-                .font(.subheadline.weight(.semibold))
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
         }
