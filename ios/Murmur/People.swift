@@ -32,9 +32,12 @@ struct People: View {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }
                         Picker("When I leave the app", selection: $model.lockOnLeaving) { Text("Lock it").tag(true); Text("Stay open and alert me").tag(false) }
-                    } else { Button("Set a passphrase to lock Crowdhum") { locking = true } }
+                    }
+                    // Someone can hold a phone up to your face, so not offered in high-risk mode.
+                    if let l = Safe.phoneLock, !model.highRisk, !(now.canLock && model.phoneLocked) { Button(now.canLock ? "Unlock with \(l) instead" : "Lock Crowdhum with \(l)") { Task { await model.lockWithPhone() } } }
+                    if !now.canLock || model.phoneLocked { Button(now.canLock ? "Use a passphrase instead" : "Lock Crowdhum with a passphrase") { locking = true } }
                     Toggle("Keep the screen on", isOn: $model.stayAwake)
-                } footer: { Text(now.canLock ? "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." : "Without a passphrase, everything is gone when Crowdhum closes.") }
+                } footer: { Text(!now.canLock ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }
                 Section {
                     Button("Bluetooth status") { Task { await model.act { $0.status() } } }
                     Button("Become someone new", role: .destructive) { burning = true }
@@ -263,6 +266,6 @@ struct Passphrase: View {
     private func save() {
         let p = one
         saving = true
-        Task { let ok = await model.act { try $0.setPassphrase(pass: p) } != nil; saving = false; if ok { one = ""; two = ""; dismiss() } }
+        Task { let ok = await model.lock(with: p); saving = false; if ok { one = ""; two = ""; dismiss() } }
     }
 }

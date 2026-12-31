@@ -29,8 +29,11 @@ With a free account the app stops opening after 7 days. Press Run again to renew
 - **In your pocket.** Crowdhum stays connected to people nearby with the screen off, and keeps
   looking for more. Apple limits this: a phone in a pocket can only be found by another iPhone
   that has Crowdhum open, not by laptops. New people are found much faster with the app open.
-- **Saved only with a passphrase.** Without one, everything is in memory and gone when iOS closes
-  the app. With one, it's saved encrypted: the file needs the passphrase and a secret in the
+- **Saved only with a lock.** Without one, everything is in memory and gone when iOS closes
+  the app. A passphrase is the strongest. Face ID, or the phone's passcode, is easier: the app then makes up
+  a long passphrase and the phone's safe gives it back once you've unlocked. Anyone who knows your phone's passcode
+  can then open Crowdhum too, and someone could make you use your face, so high-risk mode doesn't offer it.
+  Either way it's saved encrypted: the file needs the passphrase and a secret in the
   iPhone's keychain, so a copy of the file is useless. Five wrong tries or a wipe destroy both.
   Someone who fully breaks into the phone could still guess at a weak passphrase.
 - **Street map.** One tap saves the streets around you, about 20 km across. It works

@@ -23,6 +23,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -44,6 +46,7 @@ fun People() {
     val c = LocalContext.current
     var burning by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Contact?>(null) }
+    val canPhone = remember(m.permissions) { m.canPhoneLock }
     var locking by remember { mutableStateOf(false) }
     val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
     Column {
@@ -65,12 +68,16 @@ fun People() {
             }
             Section {
                 if (now.canLock) {
-                    Act("Lock now") { m.go { act { it.lock() } } }
+                    Act("Lock now") { m.byHand = true; m.go { act { it.lock() } } }
                     Toggle("Lock when I leave the app", m.lockOnLeaving) { m.lockOnLeaving = it }
-                } else Act("Set a passphrase to lock Crowdhum") { locking = true }
+                }
+                // Someone can hold a phone up to your face or finger, so not offered in high-risk mode.
+                if (canPhone && !m.highRisk && !(now.canLock && m.phoneLocked)) Act(if (now.canLock) "Unlock with fingerprint, face or PIN instead" else "Lock with fingerprint, face or PIN") { m.go { lockWithPhone() } }
+                if (!now.canLock || m.phoneLocked) Act(if (now.canLock) "Use a passphrase instead" else "Lock with a passphrase") { locking = true }
                 Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
             }
-            Say(if (now.canLock) "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." else "Without a passphrase, everything is gone when Crowdhum closes.", 14, Quiet)
+            Say(if (!now.canLock) "Without a lock, everything is gone when Crowdhum closes." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
+                (if (!m.phoneLocked) "" else if (m.highRisk) " Someone could make you unlock with your face or finger. A passphrase is safer." else " If you turn off your phone's lock, what's saved can't be opened again."), 14, Quiet)
             Section {
                 Act("Bluetooth status") { m.go { act { it.status() } } }
                 Act("Become someone new", Coral) { burning = true }
@@ -131,7 +138,7 @@ fun Passphrase(close: () -> Unit) {
     var one by remember { mutableStateOf("") }
     var two by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
-    fun save() { val p = one; saving = true; Model.go { val ok = act { it.setPassphrase(p) } != null; saving = false; if (ok) { one = ""; two = ""; close() } } }
+    fun save() { val p = one; saving = true; Model.go { val ok = lockWith(p); saving = false; if (ok) { one = ""; two = ""; close() } } }
     Over("Passphrase", close, { if (one.length >= 10 && one == two && !saving) Link("Set") { save() } }) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Field(one, "Passphrase", secret = true) { one = it }
@@ -268,13 +275,26 @@ fun LockScreen() {
     var pass by remember { mutableStateOf("") }
     var trying by remember { mutableStateOf(false) }
     fun open() { val p = pass; if (p.isEmpty() || trying) return; pass = ""; trying = true; m.go { unlock(p); trying = false } }
+    // Asked by itself once, not again each time it's turned down.
+    var asked by remember { mutableStateOf(m.byHand) }
+    LaunchedEffect(Unit) { m.byHand = false }
+    fun phone() { if (trying) return; asked = true; trying = true; m.go { unlockWithPhone(); trying = false } }
+    // Held up to your face by someone else, it shouldn't just open.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (m.phoneLocked && !m.highRisk && !asked) phone() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!trying) asked = false }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         Spacer(Modifier.height(40.dp))
         Flock(100)
         Say("Locked", 32, bold = true)
+        if (m.phoneLocked) {
+            Spacer(Modifier.height(20.dp))
+            Big(if (trying) "Checking..." else "Unlock", on = !trying, tap = ::phone)
+            Say("With your fingerprint, face or PIN", 14, Quiet)
+        } else {
         Field(pass, "Passphrase", Modifier.padding(top = 20.dp), secret = true, done = ::open) { pass = it }
         Say(if (m.now.triesLeft == 1u) "One more wrong try wipes everything" else "${m.now.triesLeft} wrong tries wipe everything", 14, Quiet)
         Big(if (trying) "Checking..." else "Unlock", on = pass.isNotEmpty() && !trying, tap = ::open)
+        }
         Spacer(Modifier.height(30.dp))
         HoldToWipe()
     }

@@ -53,19 +53,37 @@ struct LockScreen: View {
     @Environment(Model.self) private var model
     @State private var pass = ""
     @State private var trying = false
+    /// Asked by itself once, not again each time Face ID is turned down.
+    @State private var asked = false
+    @Environment(\.scenePhase) private var phase
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 Flock().frame(width: 100, height: 100).padding(.top, 40)
                 Text("Locked").font(.largeTitle.bold())
+                if model.phoneLocked {
+                    Button("Unlock with \(Safe.phoneLock ?? "your passcode")", action: phone).buttonStyle(Big()).disabled(trying).overlay { if trying { ProgressView() } }.padding(.top, 20)
+                } else {
                 SecureField("Passphrase", text: $pass).padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
                     .onSubmit(open).padding(.top, 20)
                 Text(model.now.triesLeft == 1 ? "One more wrong try wipes everything" : "\(model.now.triesLeft) wrong tries wipe everything").font(.footnote).foregroundStyle(Color.quiet)
                 Button("Unlock", action: open).buttonStyle(Big()).disabled(pass.isEmpty || trying).overlay { if trying { ProgressView() } }
+                }
                 HoldToWipe().padding(.top, 30)
             }
             .padding(24)
         }
+        .onAppear { if model.waiting { byItself() } }
+        .onChange(of: phase) { _, p in if p == .background { asked = false } else { byItself() } }
+    }
+    private func byItself() {
+        // Held up to your face by someone else, it shouldn't just open.
+        guard phase == .active, model.phoneLocked, !model.highRisk, !asked, !trying else { return }
+        phone()
+    }
+    private func phone() {
+        (asked, trying) = (true, true)
+        Task { await model.unlockWithPhone(); trying = false }
     }
     private func open() {
         let p = pass

@@ -30,6 +30,11 @@ object Model {
     var note by mutableStateOf<String?>(null)
     /** Closed earlier with a passphrase set; it has to be typed to go on. */
     var waiting by mutableStateOf(false)
+    /** The lock is the phone's own, not a passphrase. Only means something once there's a lock. */
+    var phoneLocked by mutableStateOf(false)
+        private set
+    /** Locked with the button just now, so it shouldn't offer to open straight away. */
+    var byHand = false
     /** Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz. */
     var lockOnLeaving by mutableStateOf(true)
     var stayAwake by mutableStateOf(true)
@@ -40,7 +45,7 @@ object Model {
     fun risk(on: Boolean) {
         highRisk = on
         settings.edit().putBoolean("highRisk", on).apply()
-        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." else "Everyday mode. Erasing everything is behind the cog now.")
+        say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase under People." else "") else "Everyday mode. Erasing everything is behind the cog now.")
     }
     /** Whether we've asked about a passphrase. */
     var offered = false
@@ -66,6 +71,7 @@ object Model {
         app = c.applicationContext
         Streets.open(app)
         highRisk = settings.getBoolean("highRisk", false)
+        phoneLocked = Safe.hasKey(app)
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }
     }
@@ -90,25 +96,61 @@ object Model {
         Stay.start(app)
         Log.i("murmur", "core started")
     }
-    /** The passphrase, on the lock screen. */
-    suspend fun unlock(pass: String) {
+    /** The phone's question can cover us for a moment, which isn't leaving. */
+    private suspend fun <T> asking(f: suspend () -> T): T {
+        stepping = true
+        return try { f() } finally { stepping = false }
+    }
+    val canPhoneLock get() = Safe.phoneLock(app)
+    /** Lock with the phone's own lock, in place of any passphrase. */
+    suspend fun lockWithPhone() {
+        val a = Main.shown ?: return
+        val key = asking { Safe.newKey(a) }
+        if (key == null) {
+            say("Nothing changed. Crowdhum couldn't use your phone's lock.")
+            // They may have left meanwhile.
+            if (!onScreen) left()
+            return
+        }
+        if (act { it.setPassphrase(key); true } != true) return Safe.dropKey(app)
+        phoneLocked = true
+        say("Done. Crowdhum opens with your fingerprint, face or PIN now.")
+        if (!onScreen) left()
+    }
+    /** Lock with a passphrase, in place of the phone's lock. */
+    suspend fun lockWith(pass: String): Boolean {
+        if (act { it.setPassphrase(pass); true } != true) return false
+        Safe.dropKey(app)
+        phoneLocked = false
+        return true
+    }
+    suspend fun unlockWithPhone() {
+        val a = Main.shown ?: return
+        val got = asking { Safe.key(a) }
+        if (got.gone) return say("Your phone's lock was turned off, so what was saved can't be opened. Wipe to start over.")
+        // Closed halfway through changing the lock: the passphrase is still the one.
+        if (got.key != null && unlock(got.key)) { Safe.dropKey(app); phoneLocked = false }
+    }
+    /** The passphrase, on the lock screen. True if it was wrong. */
+    suspend fun unlock(pass: String): Boolean {
         val left: UInt
         val k = Safe.keep(app)
         if (waiting && k != null) {
             val c = Chip(app)
             when (val got = withContext(work) { resume(k, pass, Eyes, c) }) {
-                is Resumed.Open -> { phone = got.phone; return up(c) }
+                is Resumed.Open -> { phone = got.phone; up(c); return false }
                 is Resumed.Wrong -> left = got.left
-                is Resumed.Wiped -> return wipe()
-                is Resumed.Failed -> return say(got.text)
+                is Resumed.Wiped -> { wipe(); return false }
+                is Resumed.Failed -> { say(got.text); return false }
             }
             now = now.copy(triesLeft = left)
         } else when (val got = act { it.unlock(pass) }) {
             is Unlocked.Wrong -> left = got.left
-            is Unlocked.Wiped -> return wipe()
-            else -> return
+            is Unlocked.Wiped -> { wipe(); return false }
+            else -> return false
         }
         say(if (left == 1u) "Wrong. One more wrong try wipes everything." else "Wrong. $left tries left.")
+        return true
     }
 
     /** Do something with the core. Shows a note and returns null if it couldn't be done. */

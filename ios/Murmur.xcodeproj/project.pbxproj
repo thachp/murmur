@@ -200,6 +200,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Crowdhum;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Crowdhum passes messages between phones by Bluetooth, without internet.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "To unlock Crowdhum without a passphrase. Your face never leaves the phone's own safe.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Crowdhum connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet, and to take photos you want to send.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "To type by speaking. Your voice becomes text on this phone. The sound is never saved or sent.";
@@ -248,6 +249,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Crowdhum;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Crowdhum passes messages between phones by Bluetooth, without internet.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "To unlock Crowdhum without a passphrase. Your face never leaves the phone's own safe.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Crowdhum connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet, and to take photos you want to send.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "To type by speaking. Your voice becomes text on this phone. The sound is never saved or sent.";

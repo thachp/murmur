@@ -16,13 +16,15 @@ final class Model {
     var typing = false
     /// Closed earlier with a passphrase set; it has to be typed to go on.
     var waiting = false
+    /// The lock is Face ID or the phone's passcode, not a passphrase. Only means something once there's a lock.
+    var phoneLocked = Safe.hasKey
     /// Lock on leaving the app, once there's a passphrase. Otherwise it stays open and can buzz.
     var lockOnLeaving = true { didSet { if !lockOnLeaving { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } } } }
     /// Puts the wipe button on every screen. Remembered, or it would be gone just when the phone has closed Crowdhum.
     var highRisk = UserDefaults.standard.bool(forKey: "highRisk") {
         didSet {
             UserDefaults.standard.set(highRisk, forKey: "highRisk")
-            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." : "Everyday mode. Erasing everything is behind the cog now.")
+            say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase under People." : "") : "Everyday mode. Erasing everything is behind the cog now.")
         }
     }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
@@ -61,30 +63,54 @@ final class Model {
             UIApplication.shared.isIdleTimerDisabled = stayAwake
         } catch { tell(error) }
     }
-    /// The passphrase, on the lock screen.
-    func unlock(_ pass: String) async {
+    /// Lock with Face ID or the phone's passcode, in place of any passphrase.
+    func lockWithPhone() async {
+        guard let key = await Safe.newKey() else { return say("Nothing changed. Crowdhum couldn't use your phone's lock.") }
+        guard await act({ try $0.setPassphrase(pass: key) }) != nil else { return Safe.dropKey() }
+        phoneLocked = true
+        say("Done. Crowdhum opens with \(Safe.phoneLock ?? "your passcode") now.")
+    }
+    /// Lock with a passphrase, in place of the phone's lock.
+    func lock(with pass: String) async -> Bool {
+        guard await act({ try $0.setPassphrase(pass: pass) }) != nil else { return false }
+        Safe.dropKey()
+        phoneLocked = false
+        return true
+    }
+    func unlockWithPhone() async {
+        switch await Safe.key("Unlock Crowdhum") {
+        case .no: return
+        case .gone: say("Your phone's passcode was turned off, so what was saved can't be opened. Wipe to start over.")
+        case .key(let k):
+            // Closed halfway through changing the lock: the passphrase is still the one.
+            if await unlock(k) { Safe.dropKey(); phoneLocked = false }
+        }
+    }
+    /// The passphrase, on the lock screen. True if it was wrong.
+    @discardableResult func unlock(_ pass: String) async -> Bool {
         let left: UInt32
         if waiting, let k = Safe.keep {
             let eyes = Eyes(model: self)
-            guard let got = try? await onWork({ resume(keep: k, pass: pass, watcher: eyes, antenna: nil) }) else { return }
+            guard let got = try? await onWork({ resume(keep: k, pass: pass, watcher: eyes, antenna: nil) }) else { return false }
             switch got {
             case .open(let p):
                 (phone, running, waiting) = (p, true, false)
                 UIApplication.shared.isIdleTimerDisabled = stayAwake
-                return
+                return false
             case .wrong(let l): left = l
-            case .wiped: return wipe()
-            case .failed(let t): return say(t)
+            case .wiped: wipe(); return false
+            case .failed(let t): say(t); return false
             }
             now.triesLeft = left
         } else {
             switch await act({ $0.unlock(pass: pass) }) {
             case .wrong(let l): left = l
-            case .wiped: return wipe()
-            default: return
+            case .wiped: wipe(); return false
+            default: return false
             }
         }
         say(left == 1 ? "Wrong. One more wrong try wipes everything." : "Wrong. \(left) tries left.")
+        return true
     }
 
     /// `from`: a person's code, or empty for what was said to everyone.

@@ -105,9 +105,10 @@ struct Tabs: View {
         .sheet(isPresented: $planning) { NewPlanSheet() }
         .fullScreenCover(isPresented: $meeting, onDismiss: offer) { Meet() }
         .alert("Keep the people you meet?", isPresented: $offering) {
+            if let l = Safe.phoneLock { Button("Lock with \(l)") { Task { await model.lockWithPhone() } } }
             Button("Set a passphrase") { locking = true }
             Button("Not now", role: .cancel) {}
-        } message: { Text("Without a passphrase, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
+        } message: { Text("Without a lock, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.") }
         .sheet(isPresented: $locking) { Passphrase() }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .sheet(isPresented: $moving) { OwnCrowd() }

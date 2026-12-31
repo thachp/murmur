@@ -125,7 +125,8 @@ fun Tabs() {
         // Now there's something to lose. In high-risk mode, forgetting is the point.
         if (!m.offered && !m.highRisk && !m.now.canLock && m.now.contacts.isNotEmpty()) { m.offered = true; offering = true }
     }
-    if (offering) Ask("Keep the people you meet? Without a passphrase, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.", "Set a passphrase" to { locking = true }) { offering = false }
+    if (offering) Ask("Keep the people you meet? Without a lock, Crowdhum forgets everyone when it closes. With one, they're saved on this phone, encrypted.",
+        *(if (m.canPhoneLock) arrayOf<Pair<String, () -> Unit>>("Lock with fingerprint, face or PIN" to { m.go { lockWithPhone() } }) else arrayOf<Pair<String, () -> Unit>>()), "Set a passphrase" to { locking = true }) { offering = false }
     if (locking) Passphrase { locking = false }
     if (inviting) Invite { inviting = false }
     if (moving) OwnCrowd({ moving = false }) { moving = false; inviting = true }
