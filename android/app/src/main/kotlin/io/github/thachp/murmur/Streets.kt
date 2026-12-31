@@ -182,12 +182,15 @@ fun MapOptions(here: Location) = Box {
 fun StreetMap(here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int, tap: (Spot) -> Unit) = key(Streets.version) {
     val c = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val drawer = remember { Drawer(here, picked != null) }
-    val now by rememberUpdatedState(tap)
-    val view = remember {
+    val drawer = remember {
+        // First, or nothing of the map can be made.
         MapLibre.getInstance(c)
         // Everything it needs is on the phone.
         MapLibre.setConnected(false)
+        Drawer(here, picked != null)
+    }
+    val now by rememberUpdatedState(tap)
+    val view = remember {
         MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).logoEnabled(false).attributionEnabled(false).compassEnabled(true).compassGravity(Gravity.TOP or Gravity.START).tiltGesturesEnabled(false).minZoomPreference(10.0).maxZoomPreference(18.0)
             .foregroundLoadColor(0xFF10141A.toInt()).camera(CameraPosition.Builder().target(picked?.let(drawer::middle) ?: LatLng(here.latitude, here.longitude)).zoom(if (picked == null) 14.6 else 15.2).build())).apply {
             onCreate(null)
