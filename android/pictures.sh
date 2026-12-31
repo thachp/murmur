@@ -7,8 +7,11 @@ first=emulator-5554; second=emulator-5556
 export ANDROID_SERIAL=$first
 adb install -r -g "$1" >/dev/null
 adb logcat -c
+# Any crash fails the run, with its beginning, which says why.
+crashed() { if adb logcat -d -s AndroidRuntime | grep -q "FATAL EXCEPTION"; then adb logcat -d -s AndroidRuntime | grep -A25 "FATAL EXCEPTION" | cut -c1-300; adb logcat -c; failed=yes; fi; }
 shot() {
   name=$1; shift
+  crashed
   adb shell am force-stop $id
   adb shell am start -W -n $id/.Main "$@" >/dev/null
   sleep 4
@@ -19,12 +22,13 @@ shot() {
 shot welcome
 for s in around menu warn chat plans newplan people scan mycode lock quiet; do shot $s --es demo $s; done
 # Downloads a real map, so it needs a while.
-adb shell am force-stop $id; adb shell am start -W -n $id/.Main --es demo streets >/dev/null
+crashed; adb shell am force-stop $id; adb shell am start -W -n $id/.Main --es demo streets >/dev/null
 sleep 75
 shot streets --es demo around
 shot warnmap --es demo warn
 shot real --es autostart yes
 
+crashed
 # Two phones find each other over pretend Bluetooth. Only that: they aren't on the same network.
 adb -s $second install -r -g "$1" >/dev/null
 adb -s $second shell am start -W -n $id/.Main --es autostart yes >/dev/null
