@@ -2717,6 +2717,7 @@ dependencies = [
  "postcard",
  "rand 0.8.8",
  "serde",
+ "tinyasr",
  "tokio",
  "uniffi",
 ]
@@ -4061,6 +4062,10 @@ dependencies = [
  "num-conv",
  "time-core",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

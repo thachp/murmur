@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 pub mod air;
 pub mod map;
 pub mod place;
+pub mod voice;
 use air::Antenna;
 use place::Square;
 

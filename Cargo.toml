@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["vendor/tinyasr"]
 members = ["app", "bt-test", "phone"]
 
 [package]
