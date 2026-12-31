@@ -84,6 +84,8 @@ struct Chat: View {
             }
             .defaultScrollAnchor(lines.isEmpty ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
+            // With few messages there's nothing to drag, and the tabs are hidden while typing.
+            .contentShape(.rect).onTapGesture { typing = false }
             // Another chat is another list, not lots of messages coming in.
             .id("\(to)\(tag ?? "")")
             if to == .anyone {
@@ -107,6 +109,10 @@ struct Chat: View {
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
             HStack(alignment: .bottom, spacing: 8) {
+                if typing && ear.doing == .nothing {
+                    Button { typing = false } label: { Image(systemName: "keyboard.chevron.compact.down").font(.title3).frame(width: 44, height: 48).foregroundStyle(Color.quiet).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityLabel("Put the keyboard away").padding(.trailing, -6)
+                }
                 // Strangers can't be sent pictures, or send them.
                 if to != .anyone && heard && ear.doing == .nothing { Attach { [was = to] s in if was == to { shot = s } }.padding(.trailing, -6) }
                 if ear.doing == .nothing {

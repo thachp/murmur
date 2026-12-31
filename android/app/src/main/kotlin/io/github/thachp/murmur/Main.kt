@@ -110,7 +110,7 @@ fun Tabs() {
     // Again now and then, as the internet comes and goes.
     LaunchedEffect(m.savesMaps, m.here == null) { if (Main.demo == null) while (true) { Streets.auto(); kotlinx.coroutines.delay(20_000) } }
     BackHandler(m.tab != Tab.AROUND) { m.tab = Tab.AROUND }
-    val typing = WindowInsets.isImeVisible()
+    val typing = keyboardUp()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             m.now.quiet?.let { Hushed(it) }
@@ -138,7 +138,7 @@ fun Tabs() {
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WindowInsets.Companion.isImeVisible() = WindowInsets.Companion.isImeVisible
+fun keyboardUp(): Boolean = WindowInsets.isImeVisible
 
 /** Impossible to miss, since no warnings get through. */
 @Composable

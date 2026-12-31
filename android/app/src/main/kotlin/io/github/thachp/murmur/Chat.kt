@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import uniffi.murmur_phone.*
@@ -63,6 +65,9 @@ fun Chat() {
     // The message being answered, by id.
     var answering by remember { mutableStateOf<String?>(null) }
     val typing = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    // The tabs are hidden while typing, so tapping the messages is a way out.
+    val away = Modifier.pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
     // What's typed stays with whom it was for, so it can't go to strangers by mistake.
     val drafts = remember { mutableMapOf<To, String>() }
     val c = LocalContext.current
@@ -132,13 +137,13 @@ fun Chat() {
         if (tagged.isNotEmpty() || tag != null) Chips { (listOfNotNull(tag.takeIf { it !in tagged }) + tagged).forEach { t -> Label(t, tag == t) { tag = if (tag == t) null else t } } }
         HorizontalDivider()
         if (lines.isEmpty()) Say(when { tag != null -> "Nothing with this hashtag any more."; to == To.Anyone -> "No messages yet. They're erased after 3 hours."; now.contacts.isEmpty() -> "Meet someone first: tap +, then Meet someone."; to == To.Met -> "Only people you've met can read this. Messages are erased after 3 hours."; else -> "Only the two of you can read this. Messages are erased after 3 hours." },
-            color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp))
+            color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().then(away).padding(horizontal = 40.dp, vertical = 60.dp))
         // Another chat is another list, not lots of messages coming in.
         else key(to, tag) {
             val list = rememberLazyListState()
             // Newest at the bottom, and stay there as more come in.
             LaunchedEffect(lines.first().id) { if (list.firstVisibleItemIndex <= 1) { if (still) list.scrollToItem(0) else list.animateScrollToItem(0) } }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().then(away), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
                 items(lines, { it.id }) { e ->
                     Box(if (still) Modifier else Modifier.animateItem()) {
                         when (val w = e.what) {
@@ -160,6 +165,7 @@ fun Chat() {
         }
         shot?.let { Waiting(it, if (person != null) "Only for ${person.name}" else "For everyone you've met") { shot = null } }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+            if (keyboardUp() && ear.doing == Ear.Doing.NOTHING) Box(Modifier.size(44.dp, 50.dp).clip(CircleShape).clickable(role = Role.Button) { focus.clearFocus() }.semantics { contentDescription = "Put the keyboard away" }, Alignment.Center) { Icon(Icons.Filled.KeyboardHide, null, Modifier.size(24.dp), Quiet) }
             // Strangers can't be sent pictures, or send them.
             if (to != To.Anyone && heard && ear.doing == Ear.Doing.NOTHING) { val whom = to; Attach { if (whom == to) shot = it } }
             if (ear.doing == Ear.Doing.NOTHING) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, round = 24, edge = if (to == To.Anyone) Amber else Edge) { text = it }
