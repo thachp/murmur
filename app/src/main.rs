@@ -221,7 +221,7 @@ impl App {
                 out!("{n} dropped their identity. Anything from the old one no longer counts. Meet again to reconnect.");
             },
             // Only for codes with a secret in them, which laptops don't show.
-            Update::Engine(Event::Asks(..)) | Update::Touched(..) => {}
+            Update::Engine(Event::Asks(..)) | Update::Touched(..) | Update::Seek(_) | Update::Engine(Event::Seek { .. }) => {}
             Update::Engine(Event::Chat(m)) => out!("{}", self.chat_line(&m)),
             Update::Engine(Event::Confirmed(id) | Event::SpotOpen(id)) => if let Some(d) = self.describe(&id) { out!("\x07{d}"); },
         }

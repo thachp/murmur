@@ -19,6 +19,9 @@ struct People: View {
                     ForEach(now.contacts) { c in
                         HStack(spacing: 4) {
                             LabeledContent(c.name) { if !c.reachable { Text("Can't reach them now") } }
+                            if c.reachable, !model.highRisk {
+                                Button("Find") { Task { await model.act { try $0.find(code: c.code) } } }.buttonStyle(Small()).accessibilityLabel("Find \(c.name)").padding(.vertical, 4)
+                            }
                             Button { removing = c } label: { Image(systemName: "person.badge.minus").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }
                                 .buttonStyle(.plain).accessibilityLabel("Remove \(c.name)")
                         }

@@ -194,6 +194,8 @@ class Chip(private val app: Context) : Antenna {
     private inner class Talk(private val device: BluetoothDevice) : BluetoothGattCallback(), Call {
         /** Android answers later, on another thread. One question at a time. */
         private val answers = ArrayBlockingQueue<Result<ByteArray>>(16)
+        /** Apart, so one that comes late isn't taken for the answer to something else. */
+        private val strengths = ArrayBlockingQueue<Short>(4)
         @Volatile private var dead = false
         private lateinit var gatt: BluetoothGatt
         private lateinit var inn: BluetoothGattCharacteristic
@@ -229,6 +231,13 @@ class Chip(private val app: Context) : Antenna {
             return started && answer(8) != null
         }
         override fun read(): ByteArray? = if (dead || !running || !gatt.readCharacteristic(out)) null else answer(8)
+
+        override fun strength(): Short? {
+            strengths.clear()
+            if (dead || !running || !gatt.readRemoteRssi()) return null
+            return strengths.poll(2, TimeUnit.SECONDS)
+        }
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) { if (status == BluetoothGatt.GATT_SUCCESS) strengths.offer(rssi.coerceIn(-127, 0).toShort()) }
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
             if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) put(true)

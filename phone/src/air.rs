@@ -25,11 +25,14 @@ pub trait Call: Send + Sync {
     /// False if it broke.
     fn write(&self, chunk: Vec<u8>) -> bool;
     fn read(&self) -> Option<Vec<u8>>;
+    /// How strong they come in, in dBm, if the chip can tell.
+    fn strength(&self) -> Option<i16>;
 }
 struct Slow(Arc<dyn Call>);
 impl Wire for Slow {
     async fn write(&self, c: &[u8]) -> bool { self.0.write(c.to_vec()) }
     async fn read(&self) -> Option<Vec<u8>> { self.0.read() }
+    async fn strength(&self) -> Option<i16> { self.0.strength() }
 }
 
 #[derive(uniffi::Record)]

@@ -11,7 +11,9 @@ use tokio::sync::{mpsc, Notify};
 
 pub type LinkId = u32;
 #[derive(Debug)]
-pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// Everything after this is from the crowd we moved to.
+pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// What only the two ends of this connection know. Right after `Up`.
+    Bound(LinkId, [u8; 32]), /// How strong a connection comes in, in dBm.
+    Strength(LinkId, i16), /// Everything after this is from the crowd we moved to.
     Moved, /// For the user.
     Note(String) }
 #[derive(Debug)]
@@ -19,7 +21,8 @@ pub enum BtCmd { Send(LinkId, Vec<u8>), Drop(LinkId), /// Hang up everywhere; ne
     Reset, /// Reset, and come back as someone new.
     Renew, /// Hang up, and only talk to this crowd from now on.
     Crowd([u8; 32]), On, Off, /// Look harder, and for the nearest first: someone is holding another phone next to this one. Or no longer.
-    Near(bool), /// Answer with a note on how the radio is doing.
+    Near(bool), /// Say how strong the connections we made come in, about once a second. Or no longer.
+    Measure(bool), /// Answer with a note on how the radio is doing.
     Status }
 /// How the rest of the app talks to a radio, real or pretend.
 pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::UnboundedReceiver<BtEvent> }
@@ -39,11 +42,11 @@ struct Tally { seen: u32, called: u32, answered: u32, ups: u32, wrote: u64, read
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
 pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: Arc<Mutex<[u8; 32]>>, tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, /// Not for now, whoever calls.
-    off: Arc<AtomicBool>, near: Arc<AtomicBool>, poke: Arc<Notify>, events: mpsc::UnboundedSender<BtEvent> }
+    off: Arc<AtomicBool>, near: Arc<AtomicBool>, measure: Arc<AtomicBool>, poke: Arc<Notify>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), near: Default::default(), poke: Default::default(), events }
+        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), near: Default::default(), measure: Default::default(), poke: Default::default(), events }
     }
     fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
@@ -83,7 +86,7 @@ impl Links {
             match g {
                 Got::Msg(m) => { let _ = self.events.send(BtEvent::Msg(id, m)); }
                 Got::Ready(peer) => {
-                    let me = self.tag();
+                    let (me, bound) = (self.tag(), self.with(|a| a.get(&id).map(|o| o.link.bound())));
                     // Two computers may dial each other at once. Keep the call made by the lower tag.
                     let extra = self.with(|a| {
                         if let Some(o) = a.get_mut(&id) { o.peer = Some(peer); }
@@ -96,6 +99,7 @@ impl Links {
                     if extra.contains(&id) || peer == me { self.with(|a| a.remove(&id)); return Err(Some(peer)); }
                     self.count(|t| t.ups += 1);
                     let _ = self.events.send(BtEvent::Up(id));
+                    if let Some(b) = bound { let _ = self.events.send(BtEvent::Bound(id, b)); }
                     for e in extra { self.close(e); }
                 }
             }
@@ -114,6 +118,7 @@ impl Links {
                 if let BtCmd::Crowd(_) = c { let _ = self.events.send(BtEvent::Moved); }
             }
             BtCmd::Near(on) => { self.near.store(*on, Ordering::Relaxed); if *on { self.poke.notify_one(); } }
+            BtCmd::Measure(on) => self.measure.store(*on, Ordering::Relaxed),
             BtCmd::On => self.off.store(false, Ordering::Relaxed),
             BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
         }
@@ -146,7 +151,8 @@ impl Links {
 
 /// What dialling needs from the radio.
 #[allow(async_fn_in_trait)]
-pub trait Wire { async fn write(&self, chunk: &[u8]) -> bool; async fn read(&self) -> Option<Vec<u8>>; }
+pub trait Wire { async fn write(&self, chunk: &[u8]) -> bool; async fn read(&self) -> Option<Vec<u8>>; /// How strong they come in, if the radio can tell.
+    async fn strength(&self) -> Option<i16> { None } }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ended { /// It worked for a while.
@@ -158,7 +164,7 @@ pub async fn dialled(links: &Links, wire: &impl Wire, size: usize) -> Ended {
     let size = size.clamp(40, 244);
     let Some((id, wake)) = links.open(None, size - 1) else { return Ended::Never };
     links.count(|t| t.called += 1);
-    let (mut first, mut peer) = (true, None);
+    let (mut first, mut peer, mut measured) = (true, None, Instant::now());
     let why = loop {
         let Some(out) = links.next(id) else { break "we closed it" };
         let quiet = out.is_empty();
@@ -180,6 +186,10 @@ pub async fn dialled(links: &Links, wire: &impl Wire, size: usize) -> Ended {
         // An empty answer is still a sign of life, but only from someone who proved themselves.
         let alive = links.with(|a| a.get_mut(&id).map(|o| { if o.link.ready() { o.heard = Instant::now(); peer = o.peer; } o.heard.elapsed() < SILENCE }));
         if alive != Some(true) { break "silence" }
+        if peer.is_some() && links.measure.load(Ordering::Relaxed) && measured.elapsed() > Duration::from_millis(700) {
+            measured = Instant::now();
+            if let Some(s) = wire.strength().await { let _ = links.events.send(BtEvent::Strength(id, s)); }
+        }
         if quiet && back.first() != Some(&1) { let _ = tokio::time::timeout(Duration::from_millis(800), wake.notified()).await; }
     };
     links.count(|t| t.last = why.into());
@@ -305,6 +315,7 @@ mod radio {
     impl Wire for Call {
         async fn write(&self, c: &[u8]) -> bool { matches!(timeout(STEP, self.p.write(&self.inn, c, WriteType::WithResponse)).await, Ok(Ok(()))) }
         async fn read(&self) -> Option<Vec<u8>> { timeout(STEP, self.p.read(&self.out)).await.ok()?.ok() }
+        async fn strength(&self) -> Option<i16> { timeout(Duration::from_secs(2), self.p.read_rssi()).await.ok()?.ok() }
     }
 
     async fn find(links: Links, mut state: watch::Receiver<(bool, [Uuid; 3])>) -> Res<()> {
@@ -375,13 +386,16 @@ mod radio {
 pub mod pretend {
     use super::*;
     #[derive(Clone, Default)]
-    pub struct Room(Arc<Mutex<Vec<(u32, Links)>>>);
-    struct Air { me: String, them: Links }
+    pub struct Room(Arc<Mutex<Vec<(u32, Links)>>>, Arc<std::sync::atomic::AtomicI16>);
+    struct Air { me: String, them: Links, strength: Arc<std::sync::atomic::AtomicI16> }
     impl Wire for Air {
         async fn write(&self, c: &[u8]) -> bool { tokio::time::sleep(Duration::from_millis(1)).await; self.them.written(&self.me, c); true }
         async fn read(&self) -> Option<Vec<u8>> { tokio::time::sleep(Duration::from_millis(1)).await; Some(self.them.read(&self.me)) }
+        async fn strength(&self) -> Option<i16> { Some(self.strength.load(Ordering::Relaxed)).filter(|s| *s != 0) }
     }
     impl Room {
+        /// How strong everyone comes in.
+        pub fn strength(&self, s: i16) { self.1.store(s, Ordering::Relaxed); }
         pub fn enter(&self, crowd: [u8; 32]) -> Radio {
             let ((cmds, mut rx), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
             let links = Links::new(crowd, ev);
@@ -390,7 +404,8 @@ pub mod pretend {
             // Dial both ways, as real ones do.
             for (you, theirs) in others.into_iter().filter(|o| o.0 != me) {
                 for (from, a, b) in [(me, links.clone(), theirs.clone()), (you, theirs.clone(), links.clone())] {
-                    tokio::spawn(async move { loop { dialled(&a, &Air { me: from.to_string(), them: b.clone() }, 185).await; tokio::time::sleep(Duration::from_millis(300)).await; } });
+                    let strength = self.1.clone();
+                    tokio::spawn(async move { loop { dialled(&a, &Air { me: from.to_string(), them: b.clone(), strength: strength.clone() }, 185).await; tokio::time::sleep(Duration::from_millis(300)).await; } });
                 }
             }
             let l = links.clone();
@@ -416,6 +431,7 @@ mod tests {
         let (a2, b2) = (a.clone(), b.clone());
         let call = tokio::spawn(async move { dialled(&a2, &Air(b2), 185).await });
         assert!(matches!(up.recv().await, Some(BtEvent::Up(_))));
+        assert!(matches!(up.recv().await, Some(BtEvent::Bound(_, b)) if b != [0; 32]));
         tokio::time::sleep(Duration::from_millis(100)).await;
         b.command(&BtCmd::Reset);
         let end = tokio::time::timeout(Duration::from_secs(3), call).await.expect("noticed").unwrap();

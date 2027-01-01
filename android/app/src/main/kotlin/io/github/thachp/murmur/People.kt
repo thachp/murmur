@@ -63,6 +63,7 @@ fun People() {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Say(p.name, 16, modifier = Modifier.weight(1f))
                         if (!p.reachable) Say("Can't reach them now", 15, Quiet)
+                        else if (!m.highRisk) Small("Find") { m.go { act { it.find(p.code) } } }
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { removing = p }.semantics { contentDescription = "Remove ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.PersonRemove, null, Modifier.size(22.dp), Quiet) }
                     }
                 }

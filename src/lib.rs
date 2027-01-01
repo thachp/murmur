@@ -113,6 +113,8 @@ pub enum Body {
     React { of: Id, to: Option<Key>, at: u64, kind: u8 },
     /// The same for a public message, signed with a passing key like `Post`.
     Cheer { of: Id, at: u64, kind: u8 },
+    /// "Where are you?", "Yes, you may find me" or "Stop", between two people who've met. Made and read by the app.
+    Seek { to: Key, at: u64, what: u8, token: [u8; 16] },
 }
 
 impl Body {
@@ -640,7 +642,7 @@ impl Node {
                 return Ok(Received { chat: true, ..Received::default() });
             }
             // Kept in the album, and by the engine.
-            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } => return Err(Reject::NotForUs),
+            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } | Body::Seek { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
             Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {

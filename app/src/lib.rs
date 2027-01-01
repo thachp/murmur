@@ -7,6 +7,7 @@ pub mod engine;
 pub mod link;
 pub mod net;
 pub mod plan;
+pub mod seek;
 pub mod touch;
 #[cfg(feature = "terminal")]
 pub mod ui;

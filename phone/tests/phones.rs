@@ -8,6 +8,7 @@ struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<S
 impl Watcher for Eyes {
     fn changed(&self, s: Snapshot) { *self.now.lock().unwrap() = s; }
     fn buzz(&self, why: Buzz) { self.buzzes.lock().unwrap().push(why); }
+    fn sought(&self, from: String) { self.notes.lock().unwrap().push(format!("sought by {from}")); }
     fn message(&self, from: String, code: String) { self.messages.lock().unwrap().push((from, code)); }
     fn note(&self, t: String) { self.notes.lock().unwrap().push(t); }
 }
@@ -334,6 +335,7 @@ impl Dial { fn there(&self) -> Option<Arc<air::Air>> { std::thread::sleep(Durati
 impl air::Call for Dial {
     fn write(&self, c: Vec<u8>) -> bool { self.there().map(|a| a.written(self.from.clone(), c)).is_some() }
     fn read(&self) -> Option<Vec<u8>> { Some(self.there()?.read(self.from.clone())) }
+    fn strength(&self) -> Option<i16> { Some(-60) }
 }
 #[test]
 fn a_phone_whose_app_runs_the_bluetooth() {
@@ -497,8 +499,48 @@ fn a_message_from_someone_met_is_announced_once() {
     let mut got = v[0].e.messages.lock().unwrap().clone();
     got.sort();
     assert_eq!(got, [("Liz".to_string(), String::new()), ("Liz".to_string(), v[1].see().my_code)]);
-    assert!(got.iter().all(|g| v[0].see().unread.contains(&g.1)));
+    assert!(got.iter().all(|g| v[0].see().unread.contains(&g.1)) && v[0].see().unread_count == 2);
+    v[0].p.read(None).unwrap();
+    until("one left", || v[0].see().unread_count == 1);
     assert!(v[1].e.messages.lock().unwrap().is_empty() && v[2].e.messages.lock().unwrap().is_empty());
+}
+
+#[test]
+fn finding_someone_who_agrees() {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let (r, code) = (Room::default(), new_crowd_code());
+    let key = Crowd::join(&code).unwrap().link_key();
+    let v: Vec<One> = (0..3).map(|_| {
+        let radio = { let _in = rt.enter(); r.enter(key) };
+        let e = Arc::new(Eyes::default());
+        One { p: Phone::open(Some(code.clone()), 2, e.clone(), None, radio).unwrap(), e }
+    }).collect();
+    let noted = |i: usize, t: &str| v[i].e.notes.lock().unwrap().iter().any(|n| n.contains(t));
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    let liz = v[1].see().my_code;
+    assert!(v[0].p.find(liz.clone()).is_err(), "a stranger");
+    for (a, b, n) in [(0, 1, "Liz"), (1, 0, "Patrick")] { v[a].p.meet(v[b].see().my_code, n.into()).unwrap(); }
+    until("reachable", || v[0].see().contacts[0].reachable && v[1].see().contacts[0].reachable);
+    r.strength(-90);
+    v[0].p.find(liz.clone()).unwrap();
+    until("asked", || v[1].see().sought.len() == 1 && noted(1, "sought by Patrick"));
+    std::thread::sleep(Duration::from_secs(3));
+    let s = v[0].see().seeking.unwrap();
+    assert!(!s.agreed && s.level.is_none(), "nothing before a yes");
+    let me = v[1].see().sought[0].code.clone();
+    v[1].p.let_find(me.clone(), true).unwrap();
+    until("far", || v[0].see().seeking.is_some_and(|s| s.agreed && s.name == "Liz" && s.level == Some(0)));
+    r.strength(-50);
+    until("warmer", || v[0].see().seeking.is_some_and(|s| s.trend == 1));
+    until("right here", || v[0].see().seeking.is_some_and(|s| s.level == Some(4)));
+    assert!(v[2].see().seeking.is_none() && v[2].see().sought.is_empty());
+    v[0].p.stop_finding().unwrap();
+    until("over for both", || v[0].see().seeking.is_none() && v[1].see().sought.is_empty());
+    // Not now.
+    v[0].p.find(liz).unwrap();
+    until("asked again", || v[1].see().sought.len() == 1);
+    v[1].p.let_find(me, false).unwrap();
+    until("no", || v[0].see().seeking.is_none() && noted(0, "Liz can't be found right now"));
 }
 
 #[test]

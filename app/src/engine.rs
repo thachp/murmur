@@ -54,6 +54,8 @@ pub enum Event {
     Asks(Key, String),
     /// A contact dropped their identity.
     Gone(Key),
+    /// Someone we've met wants to find us, or answers that. See `seek`.
+    Seek { who: Key, what: u8, token: [u8; 16], at: u64 },
 }
 
 /// Why a public reaction can't be made.
@@ -276,6 +278,10 @@ impl Engine {
             if m.author == me || self.node.contacts().any(|k| *k == m.author) && to.map_or(true, |t| t == me) { self.reacts.keep(&m, None, react::MET, now); }
             return;
         }
+        if let Body::Seek { to, at, what, token } = m.body {
+            if to == self.node.key() && at <= now + CLOCK_SKEW && self.node.contacts().any(|k| *k == m.author) && m.valid() { out.events.push(Event::Seek { who: m.author, what, token, at }); }
+            return;
+        }
         if let Body::Part { photo, n, .. } = m.body {
             if self.node.contacts().any(|k| *k == m.author) && m.valid() { if let Body::Part { data, .. } = m.body { self.album.add(m.author, photo, n, data, now); } }
             return;
@@ -494,6 +500,13 @@ impl Engine {
             out.send.push(env);
         }
         Ok(out)
+    }
+    /// For one person we've met. See `seek`.
+    pub fn seek(&mut self, to: Key, what: u8, token: [u8; 16], now: u64) -> Out {
+        let mut out = Out::default();
+        let m = self.node.sign(Body::Seek { to, at: now, what, token });
+        if let Some(env) = self.node.seal_for_one(&to, &[m], now) { self.launch(env, now, &mut out); }
+        out
     }
     /// Trust someone met in person, and share what we already back with them.
     pub fn befriend(&mut self, k: Key, now: u64) -> Option<Out> {

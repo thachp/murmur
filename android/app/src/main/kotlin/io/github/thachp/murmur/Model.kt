@@ -20,7 +20,7 @@ enum class Tab { AROUND, CHAT, PLANS, PEOPLE }
 
 /** Holds what the core last said, and passes on what the person does. Lives as long as the app does. */
 object Model {
-    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", "", null, listOf(), listOf(), listOf(), listOf(), null, listOf(), listOf(), listOf(), listOf(), listOf())
+    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", "", null, listOf(), listOf(), listOf(), listOf(), null, null, listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), 0u)
     var now by mutableStateOf(nothing)
     var running by mutableStateOf(false)
     var starting by mutableStateOf(false)
@@ -223,7 +223,7 @@ object Model {
     }
 
     fun checked() { permissions++; chip?.check() }
-    fun returned() { onScreen = true; app.getSystemService(NotificationManager::class.java).apply { cancel(2); cancel(3) }; stepping = false; checked(); go { act { it.resumed() } } }
+    fun returned() { onScreen = true; app.getSystemService(NotificationManager::class.java).apply { cancel(2); cancel(3); cancel(4) }; stepping = false; checked(); go { act { it.resumed() } } }
     fun left() {
         onScreen = false
         if (stepping || now.locked || phone == null) return
@@ -275,8 +275,23 @@ object Model {
             }
             return
         }
+        main.launch {
+            // What's unread is counted right after this.
+            delay(300)
+            if (onScreen) return@launch
+            Stay.channels(app)
+            app.getSystemService(NotificationManager::class.java).notify(3, Notification.Builder(app, Stay.MESSAGES).setSmallIcon(R.drawable.bird).setContentTitle(text).setNumber(now.unreadCount.toInt().coerceAtLeast(1)).setContentIntent(Stay.open(app, true)).setAutoCancel(true).build())
+        }
+    }
+
+    /** Someone waits for an answer, so a full buzz, and not only for those who want message alerts. */
+    fun sought(from: String) {
+        if (highRisk) return
+        @Suppress("DEPRECATION")
+        app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300), -1), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        if (onScreen) return
         Stay.channels(app)
-        app.getSystemService(NotificationManager::class.java).notify(3, Notification.Builder(app, Stay.MESSAGES).setSmallIcon(R.drawable.bird).setContentTitle(text).setContentIntent(Stay.open(app, true)).setAutoCancel(true).build())
+        app.getSystemService(NotificationManager::class.java).notify(4, Notification.Builder(app, Stay.NEWS).setSmallIcon(R.drawable.bird).setContentTitle("$from is looking for you").setContentIntent(Stay.open(app)).setAutoCancel(true).build())
     }
 
     /** Called by the core, from its own thread. */
@@ -286,6 +301,7 @@ object Model {
             this.now = now
         }
         override fun buzz(why: Buzz) = later { this.buzz(why) }
+        override fun sought(from: String) = later { this.sought(from) }
         override fun message(from: String, code: String) = later { this.message(from, code) }
         override fun note(text: String) = later { if (BuildConfig.DEBUG) Log.i("murmur", text); say(text) }
     }
@@ -308,11 +324,11 @@ object Model {
         here = Location("demo").apply { latitude = 35.6892; longitude = 51.389 }
         fun sq(e: Int, n: Int) = squareAt(35.6892, 51.389, e, n)
         now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "Patrick", "K7QJ-2MBX-W4TN-6PZD",
-            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code), if (show == "asked") listOf(Asking("z", "Liz", false)) else listOf(), if (show == "same") listOf(Touching(1u, listOf("🐘", "🍋", "🚲"), false)) else listOf(), null,
+            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara") }, listOf(code), if (show == "asked") listOf(Asking("z", "Liz", false)) else listOf(), if (show == "same") listOf(Touching(1u, listOf("🐘", "🍋", "🚲"), false)) else listOf(), null, null, listOf(),
             listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null, null, 0u), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null, null, 2u, listOf(Reaction("👍", 2u, false, listOf("Leila", "Omid")), Reaction("❤️", 1u, false, listOf("Sara")))), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null, null, 0u, listOf(Reaction("😮", 2u, true, listOf("Sara")))), Line("7", "Leila", false, null, "", at(-20), null, Photo(15u, 15u, 0u, false), 0u), Line("8", "Omid", false, "Omid", "", at(-15), null, Photo(6u, 15u, 0u, false), 0u)),
             listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null, 0u), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null, 0u, listOf(Reaction("👍", 12u, true, listOf()))), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null, 2u)),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("h", Danger.HELP, sq(1, -1), false, "", "Leila", at(-20), false), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
-            listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))), listOf("Omid"))
+            listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))), listOf("Omid"), 1u)
         tab = when (show) { "chat", "public" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "together", "same", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
         highRisk = show == "risk"

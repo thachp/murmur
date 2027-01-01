@@ -117,6 +117,9 @@ fun Tabs() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             m.now.quiet?.let { Hushed(it) }
+            // In high-risk mode nobody gets to follow a signal to us.
+            val sought = m.now.sought.firstOrNull()
+            if (sought != null && m.now.quiet == null && !m.highRisk) LookedFor(sought)
             Box(Modifier.weight(1f)) {
                 when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> key(m.now.crowd) { Chat() }; Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
@@ -125,6 +128,7 @@ fun Tabs() {
         AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }, { leaving = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
+    if (m.now.seeking != null) Finding()
     if (planning) NewPlanScreen { planning = false }
     if (meeting) Meet { meeting = false }
     if (inviting) Invite { inviting = false }

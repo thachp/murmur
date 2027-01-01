@@ -271,6 +271,13 @@ typedef void (*UniffiCallbackInterfaceWatcherMethod3)(uint64_t, RustBuffer, void
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD4
+typedef void (*UniffiCallbackInterfaceWatcherMethod4)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_ANTENNA_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_ANTENNA_METHOD0
 typedef void (*UniffiCallbackInterfaceAntennaMethod0)(uint64_t, uint64_t, void* _Nonnull, 
@@ -320,6 +327,13 @@ typedef void (*UniffiCallbackInterfaceCallMethod1)(uint64_t, RustBuffer* _Nonnul
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CALL_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CALL_METHOD2
+typedef void (*UniffiCallbackInterfaceCallMethod2)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_WATCHER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_WATCHER
 typedef struct UniffiVTableCallbackInterfaceWatcher {
@@ -328,7 +342,8 @@ typedef struct UniffiVTableCallbackInterfaceWatcher {
     UniffiCallbackInterfaceWatcherMethod0 _Nonnull changed;
     UniffiCallbackInterfaceWatcherMethod1 _Nonnull buzz;
     UniffiCallbackInterfaceWatcherMethod2 _Nonnull message;
-    UniffiCallbackInterfaceWatcherMethod3 _Nonnull note;
+    UniffiCallbackInterfaceWatcherMethod3 _Nonnull sought;
+    UniffiCallbackInterfaceWatcherMethod4 _Nonnull note;
 } UniffiVTableCallbackInterfaceWatcher;
 
 #endif
@@ -352,6 +367,7 @@ typedef struct UniffiVTableCallbackInterfaceCall {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceCallMethod0 _Nonnull write;
     UniffiCallbackInterfaceCallMethod1 _Nonnull read;
+    UniffiCallbackInterfaceCallMethod2 _Nonnull strength;
 } UniffiVTableCallbackInterfaceCall;
 
 #endif
@@ -395,9 +411,19 @@ void uniffi_murmur_phone_fn_method_phone_clear(uint64_t ptr, RustBuffer id, Rust
 void uniffi_murmur_phone_fn_method_phone_come_back(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_FIND
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_FIND
+void uniffi_murmur_phone_fn_method_phone_find(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
 void uniffi_murmur_phone_fn_method_phone_hide(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_LET_FIND
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_LET_FIND
+void uniffi_murmur_phone_fn_method_phone_let_find(uint64_t ptr, RustBuffer code, int8_t yes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_LOCK
@@ -510,6 +536,11 @@ uint32_t uniffi_murmur_phone_fn_method_phone_show_code(uint64_t ptr, RustCallSta
 void uniffi_murmur_phone_fn_method_phone_status(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STOP_FINDING
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STOP_FINDING
+void uniffi_murmur_phone_fn_method_phone_stop_finding(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TOUCH
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TOUCH
 void uniffi_murmur_phone_fn_method_phone_touch(uint64_t ptr, int8_t on, RustCallStatus *_Nonnull out_status
@@ -563,6 +594,11 @@ void uniffi_murmur_phone_fn_method_watcher_buzz(uint64_t ptr, RustBuffer why, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_MESSAGE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_MESSAGE
 void uniffi_murmur_phone_fn_method_watcher_message(uint64_t ptr, RustBuffer from, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_SOUGHT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_SOUGHT
+void uniffi_murmur_phone_fn_method_watcher_sought(uint64_t ptr, RustBuffer from, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_NOTE
@@ -668,6 +704,11 @@ int8_t uniffi_murmur_phone_fn_method_call_write(uint64_t ptr, RustBuffer chunk, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_CALL_READ
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_CALL_READ
 RustBuffer uniffi_murmur_phone_fn_method_call_read(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_CALL_STRENGTH
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_CALL_STRENGTH
+RustBuffer uniffi_murmur_phone_fn_method_call_strength(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_MAPCUTTER
@@ -1205,9 +1246,21 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_come_back(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_FIND
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_FIND
+uint16_t uniffi_murmur_phone_checksum_method_phone_find(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE
 uint16_t uniffi_murmur_phone_checksum_method_phone_hide(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_LET_FIND
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_LET_FIND
+uint16_t uniffi_murmur_phone_checksum_method_phone_let_find(void
     
 );
 #endif
@@ -1343,6 +1396,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_status(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_STOP_FINDING
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_STOP_FINDING
+uint16_t uniffi_murmur_phone_checksum_method_phone_stop_finding(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_TOUCH
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_TOUCH
 uint16_t uniffi_murmur_phone_checksum_method_phone_touch(void
@@ -1388,6 +1447,12 @@ uint16_t uniffi_murmur_phone_checksum_method_watcher_buzz(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_MESSAGE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_MESSAGE
 uint16_t uniffi_murmur_phone_checksum_method_watcher_message(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_SOUGHT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_SOUGHT
+uint16_t uniffi_murmur_phone_checksum_method_watcher_sought(void
     
 );
 #endif
@@ -1466,6 +1531,12 @@ uint16_t uniffi_murmur_phone_checksum_method_call_write(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_CALL_READ
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_CALL_READ
 uint16_t uniffi_murmur_phone_checksum_method_call_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_CALL_STRENGTH
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_CALL_STRENGTH
+uint16_t uniffi_murmur_phone_checksum_method_call_strength(void
     
 );
 #endif

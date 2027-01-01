@@ -233,6 +233,15 @@ only once it has the other's, so someone in between has to guess the pictures: 1
 Only after you say they're the same does your phone tell them your name and code, which can't be changed by then. Both of
 you have to say so. High-risk mode only scans codes.
 
+## Finding each other
+
+In everyday mode, **Find** next to someone you've met asks whether you may find them. If they say yes, your screen shows
+warmer or colder as you walk, for at most 20 minutes, and either of you can stop it at any time. It goes by how strong their
+Bluetooth comes in, so it only works within its reach, and walls and metal shelves get in the way. The question
+and the answer travel like private messages and carry a one-time secret. With that, the two phones recognise each other on their
+own direct connection, in a way that someone in between can't repeat. Nobody else learns that one of you is looking
+for the other. In high-risk mode it's off, and questions aren't shown.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of

@@ -27,6 +27,7 @@ pub enum Got {
 pub struct Link {
     crowd: [u8; 32], tag: [u8; 8], caller: bool, mine: Box<[u8; 32]>,
     keys: Option<(ChaCha20Poly1305, ChaCha20Poly1305)>, // (sending, receiving)
+    bound: [u8; 32],
     sent: u64, received: u64, ready: bool,
     waiting: VecDeque<Vec<u8>>, waiting_bytes: usize,
     out: VecDeque<u8>, inn: Vec<u8>,
@@ -39,8 +40,10 @@ impl Link {
     pub fn new(crowd: [u8; 32], tag: [u8; 8], caller: bool) -> Self {
         let mine: Box<[u8; 32]> = Box::new(rand::random());
         let out = public_half(&mine).into_iter().collect();
-        Link { crowd, tag, caller, mine, keys: None, sent: 0, received: 0, ready: false, waiting: VecDeque::new(), waiting_bytes: 0, out, inn: vec![] }
+        Link { crowd, tag, caller, mine, keys: None, bound: [0; 32], sent: 0, received: 0, ready: false, waiting: VecDeque::new(), waiting_bytes: 0, out, inn: vec![] }
     }
+    /// Only the two ends of this one connection know it. Zeros until `ready`.
+    pub fn bound(&self) -> [u8; 32] { self.bound }
     pub fn ready(&self) -> bool { self.ready }
     pub fn idle(&self) -> bool { self.out.is_empty() && (self.waiting.is_empty() || !self.ready) }
 
@@ -79,6 +82,7 @@ impl Link {
             let ours = public_half(&self.mine);
             let (a, b) = if self.caller { (&ours, &theirs) } else { (&theirs, &ours) };
             let key = |way: &[u8]| ChaCha20Poly1305::new(&hash("murmur/bt-link/v0", &[&self.crowd, &shared, a, b, way]).into());
+            self.bound = hash("murmur/bt-bound/v0", &[&self.crowd, &shared, a, b]);
             let (call, answer) = (key(b"caller"), key(b"answerer"));
             self.keys = Some(if self.caller { (call, answer) } else { (answer, call) });
             *self.mine = [0; 32];

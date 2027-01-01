@@ -5,7 +5,7 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::News, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
@@ -99,10 +99,13 @@ pub struct Snapshot {
     pub nearby: Vec<String>, /// They scanned our code and wait for us to add them.
     pub asking: Vec<Asking>, /// Phones that may be held next to this one. See `Phone::touch`.
     pub touching: Vec<Touching>, /// Who we just met that way, until `touch` is called again.
-    pub together: Option<String>,
+    pub together: Option<String>, /// Whom we're looking for. See `Phone::find`.
+    pub seeking: Option<Seeking>, /// Who is looking for us.
+    pub sought: Vec<Sought>,
     pub chat: Vec<Line>, /// The public chat, where anyone in the crowd can write.
     pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>, /// Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
-    pub unread: Vec<String>,
+    pub unread: Vec<String>, /// How many messages that is.
+    pub unread_count: u32,
 }
 
 /// `name`: what they call themselves, or empty.
@@ -113,6 +116,13 @@ pub struct Asking { pub code: String, pub name: String, /// Not by scanning, but
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Touching { pub id: u32, pub pictures: Vec<String>, /// We said they're the same. They haven't yet.
     pub waiting: bool }
+/// `agreed`: they said yes. `level`: 0 is barely in reach, 4 is right here; None while there's no signal.
+/// `trend`: 1 for warmer, -1 for colder.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Seeking { pub code: String, pub name: String, pub agreed: bool, pub level: Option<u8>, pub trend: i8 }
+/// `agreed`: we said yes, so they can see how close we are.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Sought { pub code: String, pub name: String, pub agreed: bool }
 /// What happened after scanning someone. They're added in every case.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum Added { /// Their phone asks them to add us too.
@@ -134,6 +144,8 @@ pub trait Watcher: Send + Sync {
     fn buzz(&self, why: Buzz);
     /// Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
     fn message(&self, from: String, code: String);
+    /// Someone we've met is looking for us and waits for a yes. See `Phone::let_find`.
+    fn sought(&self, from: String);
     /// A line to show briefly.
     fn note(&self, text: String);
 }
@@ -298,6 +310,8 @@ impl App {
         st.asking = self.asking.iter().map(|(k, n, _, touched)| Asking { code: letters(k), name: n.clone(), touched: *touched }).collect();
         st.touching = self.s.touched().into_iter().take(MAX_TOUCHING).map(|f| Touching { id: f.link, pictures: f.pictures.iter().map(|p| PICTURES[*p as usize % PICTURES.len()].into()).collect(), waiting: f.waiting }).collect();
         st.together = self.together.clone();
+        st.seeking = self.s.seeking().map(|v| Seeking { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, level: v.level, trend: v.trend });
+        st.sought = self.s.sought().into_iter().map(|(k, agreed)| Sought { code: letters(&k), name: self.who(&k), agreed }).collect();
         st.crowd = self.crowd.clone();
         st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t) }).collect();
         st.contacts.sort_by_key(|c| c.name.to_lowercase());
@@ -324,6 +338,7 @@ impl App {
         self.read.retain(|id| chats.iter().any(|m| m.id() == *id));
         for m in chats.iter().filter(|m| m.author != me && !self.read.contains(&m.id())) {
             let from = if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() };
+            st.unread_count += 1;
             if !st.unread.contains(&from) { st.unread.push(from); }
         }
         let board = &self.s.engine.board;
@@ -401,11 +416,18 @@ impl App {
                 } else if self.asking.len() < MAX_ASKING { self.asking.push((k, name, now(), false)); }
             }
             Update::Touched(k, name) => self.touched(k, name),
+            Update::Seek(n) => match n {
+                News::Asks { who, again } => if !again { self.watcher.sought(self.who(&who)); },
+                News::No(k) => self.watcher.note(format!("{} can't be found right now.", self.who(&k))),
+                News::Stopped(k) => self.watcher.note(format!("{} stopped it.", self.who(&k))),
+                News::Silent(k) => self.watcher.note(format!("No answer from {}.", self.who(&k))),
+                News::Over(k) => self.watcher.note(format!("You've been looking for {} for 20 minutes. Ask again to go on.", self.who(&k))),
+            },
             Update::Engine(Event::Chat(m)) => if let Some(n) = self.names.get(&m.author) {
                 self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() });
             },
             Update::Engine(Event::SpotOpen(_)) => self.watcher.buzz(Buzz::PlaceOpen),
-            Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
+            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.s.seek_forget(&k); self.names.remove(&k) } {
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));
             },
             _ => {}
@@ -438,6 +460,7 @@ impl App {
         self.changed = true;
     }
     fn remove(&mut self, k: &Key) {
+        self.s.seek_forget(k);
         self.s.engine.node.forget(k);
         self.s.engine.node.drop_chats(k);
         self.s.engine.stop_sending();
@@ -783,6 +806,18 @@ impl Phone {
     pub fn same(&self, id: u32, same: bool) -> Result<(), Oops> { self.send(move |a| { if let Some((k, n)) = a.s.same(id, same) { a.touched(k, n); } Ok(()) }) }
     /// Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
     pub fn turn_down(&self, code: String) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.asking.retain(|x| x.0 != k); } Ok(()) }) }
+    /// Ask someone we've met whether we may find them. Once they say yes, see `Snapshot::seeking`.
+    pub fn find(&self, code: String) -> Result<(), Oops> {
+        self.send(move |a| {
+            let Some(k) = key(&code).filter(|k| a.names.contains_key(k)) else { return oops("You haven't met them yet.") };
+            if !a.node().reachable(&k, now()) { return oops(format!("{} can't be reached right now. Walk around a little and try again.", a.who(&k))); }
+            a.s.seek(k);
+            Ok(())
+        })
+    }
+    pub fn stop_finding(&self) -> Result<(), Oops> { self.act(|a| { a.s.seek_stop(); Ok(()) }) }
+    /// May they find us? Also to stop it later.
+    pub fn let_find(&self, code: String, yes: bool) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.s.seek_answer(&k, yes); } Ok(()) }) }
     /// Stop trusting someone, and erase the messages between us. They aren't told.
     pub fn remove(&self, code: String) -> Result<(), Oops> {
         self.act(move |a| match key(&code).filter(|k| a.names.contains_key(k)) { Some(k) => { a.remove(&k); a.save(); Ok(()) } None => oops("You haven't met them.") })

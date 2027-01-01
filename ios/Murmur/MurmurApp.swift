@@ -101,6 +101,8 @@ struct Tabs: View {
         // The system keeps each screen as it was; only its bar is replaced.
         VStack(spacing: 0) {
         if let until = model.now.quiet { Hushed(until: until) }
+        // In high-risk mode nobody gets to follow a signal to us.
+        else if !model.highRisk, let s = model.now.sought.first { LookedFor(who: s) }
         TabView(selection: $model.tab) {
             Around(position: position, warning: $warning, streets: streets).toolbar(.hidden, for: .tabBar).tag(Tab.around)
             Chat(position: position).toolbar(.hidden, for: .tabBar).tag(Tab.chat)
@@ -114,6 +116,7 @@ struct Tabs: View {
         .animation(.snappy(duration: 0.18), value: menu)
         .sheet(isPresented: $planning) { NewPlanSheet() }
         .fullScreenCover(isPresented: $meeting) { Meet() }
+        .fullScreenCover(isPresented: Binding { model.now.seeking != nil } set: { _ in }) { if let s = model.now.seeking { Finding(who: s) } }
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .sheet(isPresented: $moving) { OwnCrowd() }
         .confirmationDialog("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.", isPresented: $leaving, titleVisibility: .visible) { Button("Back to people nearby") { Task { await model.goNearby() } } }
