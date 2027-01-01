@@ -22,7 +22,7 @@ shot() {
 # Taps the button with this text.
 tap() { adb shell input tap $(adb exec-out uiautomator dump /dev/tty | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | grep -o '[0-9]*,[0-9]*' | tr ',' ' ' | awk '{x+=$1; y+=$2} END {print int(x/2), int(y/2)}'); }
 shot intro
-tap "Got it"
+tap "Skip"
 sleep 2
 shot welcome
 for s in around menu warn chat public plans newplan people scan mycode lock quiet risk settings help about; do shot $s --es demo $s; done
@@ -52,7 +52,7 @@ adb install -g "$2" >/dev/null
 adb logcat -c
 adb shell am start -W -n $id/.Main >/dev/null
 sleep 5
-tap "Got it"
+tap "Skip"
 sleep 2
 tap "Start a new crowd"
 sleep 30
