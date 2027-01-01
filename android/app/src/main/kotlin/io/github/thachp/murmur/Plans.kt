@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Mood
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
@@ -75,6 +76,15 @@ private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().background(Panel, Rou
     } else if (p.holding) Row(verticalAlignment = Alignment.CenterVertically) {
         Say("Your phone holds a piece of the key.", 15, Quiet, modifier = Modifier.weight(1f))
         Link("Wipe my piece", Coral) { wiping = true }
+    }
+    // Just what people think of it. Only backing it counts.
+    var picking by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button) { picking = true }, Alignment.Center) { Icon(Icons.Outlined.Mood, "React", Modifier.size(24.dp), Quiet) }
+            androidx.compose.material3.DropdownMenu(picking, { picking = false }, containerColor = Raised) { Faces(p.id, p.reacts) { picking = false } }
+        }
+        if (p.reacts.isNotEmpty()) Chips(p.reacts) { picking = true }
     }
     if (wiping) Ask("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", "Wipe my piece" to { Model.go { act { it.refuse(p.id) } } }) { wiping = false }
 }

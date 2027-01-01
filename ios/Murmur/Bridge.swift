@@ -1770,7 +1770,7 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func post(text: String, re: String?) throws 
     
     /**
-     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     * React to a message or a plan with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
      */
     func react(id: String, face: String?) throws 
     
@@ -2285,7 +2285,7 @@ open func post(text: String, re: String?)throws   {try rustCallWithError(FfiConv
 }
     
     /**
-     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     * React to a message or a plan with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
      */
 open func react(id: String, face: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
@@ -4541,6 +4541,10 @@ public struct Plan: Equatable, Hashable {
      * When it got here.
      */
     public var at: UInt64
+    /**
+     * From people we've met. They back nothing.
+     */
+    public var reacts: [Reaction]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4550,7 +4554,10 @@ public struct Plan: Equatable, Hashable {
          */trouble: String?, 
         /**
          * When it got here.
-         */at: UInt64) {
+         */at: UInt64, 
+        /**
+         * From people we've met. They back nothing.
+         */reacts: [Reaction] = []) {
         self.id = id
         self.what = what
         self.area = area
@@ -4563,6 +4570,7 @@ public struct Plan: Equatable, Hashable {
         self.holding = holding
         self.trouble = trouble
         self.at = at
+        self.reacts = reacts
     }
 
     
@@ -4592,7 +4600,8 @@ public struct FfiConverterTypePlan: FfiConverterRustBuffer {
                 backed: FfiConverterBool.read(from: &buf), 
                 holding: FfiConverterBool.read(from: &buf), 
                 trouble: FfiConverterOptionString.read(from: &buf), 
-                at: FfiConverterUInt64.read(from: &buf)
+                at: FfiConverterUInt64.read(from: &buf), 
+                reacts: FfiConverterSequenceTypeReaction.read(from: &buf)
         )
     }
 
@@ -4609,6 +4618,7 @@ public struct FfiConverterTypePlan: FfiConverterRustBuffer {
         FfiConverterBool.write(value.holding, into: &buf)
         FfiConverterOptionString.write(value.trouble, into: &buf)
         FfiConverterUInt64.write(value.at, into: &buf)
+        FfiConverterSequenceTypeReaction.write(value.reacts, into: &buf)
     }
 }
 
@@ -7276,7 +7286,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_post() != 63983) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_react() != 43837) {
+    if (uniffi_murmur_phone_checksum_method_phone_react() != 2336) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_read() != 14096) {

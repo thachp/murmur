@@ -298,8 +298,9 @@ Hold a message to reply to it; your answer shows who and what it's about, under 
 knows them by. Versions from before replies don't show them.
 
 Above Reply are six small **reactions**. You have one per message: tap it again to take it back. It goes to whoever
-the message was for, sealed in the same way, and never buzzes or marks anything as new. Warnings have none, as a
-thumbs up there could be taken for a confirmation. In the public chat only a count shows. Don't read much into it: one phone can
+the message was for, sealed in the same way, and never buzzes or marks anything as new. Plans take them too, seen by
+everyone you've met for as long as the plan is there, but only **Back this plan** counts toward confirming it. Warnings have
+none, as a thumbs up there could be taken for a confirmation. In the public chat only a count shows. Don't read much into it: one phone can
 react under many names. Public reactions have a small space of their own and go after everything else, and
 one phone can't have more than about one every two seconds passed on. Versions from before reactions don't show them.
 

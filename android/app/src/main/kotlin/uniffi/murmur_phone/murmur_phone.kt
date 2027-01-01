@@ -1562,7 +1562,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_post() and 0xFFFF) != 63983) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_phone_react() and 0xFFFF) != 43837) {
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_react() and 0xFFFF) != 2336) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_read() and 0xFFFF) != 14096) {
@@ -3842,7 +3842,7 @@ public interface PhoneInterface {
     fun `post`(`text`: kotlin.String, `re`: kotlin.String?)
     
     /**
-     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     * React to a message or a plan with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
      */
     fun `react`(`id`: kotlin.String, `face`: kotlin.String?)
     
@@ -4526,7 +4526,7 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
-     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     * React to a message or a plan with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
      */
     @Throws(Oops::class)override fun `react`(`id`: kotlin.String, `face`: kotlin.String?)
         = 
@@ -6794,6 +6794,11 @@ data class Plan (
      * When it got here.
      */
     var `at`: kotlin.ULong
+    , 
+    /**
+     * From people we've met. They back nothing.
+     */
+    var `reacts`: List<Reaction> = listOf() 
     
 ){
     
@@ -6822,6 +6827,7 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeReaction.read(buf),
         )
     }
 
@@ -6837,7 +6843,8 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
             FfiConverterBoolean.allocationSize(value.`backed`) +
             FfiConverterBoolean.allocationSize(value.`holding`) +
             FfiConverterOptionalString.allocationSize(value.`trouble`) +
-            FfiConverterULong.allocationSize(value.`at`)
+            FfiConverterULong.allocationSize(value.`at`) +
+            FfiConverterSequenceTypeReaction.allocationSize(value.`reacts`)
     )
 
     override fun write(value: Plan, buf: ByteBuffer) {
@@ -6853,6 +6860,7 @@ public object FfiConverterTypePlan: FfiConverterRustBuffer<Plan> {
             FfiConverterBoolean.write(value.`holding`, buf)
             FfiConverterOptionalString.write(value.`trouble`, buf)
             FfiConverterULong.write(value.`at`, buf)
+            FfiConverterSequenceTypeReaction.write(value.`reacts`, buf)
     }
 }
 

@@ -102,7 +102,9 @@ pub struct Alert { pub id: String, /// None means "go here", which is only ever 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Plan { pub id: String, pub what: String, pub area: String, pub starts: u64, pub opens: u64, pub spot: Option<String>, pub sure: bool, pub from: String, pub backed: bool, pub holding: bool, /// Why not to trust it, if there's a reason.
     pub trouble: Option<String>, /// When it got here.
-    pub at: u64 }
+    pub at: u64, /// From people we've met. They back nothing.
+    #[uniffi(default = [])]
+    pub reacts: Vec<Reaction> }
 
 /// Everything the screens need. Nearly empty while locked.
 #[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
@@ -485,7 +487,10 @@ impl App {
             let m = self.node().item(&id)?;
             let Body::Proposal { what, area, starts_at, reveal_at, .. } = &m.body else { return None };
             Some(Plan { id: letters(&id), what: clean(what), area: clean(area), starts: *starts_at, opens: *reveal_at, spot: self.node().spot(&id).map(clean), sure: self.node().is_confirmed(&id),
-                from: self.who(&m.author), backed: m.author == me || self.here.backed.contains(&id), holding: self.node().holds_piece(&id), trouble: self.trouble(&id), at: self.here.seen.get(&id).copied().unwrap_or(t) })
+                from: self.who(&m.author), backed: m.author == me || self.here.backed.contains(&id), holding: self.node().holds_piece(&id), trouble: self.trouble(&id), at: self.here.seen.get(&id).copied().unwrap_or(t),
+                // Only those to everyone, as a private one about a plan would be odd.
+                reacts: tally(self.here.s.engine.reacts.to(&id).filter(|(r, _)| self.here.s.engine.between(r).is_none() && (r.author == me || self.names.contains_key(&r.author)))
+                    .map(|(r, kind)| (kind, (r.author != me).then(|| self.who(&r.author)))).collect()) })
         }).collect();
         st
     }
@@ -1120,7 +1125,7 @@ impl Phone {
     pub fn keep_parked(&self, id: String) -> Result<(), Oops> { self.act(move |a| { a.keep_parked(&id)?; a.changed = true; a.save(); Ok(()) }) }
     /// To anyone in the crowd, met or not. Not signed by us.
     pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> { self.send(move |a| a.post(&text, re.as_deref().and_then(key))) }
-    /// React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+    /// React to a message or a plan with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
     pub fn react(&self, id: String, face: Option<String>) -> Result<(), Oops> { self.send(move |a| a.react(&id, face)) }
     /// Stop showing public messages from whoever wrote this one.
     pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.here.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }

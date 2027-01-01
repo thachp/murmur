@@ -713,6 +713,26 @@ fn photos_reach_only_whom_they_are_for_and_carry_no_place() {
     assert!(v[1].p.photo(id).unwrap().is_none());
 }
 #[test]
+fn plans_take_reactions_which_back_nothing() {
+    let (_rt, v) = room(3, 2);
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    v[0].p.plan(NewPlan { what: "Picnic".into(), area: String::new(), spot: "The fountain".into(), starts: t + 7200, opens: t + 3600, holders: vec![v[1].see().my_code], me_too: true }).unwrap();
+    until("everyone has it", || v.iter().all(|a| a.see().plans.len() == 1));
+    let id = v[0].see().plans[0].id.clone();
+    let on = |a: &One| a.see().plans[0].reacts.iter().map(|r| (r.face.clone(), r.count, r.mine, r.who.clone())).collect::<Vec<_>>();
+    let (up, heart) = (faces()[0].clone(), faces()[1].clone());
+    v[1].p.react(id.clone(), Some(up.clone())).unwrap();
+    v[2].p.react(id.clone(), Some(up.clone())).unwrap();
+    until("both", || on(&v[0]) == [(up.clone(), 2, false, vec!["Ben".into(), "Cy".into()])]);
+    v[2].p.react(id.clone(), Some(heart.clone())).unwrap();
+    until("changed", || on(&v[1]) == [(up.clone(), 1, true, vec![]), (heart.clone(), 1, false, vec!["Cy".into()])]);
+    v[2].p.react(id.clone(), None).unwrap();
+    until("taken back", || v.iter().all(|a| on(a).len() == 1));
+    // A thumbs up isn't a yes.
+    assert!(v.iter().all(|a| !a.see().plans[0].sure) && !v[1].see().plans[0].backed);
+}
+#[test]
 fn meet_back_here_carries_the_place() {
     let (_rt, v) = room(3, 2);
     all_meet(&v, &["Ana", "Ben", "Cy"]);

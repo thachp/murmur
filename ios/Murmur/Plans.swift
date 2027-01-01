@@ -29,6 +29,7 @@ struct Plans: View {
         @Environment(Model.self) private var model
         let p: Plan
         @State private var wiping = false
+        @State private var picking = false
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
@@ -59,6 +60,13 @@ struct Plans: View {
                     .confirmationDialog("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", isPresented: $wiping, titleVisibility: .visible) {
                         Button("Wipe my piece", role: .destructive) { Task { await model.act { try $0.refuse(id: p.id) } } }
                     }
+                }
+                // Just what people think of it. Only backing it counts.
+                HStack(spacing: 8) {
+                    Button { picking = true } label: { Image(systemName: "face.smiling").font(.title3).foregroundStyle(Color.quiet).frame(width: 44, height: 44).background(Color.raised, in: .circle) }
+                        .buttonStyle(.plain).accessibilityLabel("React").accessibilityValue(aloud(p.reacts))
+                        .popover(isPresented: $picking) { Faces(id: p.id, reacts: p.reacts) { picking = false }.frame(width: 302).foregroundStyle(Color.paper).background(Color.raised).presentationCompactAdaptation(.popover) }
+                    if !p.reacts.isEmpty { Button { picking = true } label: { Chips(reacts: p.reacts).frame(minHeight: 44) }.buttonStyle(.plain).accessibilityHidden(true) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Color.panel, in: .rect(cornerRadius: 14))

@@ -415,7 +415,7 @@ private struct Bubble: View {
                 .popover(isPresented: $held) { options.presentationCompactAdaptation(.popover) }
             if !line.reacts.isEmpty {
                 // On the corner of the message.
-                Button { held = true } label: { HStack(spacing: 4) { ForEach(line.reacts, id: \.face) { chip($0) } } }
+                Button { held = true } label: { Chips(reacts: line.reacts) }
                     .buttonStyle(.plain).padding(.horizontal, 10).padding(.top, -8)
                     .accessibilityLabel(reactions)
             }
@@ -433,27 +433,10 @@ private struct Bubble: View {
     }
     private func keep() { Task { if await model.act({ try $0.keepParked(id: line.id) }) != nil { model.say("Saved. It's on your map.") } } }
     /// For reading aloud.
-    private var reactions: String { line.reacts.map { "\($0.face) \($0.count)" + ($0.mine ? ", yours too" : "") }.joined(separator: ", ") }
-    private func chip(_ r: Reaction) -> some View {
-        HStack(spacing: 3) { Text(r.face); if r.count > 1 { Text("\(r.count)").font(.footnote.weight(.semibold)).monospacedDigit() } }
-            .font(.subheadline).foregroundStyle(Color.paper).padding(.horizontal, 8).frame(minHeight: 28).background(Color.panel, in: .capsule)
-            .overlay { Capsule().stroke(r.mine ? Color.sky : .ink, lineWidth: 2) }
-    }
+    private var reactions: String { aloud(line.reacts) }
     private var options: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 2) {
-                ForEach(faces(), id: \.self) { f in
-                    let on = line.reacts.contains { $0.face == f && $0.mine }
-                    Button { held = false; Task { await model.act { try $0.react(id: line.id, face: on ? nil : f) } } } label: { Text(f).font(.system(size: 28)).frame(width: 46, height: 46).background(on ? Color.sky : .clear, in: .circle) }
-                        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(8)
-            // In public there are no names to show.
-            if line.reacts.contains(where: { !$0.who.isEmpty }) {
-                VStack(alignment: .leading, spacing: 4) { ForEach(line.reacts, id: \.face) { r in Text("\(r.face)  \(((r.mine ? ["You"] : []) + r.who).joined(separator: ", "))").font(.subheadline) } }
-                    .padding(.horizontal, 16).padding(.bottom, 12)
-            }
+            Faces(id: line.id, reacts: line.reacts) { held = false }
             Divider()
             option("Reply", "arrowshape.turn.up.left", .paper, answer)
             if let hide { Divider(); option("Hide \(line.from)", "eye.slash", .coral, hide) }
@@ -473,6 +456,43 @@ private struct Bubble: View {
                 if line.mine { s.underlineStyle = .single }
             }
             all += s
+        }
+    }
+}
+
+func aloud(_ r: [Reaction]) -> String { r.map { "\($0.face) \($0.count)" + ($0.mine ? ", yours too" : "") }.joined(separator: ", ") }
+/// The reactions something has, on a message or a plan.
+struct Chips: View {
+    let reacts: [Reaction]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(reacts, id: \.face) { r in
+                HStack(spacing: 3) { Text(r.face); if r.count > 1 { Text("\(r.count)").font(.footnote.weight(.semibold)).monospacedDigit() } }
+                    .font(.subheadline).foregroundStyle(Color.paper).padding(.horizontal, 8).frame(minHeight: 28).background(Color.panel, in: .capsule)
+                    .overlay { Capsule().stroke(r.mine ? Color.sky : .ink, lineWidth: 2) }
+            }
+        }
+    }
+}
+/// To pick one from, and who picked what.
+struct Faces: View {
+    @Environment(Model.self) private var model
+    let id: String, reacts: [Reaction], done: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                ForEach(faces(), id: \.self) { f in
+                    let on = reacts.contains { $0.face == f && $0.mine }
+                    Button { done(); Task { await model.act { try $0.react(id: id, face: on ? nil : f) } } } label: { Text(f).font(.system(size: 28)).frame(width: 46, height: 46).background(on ? Color.sky : .clear, in: .circle) }
+                        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(8)
+            // In public there are no names to show.
+            if reacts.contains(where: { !$0.who.isEmpty }) {
+                VStack(alignment: .leading, spacing: 4) { ForEach(reacts, id: \.face) { r in Text("\(r.face)  \(((r.mine ? ["You"] : []) + r.who).joined(separator: ", "))").font(.subheadline) } }
+                    .padding(.horizontal, 16).padding(.bottom, 12)
+            }
         }
     }
 }

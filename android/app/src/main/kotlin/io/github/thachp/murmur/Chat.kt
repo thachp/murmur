@@ -342,28 +342,14 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
             else if (l.place != null && !l.mine && !Model.highRisk) Small("Save on my map", Panel) { if (Model.now.parked == null) keep(l) else replacing = true }
         }
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
-            Row(Modifier.padding(horizontal = 8.dp)) {
-                for (f in remember { faces() }) {
-                    val on = l.reacts.any { it.face == f && it.mine }
-                    Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) Sky else Color.Transparent).clickable(role = Role.Button) { asking = false; Model.go { act { it.react(l.id, if (on) null else f) } } }.semantics { selected = on }, Alignment.Center) { Say(f, 26, lines = 1) }
-                }
-            }
-            // In public there are no names to show.
-            if (l.reacts.any { it.who.isNotEmpty() }) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                for (r in l.reacts) Say("${r.face}  ${((if (r.mine) listOf("You") else listOf<String>()) + r.who).joinToString(", ")}", 15, Paper, modifier = Modifier.widthIn(max = 260.dp))
-            }
+            Faces(l.id, l.reacts) { asking = false }
             HorizontalDivider()
             DropdownMenuItem({ Say("Reply", 16, Paper, bold = true) }, { asking = false; answer() })
             if (hide != null) DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide() })
         }
     }
     // On the corner of the message.
-    if (l.reacts.isNotEmpty()) Row(Modifier.offset(y = (-8).dp).padding(horizontal = 10.dp).clickable(role = Role.Button) { asking = true }, Arrangement.spacedBy(4.dp)) {
-        for (r in l.reacts) Row(Modifier.heightIn(min = 28.dp).background(Panel, CircleShape).border(2.dp, if (r.mine) Sky else Ink, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-            Say(r.face, 15, lines = 1)
-            if (r.count > 1u) Say("${r.count}", 13, Paper, bold = true, lines = 1)
-        }
-    }
+    if (l.reacts.isNotEmpty()) Chips(l.reacts, Modifier.offset(y = (-8).dp).padding(horizontal = 10.dp)) { asking = true }
     if (news != null) Say(news, 12, Quiet, modifier = Modifier.padding(top = 3.dp, end = 6.dp))
     val i = image
     if (large && i != null) Large(i, film) { large = false }
@@ -381,4 +367,27 @@ private fun PlanLine(p: Plan) = Row(Modifier.fillMaxWidth().clip(RoundedCornerSh
         p.spot?.let { Say("Meet at $it", 15, Amber, bold = true) }
     }
     if (!p.backed && p.trouble == null) Small("Back it") { Model.go { act { it.back(p.id) } } }
+}
+
+/** The reactions something has, on a message or a plan. */
+@Composable
+fun Chips(reacts: List<Reaction>, modifier: Modifier = Modifier, tap: () -> Unit) = Row(modifier.clickable(role = Role.Button, onClick = tap), Arrangement.spacedBy(4.dp)) {
+    for (r in reacts) Row(Modifier.heightIn(min = 28.dp).background(Panel, CircleShape).border(2.dp, if (r.mine) Sky else Ink, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+        Say(r.face, 15, lines = 1)
+        if (r.count > 1u) Say("${r.count}", 13, Paper, bold = true, lines = 1)
+    }
+}
+/** To pick one from, and who picked what. */
+@Composable
+fun Faces(id: String, reacts: List<Reaction>, done: () -> Unit) {
+    Row(Modifier.padding(horizontal = 8.dp)) {
+        for (f in remember { faces() }) {
+            val on = reacts.any { it.face == f && it.mine }
+            Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) Sky else Color.Transparent).clickable(role = Role.Button) { done(); Model.go { act { it.react(id, if (on) null else f) } } }.semantics { selected = on }, Alignment.Center) { Say(f, 26, lines = 1) }
+        }
+    }
+    // In public there are no names to show.
+    if (reacts.any { it.who.isNotEmpty() }) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        for (r in reacts) Say("${r.face}  ${((if (r.mine) listOf("You") else listOf<String>()) + r.who).joinToString(", ")}", 15, Paper, modifier = Modifier.widthIn(max = 260.dp))
+    }
 }

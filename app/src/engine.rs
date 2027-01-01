@@ -136,6 +136,8 @@ const MAX_OFFERS: usize = 8;
 fn meeting(secret: &[u8; 16]) -> [u8; 32] { seal::hash("murmur/meet/v0", &[secret]) }
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
+fn is_plan(node: &Node, id: &Id) -> bool { node.item(id).is_some_and(|m| matches!(m.body, Body::Proposal { .. })) }
+
 impl Engine {
     pub fn new(node: Node) -> Self {
         Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, offers: vec![], board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), reacts: Reacts::default(), cheers: Reacts::default(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
@@ -277,9 +279,9 @@ impl Engine {
     fn read(&mut self, m: Msg, now: u64, out: &mut Out) {
         if matches!(m.body, Body::Post { .. }) { self.board.receive(&m, now); return; }
         if matches!(m.body, Body::Cheer { .. }) { self.cheers.keep(&m, None, react::PUBLIC, now); return; }
-        if let Body::React { to, .. } = m.body {
+        if let Body::React { of, to, .. } = m.body {
             let me = self.node.key();
-            if m.author == me || self.node.contacts().any(|k| *k == m.author) && to.map_or(true, |t| t == me) { self.reacts.keep(&m, None, react::MET, now); }
+            if m.author == me || self.node.contacts().any(|k| *k == m.author) && to.map_or(true, |t| t == me) { let lasts = is_plan(&self.node, &of); self.reacts.keep_for(&m, None, react::MET, lasts, now); }
             return;
         }
         if let Body::Here { to, at, token, lat, lon, off } = m.body {
@@ -330,7 +332,7 @@ impl Engine {
         let mut sets: Vec<Vec<Msg>> = self.mine.iter().filter_map(|(id, (votes, _))| Some(std::iter::once(self.node.item(id)?.clone()).chain(votes.clone()).collect())).collect();
         let me = self.node.key();
         sets.extend(self.node.chats().iter().filter(|m| m.author == me && m.body.chat().is_some_and(|(_, to, at, _)| to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(|m| vec![m.clone()]));
-        let reacts: Vec<Msg> = self.reacts.all().iter().filter(|m| m.author == me && matches!(m.body, Body::React { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).cloned().collect();
+        let reacts: Vec<Msg> = self.reacts.all().iter().filter(|m| m.author == me && matches!(m.body, Body::React { of, to, at, .. } if to.map_or(true, |t| t == k) && (now < at + CARRY_FOR || is_plan(&self.node, &of)))).cloned().collect();
         sets.extend(reacts.chunks(REACTS_AT_ONCE).map(<[Msg]>::to_vec));
         for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
         let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Photo { to, at, .. } | Body::Film { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
@@ -491,9 +493,10 @@ impl Engine {
         let to = match m.body { Body::React { to, .. } => to, _ => m.body.chat()?.1 };
         to.map(|to| if m.author == self.node.key() { to } else { m.author })
     }
-    /// React to a chat message, in place of what we had. 0 takes it back. None if the message is gone.
+    /// React to a chat message or a plan, in place of what we had. 0 takes it back. None if it's gone.
+    /// For a plan it goes to everyone we've met. It doesn't back anything.
     pub fn react(&mut self, of: Id, kind: u8, now: u64) -> Option<Out> {
-        let to = self.between(self.node.chats().iter().find(|m| m.id() == of)?);
+        let to = if is_plan(&self.node, &of) { None } else { self.between(self.node.chats().iter().find(|m| m.id() == of)?) };
         let (mut out, me) = (Out::default(), self.node.key());
         let m = self.node.sign(Body::React { of, to, at: self.reacts.next_at(&of, |k| *k == me, now), kind });
         let env = match to { Some(k) => self.node.seal_for_one(&k, &[m.clone()], now), None => self.node.seal_for_contacts(&[m.clone()], now) };
@@ -574,12 +577,12 @@ impl Engine {
         self.carry.retain(|_, c| c.until > now);
         self.away.retain(|_, t| *t > now);
         self.board.purge(now);
-        self.cheers.purge(|_| true, now);
+        self.cheers.purge(|_| true, |_| false, now);
         for _ in 0..PIECES_A_TICK { if let Some((_, env)) = self.waiting.pop_front() { self.launch_as(env, true, now, &mut out); } }
         self.node.purge(now);
         let (node, me) = (&self.node, self.node.key());
         self.album.purge(|a, id| node.chats().iter().any(|m| m.author == *a && m.body.shot().is_some() && m.id() == *id), |a| *a == me || node.contacts().any(|k| k == a), now);
-        self.reacts.purge(|a| *a == me || node.contacts().any(|k| k == a), now);
+        self.reacts.purge(|a| *a == me || node.contacts().any(|k| k == a), |of| is_plan(node, of), now);
         // While locked we have no contacts, so nothing goes out.
         self.announce(now, &mut out);
         self.thank(now, &mut out);
