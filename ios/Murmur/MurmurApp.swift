@@ -94,6 +94,9 @@ struct Tabs: View {
     @State private var choosing = false
     @State private var chosen: String?
     @State private var parking = false
+    @State private var sharing: Spot?
+    /// Sharing is with strangers, which is off until asked for.
+    @State private var opening = false
     @State private var signaling = UserDefaults.standard.string(forKey: "demo") == "signal"
     @State private var toCar = UserDefaults.standard.string(forKey: "demo") == "car"
     @Environment(\.scenePhase) private var phase
@@ -132,6 +135,8 @@ struct Tabs: View {
         // Asked only once this sheet is gone, as the next screen can't come up over it.
         .sheet(isPresented: $choosing, onDismiss: { if let c = chosen { chosen = nil; Task { await model.act { try $0.find(code: c) } } } }) { FindWho { chosen = $0 } }
         .fullScreenCover(isPresented: $signaling) { Signals { signaling = false } }
+        .fullScreenCover(item: $sharing) { Share(spot: $0, position: position) }
+        .confirmationDialog("Share with everyone nearby?", isPresented: $opening, titleVisibility: .visible) { Button("Turn on Public and share") { model.publicOn = true; sharing = Spot() } } message: { Text("Pins are public, like the public chat: strangers see them, and you see theirs. You can turn that off in Settings.") }
         .sheet(isPresented: $parking) { Park(position: position) }
         .fullScreenCover(isPresented: $toCar) { ToCar(position: position) { toCar = false } }
         .onAppear { model.position = position }
@@ -191,6 +196,8 @@ struct Tabs: View {
                     Label("Send a warning", systemImage: "exclamationmark.triangle.fill").font(.title2.bold()).foregroundStyle(Color.onAmber)
                         .frame(maxWidth: .infinity, minHeight: 92).background(Color.amber, in: .rect(cornerRadius: 18))
                 }
+                // With strangers, so not in high-risk mode.
+                if !model.highRisk { row("Share something nice", "camera.fill") { if model.publicOn { sharing = Spot() } else { opening = true } }.fixedSize(horizontal: false, vertical: true) }
                 HStack(spacing: 10) {
                     choice("Propose a plan", "flag.fill", on: !model.now.contacts.isEmpty) { planning = true }
                     choice("Meet someone", "qrcode.viewfinder") { meeting = true }

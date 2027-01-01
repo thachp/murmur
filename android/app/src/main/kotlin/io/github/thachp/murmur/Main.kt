@@ -104,6 +104,9 @@ fun Tabs() {
     var inviting by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     var parking by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(Main.demo == "sharepin") }
+    // Sharing is with strangers, which is off until asked for.
+    var opening by remember { mutableStateOf(false) }
     var signaling by remember { mutableStateOf(Main.demo == "signal") }
     var toCar by remember { mutableStateOf(Main.demo == "car") }
     // Asked for once Crowdhum is running, when it's clear what for.
@@ -140,12 +143,14 @@ fun Tabs() {
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }, { signaling = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }, { signaling = true }, { if (m.publicOn) sharing = true else opening = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (m.now.seeking != null) Finding()
     if (choosing) FindWho { choosing = false }
     if (signaling) Signals { signaling = false }
+    if (sharing) Share(Spot()) { sharing = false }
+    if (opening) Ask("Share with everyone nearby?\n\nPins are public, like the public chat: strangers see them, and you see theirs. You can turn that off in Settings.", "Turn on Public and share" to { m.public(true); sharing = true }, ink = Sky) { opening = false }
     if (parking) Park { parking = false }
     if (toCar) ToCar { toCar = false }
     if (planning) NewPlanScreen { planning = false }
@@ -237,7 +242,7 @@ private fun RowScope.Wide(name: String, icon: ImageVector, on: Boolean, tap: () 
 }
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, find: () -> Unit, car: () -> Unit, signal: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, find: () -> Unit, car: () -> Unit, signal: () -> Unit, share: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
@@ -249,6 +254,8 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
             Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp)).background(Amber).clickable(role = Role.Button) { close(); warn() }, Arrangement.Center, Alignment.CenterVertically) {
                 Icon(Icons.Filled.Warning, null, Modifier.size(28.dp), OnAmber); Spacer(Modifier.width(12.dp)); Say("Send a warning", 22, OnAmber, bold = true)
             }
+            // With strangers, so not in high-risk mode.
+            if (!Model.highRisk) Row(Modifier.height(IntrinsicSize.Max)) { Wide("Share something nice", Icons.Filled.PhotoCamera, true) { close(); share() } }
             Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                 Choice("Propose a plan", Icons.Filled.Flag, !lonely) { close(); plan() }
                 Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty() || Model.now.asking.isNotEmpty()) { close(); meet() }

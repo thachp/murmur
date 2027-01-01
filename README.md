@@ -266,8 +266,9 @@ and a private message that ends in `geo:` and the place, which older versions sh
 
 ## Pins
 
-With the public chat on, holding a place on the map offers two things: send a warning, or share something nice there, like
-"Best peaches, $4", with a photo if you like. Everyone nearby sees it on their map, strangers too. Pins are round and
+"Share something nice" in the + menu opens the camera with a text box on the same screen, and pins what you share where you
+are. Holding a place on the map offers it too, next to a warning, with the public chat on. Share a photo, a few words like
+"Best peaches, $4", or both. No videos, as every phone around would have to carry them. Everyone nearby sees it on their map, strangers too. Pins are round and
 lilac, never buzz and can't be confirmed, so nobody takes one for a warning. They're off in high-risk mode.
 
 - **Your name isn't on it**, but it's signed with the same passing key as your public messages. Anyone can tell that

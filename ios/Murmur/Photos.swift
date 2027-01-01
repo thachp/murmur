@@ -34,8 +34,6 @@ struct Attach: View {
     @Environment(Model.self) private var model
     /// Written out, where it isn't in a text box. Only photos there.
     var name: String?
-    /// Most bytes, if not as much as to someone we've met.
-    var most = Int(maxPhoto())
     let took: (Shot) -> Void
     @State private var choosing = false
     /// One value for both, or the camera opens with what was chosen the time before.
@@ -77,8 +75,7 @@ struct Attach: View {
     private func use(_ load: @escaping () async -> Data?) async {
         busy = true
         defer { busy = false }
-        let most = most
-        guard let d = await load(), let s = await Task.detached(operation: { shrink(d, most: most) }).value else { return model.say("That photo can't be used. Try another.") }
+        guard let d = await load(), let s = await Task.detached(operation: { shrink(d) }).value else { return model.say("That photo can't be used. Try another.") }
         took(s)
     }
     private func use(film: @escaping () async -> URL?) async {

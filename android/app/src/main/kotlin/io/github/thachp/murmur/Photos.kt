@@ -67,7 +67,7 @@ import java.io.ByteArrayOutputStream
 class Shot(val file: ByteArray, val image: Bitmap, val video: Boolean = false, val cut: Boolean = false)
 
 /** Drawn anew at a small size, so nothing else in the file comes along. The core strips it again. */
-private fun shrink(from: Bitmap, turn: Matrix, most: Int): Shot? {
+fun shrink(from: Bitmap, turn: Matrix, most: Int): Shot? {
     for ((side, quality) in listOf(960 to 50, 800 to 45, 800 to 30, 640 to 40, 640 to 25, 480 to 30, 360 to 30, 240 to 20)) {
         val s = minOf(1f, side.toFloat() / maxOf(from.width, from.height))
         val m = Matrix(turn).apply { postScale(s, s) }
@@ -81,7 +81,7 @@ private fun shrink(from: Bitmap, turn: Matrix, most: Int): Shot? {
     }
     return null
 }
-private fun shrink(c: Context, at: Uri, most: Int): Shot? {
+fun shrink(c: Context, at: Uri, most: Int): Shot? {
     val b = c.contentResolver.openInputStream(at)?.use { it.readBytes() } ?: return null
     // Its size first, so a huge picture is never opened whole.
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -103,11 +103,12 @@ private fun shrink(c: Context, at: Uri, most: Int): Shot? {
     return shrink(image, turn, most)
 }
 
-/** The button in the text box. `name`: written out, where it isn't in one. Only photos there. `most`: bytes, if not as much as to someone we've met. */
+/** The button in the text box. `name`: written out, where it isn't in one. Only photos there. */
 @Composable
-fun Attach(name: String? = null, most: Int = maxPhoto().toInt(), took: (Shot) -> Unit) {
+fun Attach(name: String? = null, took: (Shot) -> Unit) {
     val c = LocalContext.current
     val now by rememberUpdatedState(took)
+    val most = remember { maxPhoto().toInt() }
     var asking by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(false) }
     var filming by remember { mutableStateOf(false) }

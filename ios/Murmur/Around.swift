@@ -92,7 +92,7 @@ struct Around: View {
             Button("Send a warning") { warning = s }
             Button("Share something nice") { sharing = s }
         }
-        .sheet(item: $sharing) { Share(spot: $0, position: position) }
+        .fullScreenCover(item: $sharing) { Share(spot: $0, position: position) }
         // A new warning never waits behind pins.
         .onChange(of: model.now.alerts.count) { was, now in if now > was { pinned = false; if let c = chosen, pins[c] != nil { chosen = nil } } }
         .task(id: model.pins.map { "\($0.id) \($0.photo?.have ?? 0)" }) { await model.fillPins() }
