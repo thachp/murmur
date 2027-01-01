@@ -3,6 +3,7 @@
 pub mod board;
 pub mod react;
 pub mod photo;
+pub mod pins;
 pub mod film;
 pub mod seal;
 use seal::Reader;
@@ -120,6 +121,11 @@ pub enum Body {
     Film { to: Option<Key>, at: u64, re: Option<Id>, pieces: u8, print: [u8; 32] },
     /// "I'm here", to someone we said may find us, for as long as they look. In 100,000ths of a degree. `off`: by how many meters it may be wrong.
     Here { to: Key, at: u64, token: [u8; 16], lat: i32, lon: i32, off: u16 },
+    /// Something nice in map square `square`, for anyone in the crowd. Signed with a passing key like `Post`. A photo
+    /// comes with it in this many pieces, if not 0. See `pins`.
+    Pin { text: String, square: (i16, i16), at: u64, pieces: u8, print: [u8; 32] },
+    /// Piece number `n` of the photo with a pin, by the same author.
+    PinPart { pin: Id, n: u8, data: Vec<u8> },
 }
 
 impl Body {
@@ -464,7 +470,7 @@ impl Node {
         }
         // Only warnings may be public, and messages meant to be, one at a time.
         let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
-        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::Cheer { .. }, .. }]) || m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
+        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. }, .. }]) || m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
     }
 
     pub fn trusts(&self, k: &Key) -> bool {
@@ -666,7 +672,7 @@ impl Node {
             // Kept in the album, and by the engine.
             Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } | Body::Seek { .. } | Body::Here { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
-            Body::Post { .. } => return Err(Reject::Stranger),
+            Body::Post { .. } | Body::Pin { .. } | Body::PinPart { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {
                 let (lock, reveal_at) = self.locked(proposal).ok_or(Reject::UnknownProposal)?;
                 if now + CLOCK_SKEW < reveal_at { return Err(Reject::TooEarly); }

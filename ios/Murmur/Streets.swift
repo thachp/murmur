@@ -189,6 +189,9 @@ struct StreetMap: UIViewRepresentable {
     var picked: Spot?
     /// Where we parked.
     var car: Place?
+    /// What people point out, and photos that are here.
+    var pins: [Spot: [Pin]] = [:]
+    var shots: [String: UIImage] = [:]
     /// Changing it brings the map back to where you are.
     let center: Int
     var showing = false
@@ -241,7 +244,8 @@ struct StreetMap: UIViewRepresentable {
 
     @MainActor final class Drawer: NSObject, @preconcurrency MLNMapViewDelegate {
         var map: StreetMap
-        private var squares: MLNShapeSource?, chosen: MLNShapeSource?, you: MLNShapeSource?, grid: MLNShapeSource?, car: MLNShapeSource?
+        private var squares: MLNShapeSource?, chosen: MLNShapeSource?, you: MLNShapeSource?, grid: MLNShapeSource?, car: MLNShapeSource?, pins: MLNShapeSource?
+        private var drawn: Set<String> = []
         init(_ m: StreetMap) { map = m }
 
         private static func cell(_ v: Double) -> Int { Int((v * 1000).rounded(.down)) }
@@ -256,8 +260,8 @@ struct StreetMap: UIViewRepresentable {
             [s, Spot(east: s.east + 1, north: s.north), Spot(east: s.east + 1, north: s.north + 1), Spot(east: s.east, north: s.north + 1), s].map(corner)
         }
         func mapView(_ m: MLNMapView, didFinishLoading style: MLNStyle) {
-            let g = MLNShapeSource(identifier: "grid", shape: nil), q = MLNShapeSource(identifier: "squares", shape: nil), y = MLNShapeSource(identifier: "you", shape: nil), k = MLNShapeSource(identifier: "chosen", shape: nil), p = MLNShapeSource(identifier: "car", shape: nil)
-            for s in [g, q, y, k, p] { style.addSource(s) }
+            let g = MLNShapeSource(identifier: "grid", shape: nil), q = MLNShapeSource(identifier: "squares", shape: nil), y = MLNShapeSource(identifier: "you", shape: nil), k = MLNShapeSource(identifier: "chosen", shape: nil), p = MLNShapeSource(identifier: "car", shape: nil), n = MLNShapeSource(identifier: "pins", shape: nil)
+            for s in [g, q, y, k, p, n] { style.addSource(s) }
             let lines = MLNLineStyleLayer(identifier: "grid", source: g)
             lines.lineColor = NSExpression(forConstantValue: UIColor(Color.quiet))
             lines.lineOpacity = NSExpression(forConstantValue: 0.22)
@@ -312,8 +316,14 @@ struct StreetMap: UIViewRepresentable {
             word.textFontSize = NSExpression(forConstantValue: 12)
             word.textColor = NSExpression(forConstantValue: UIColor(Color.ink))
             word.textAllowsOverlap = NSExpression(forConstantValue: true)
-            for l in [lines, tint, frame, sure, safe, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), spot, word, ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
-            (grid, squares, you, chosen, car) = (g, q, y, k, p)
+            // Under the warnings, which matter more.
+            let nice = MLNSymbolStyleLayer(identifier: "pins", source: n)
+            nice.iconImageName = NSExpression(forKeyPath: "icon")
+            nice.iconAllowsOverlap = NSExpression(forConstantValue: true)
+            nice.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+            for l in [lines, tint, frame, nice, sure, safe, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), spot, word, ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
+            (grid, squares, you, chosen, car, pins) = (g, q, y, k, p, n)
+            drawn = []
             draw(m)
         }
         func draw(_ m: MLNMapView) {
@@ -326,6 +336,16 @@ struct StreetMap: UIViewRepresentable {
                 return f
             })
             car?.shape = map.car.map { let f = MLNPointFeature(); f.coordinate = .init(latitude: $0.lat, longitude: $0.lon); return f }
+            pins?.shape = MLNShapeCollectionFeature(shapes: map.pins.compactMap { spot, all in
+                guard let p = all.first, let style = m.style else { return nil }
+                let photo = all.lazy.compactMap { self.map.shots[$0.id] }.first, icon = "pin-\(p.id)-\(photo != nil)-\(all.count)"
+                if drawn.insert(icon).inserted { style.setImage(pinImage(photo, more: all.count - 1), forName: icon) }
+                let f = MLNPointFeature(), c = middle(spot)
+                // Beside a warning rather than behind it.
+                f.coordinate = map.marks[spot] == nil ? c : .init(latitude: c.latitude + 0.0008, longitude: c.longitude)
+                f.attributes = ["icon": icon]
+                return f
+            })
             let p = MLNPointFeature()
             p.coordinate = map.here
             you.shape = p

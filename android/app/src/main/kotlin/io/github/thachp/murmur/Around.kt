@@ -110,8 +110,15 @@ fun Around(warn: (Spot) -> Unit) {
     val here = Model.here
     val under = if (now.near == 0u) "Nobody connected yet" else "${now.near} connected nearby"
     val car = if (Model.highRisk) null else now.parked?.place
-    val hold = { s: Spot -> chosen = s; warn(s) }
-    val told = chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + ". Hold it to warn" }
+    // The square that was held, when there's more than one thing to do there.
+    var held by remember { mutableStateOf<Spot?>(null) }
+    var sharing by remember { mutableStateOf<Spot?>(null) }
+    // Sharing is with strangers, so only with the public chat on.
+    val hold = { s: Spot -> chosen = s; if (Model.social) held = s else warn(s) }
+    held?.let { s -> Ask("What's there?", "Send a warning" to { warn(s) }, "Share something nice" to { sharing = s }, ink = Sky) { held = null } }
+    sharing?.let { Share(it) { sharing = null } }
+    LaunchedEffect(Model.pins.map { it.id to it.photo?.have }) { PinShots.fill(Model.pins) }
+    val told = chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + if (Model.social) ". Hold it to warn or share" else ". Hold it to warn" }
     val on = here?.let(Streets::here)
     if (here != null && on != null) Whole(here, on.first, on.second, under, told, chosen, car, hold) { chosen = it }
     // Without streets, or without knowing where we are.
@@ -120,18 +127,19 @@ fun Around(warn: (Spot) -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
             if (here != null) {
                 Grid7(marks(), chosen, hold, car?.let { Spot(square(it.lon) - square(here.longitude), square(it.lat) - square(here.latitude)) }) { chosen = it }
-                Row(verticalAlignment = Alignment.CenterVertically) { Say(told ?: "Hold a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, null) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Say(told ?: if (Model.social) "Hold a square to warn or share" else "Hold a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, null) }
                 SaveStreets(here)
             } else Place()
             if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
             now.alerts.forEach { a -> key(a.id) { AlertRow(a) } }
+            Model.pins.forEach { p -> key(p.id) { PinCard(p) } }
             if (!Model.highRisk) ParkedCard()
         }
     }
 }
 /** The streets all over the screen, with everything else on top. */
 @Composable
-private fun Whole(here: Location, area: Area, nearEdge: Boolean, under: String, told: String?, chosen: Spot?, car: uniffi.murmur_phone.Place?, hold: (Spot) -> Unit, pick: (Spot) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Whole(here: Location, area: Area, nearEdge: Boolean, under: String, told: String?, chosen: Spot?, car: uniffi.murmur_phone.Place?, hold: (Spot) -> Unit, pick: (Spot?) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val most = maxHeight / 2
     var center by remember { mutableIntStateOf(0) }
     // Whether all warnings show, rather than one.
@@ -142,7 +150,10 @@ private fun Whole(here: Location, area: Area, nearEdge: Boolean, under: String, 
     val up = if (top in 1..clock) top else 0
     val past = Modifier.layout { m, c -> val p = m.measure(c.copy(minHeight = c.minHeight + up, maxHeight = c.maxHeight + up)); layout(p.width, p.height - up) { p.place(0, -up) } }
     val marks = marks()
-    Box(Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot().y.toInt() }.then(past)) { StreetMap(area, here, marks, chosen, null, hold, car, center, pick) }
+    val pins = Model.pins.mapNotNull { p -> Where.away(p.square)?.let { Spot(it.east, it.north) to p } }.groupBy({ it.first }, { it.second })
+    // Whether all pins show.
+    var pinned by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot().y.toInt() }.then(past)) { StreetMap(area, here, marks, chosen, null, hold, car, pins, center, pick) }
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Dark behind it, so it reads on any street.
         Box { Box(Modifier.matchParentSize().then(past).background(Brush.verticalGradient(listOf(Ink, Ink.copy(alpha = 0.92f), Ink.copy(alpha = 0.8f), Color.Transparent)))); Box(Modifier.padding(bottom = 20.dp)) { Header("Map", under) } }
@@ -151,25 +162,34 @@ private fun Whole(here: Location, area: Area, nearEdge: Boolean, under: String, 
     val all = Model.now.alerts
     val parked = !Model.highRisk && Model.now.parked != null
     // The warning on the square that was tapped, or else the first one. The others are a tap away.
-    val first = chosen?.let(marks::get) ?: all.firstOrNull()
+    // A tap on a pin shows what's there, and nothing else.
+    val nice = if (pinned) Model.pins else chosen?.let(pins::get) ?: listOf()
+    val first = chosen?.let(marks::get) ?: if (nice.isEmpty()) all.firstOrNull() else null
+    // A new warning never waits behind pins.
+    var had by remember { mutableIntStateOf(all.size) }
+    LaunchedEffect(all.size) { if (all.size > had) { pinned = false; if (chosen in pins) pick(null) }; had = all.size }
+    val how = if (Model.social) "Hold the map to warn or share" else "Hold the map to warn"
     val more = all.size > 1 || all.isNotEmpty() && parked
     // Clear of the + button.
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 26.dp), Arrangement.spacedBy(8.dp)) {
         if (all.isNotEmpty() && told != null) Pill(told)
         Row(verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) {
-                if (all.isEmpty()) Pill(told ?: "No warnings. Hold the map to warn")
+            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+                val n = Model.pins.size
+                if (n > 0) Pill(if (pinned) "Hide pins" else if (n == 1) "1 pin" else "$n pins") { pinned = !pinned; spread = false }
+                if (pinned) {} else if (all.isEmpty()) Pill(told ?: "No warnings. $how")
                 else if (more) Pill(if (spread) "Show less" else if (all.size > 1) "All ${all.size} warnings" else "Your car") { spread = !spread }
-                else if (told == null) Pill("Hold the map to warn")
+                else if (told == null) Pill(how)
             }
             Credit(Modifier.padding(start = 8.dp))
         }
         Column(Modifier.heightIn(max = most).animateContentSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             val edge = nearEdge && Streets.notNow != area.id
             if (Streets.progress != null || edge) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp, Edge, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp)) { if (Streets.progress != null) SaveStreets(here) else SaveStreets(here, area) }
-            (if (spread && more) all else listOfNotNull(first)).forEach { a -> key(a.id) { AlertRow(a) } }
+            nice.forEach { p -> key(p.id) { PinCard(p) } }
+            (if (pinned) listOf() else if (spread && more) all else listOfNotNull(first)).forEach { a -> key(a.id) { AlertRow(a) } }
             // A place only you need, and it says a lot about you.
-            if (parked && (spread || all.isEmpty())) ParkedCard()
+            if (parked && !pinned && (spread || all.isEmpty() && nice.isEmpty())) ParkedCard()
         }
     }
 }
@@ -274,10 +294,10 @@ fun words(s: Spot): String {
 }
 
 /** The same place, seen from the square we've since walked to. */
-private fun Spot.from(now: Spot, was: Spot) = Spot(east - now.east + was.east, north - now.north + was.north)
+fun Spot.from(now: Spot, was: Spot) = Spot(east - now.east + was.east, north - now.north + was.north)
 /** Tells when we've walked to another square. Squares are numbered from the equator and Greenwich. */
 @Composable
-private fun Walked(tell: (now: Spot, was: Spot) -> Unit) {
+fun Walked(tell: (now: Spot, was: Spot) -> Unit) {
     val now = Model.here?.let { Spot(kotlin.math.floor(it.longitude * 1000).toInt(), kotlin.math.floor(it.latitude * 1000).toInt()) }
     var was by remember { mutableStateOf(now) }
     LaunchedEffect(now) {

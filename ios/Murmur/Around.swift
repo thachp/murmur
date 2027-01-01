@@ -75,6 +75,11 @@ struct Around: View {
     @State private var listing = false
     /// The square that was tapped.
     @State private var chosen: Spot?
+    /// The square that was held, when there's more than one thing to do there.
+    @State private var held: Spot?
+    @State private var sharing = UserDefaults.standard.string(forKey: "demo") == "sharepin" ? Spot(east: 2, north: 3) : nil
+    /// Whether all pins show.
+    @State private var pinned = UserDefaults.standard.string(forKey: "pinned") != nil
     /// Whether all warnings show, rather than one.
     @State private var spread = UserDefaults.standard.string(forKey: "spread") != nil
 
@@ -83,6 +88,14 @@ struct Around: View {
             if let here = position.here, let on = streets.here(here) { whole(here, on.area, nearEdge: on.nearEdge) } else { plain }
         }
         .background(Color.ink)
+        .confirmationDialog("What's there?", isPresented: .init { held != nil } set: { if !$0 { held = nil } }, titleVisibility: .visible, presenting: held) { s in
+            Button("Send a warning") { warning = s }
+            Button("Share something nice") { sharing = s }
+        }
+        .sheet(item: $sharing) { Share(spot: $0, position: position) }
+        // A new warning never waits behind pins.
+        .onChange(of: model.now.alerts.count) { was, now in if now > was { pinned = false; if let c = chosen, pins[c] != nil { chosen = nil } } }
+        .task(id: model.pins.map { "\($0.id) \($0.photo?.have ?? 0)" }) { await model.fillPins() }
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
         .sheet(isPresented: $listing) { YourMaps(streets: streets, here: position.here) }
         .onChange(of: position.cell) { was, now in if let was, let now { chosen = chosen?.from(now, was: was) } }
@@ -93,11 +106,12 @@ struct Around: View {
         #endif
     }
     private var under: String { model.now.near == 0 ? "Nobody connected yet" : "\(model.now.near) connected nearby" }
-    private var told: String? { chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + ". Hold it to warn" } }
+    private var told: String? { chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + (social ? ". Hold it to warn or share" : ". Hold it to warn") } }
+    private var social: Bool { model.publicOn && !model.highRisk }
     /// The streets all over the screen, with everything else on top.
     private func whole(_ here: CLLocationCoordinate2D, _ area: Area, nearEdge: Bool) -> some View {
         GeometryReader { room in
-            StreetMap(area: area, here: here, marks: marks, picked: chosen, car: car, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
+            StreetMap(area: area, here: here, marks: marks, picked: chosen, car: car, pins: pins, shots: model.pinShots, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
                 .id(area.id).ignoresSafeArea(edges: .top)
             VStack(alignment: .trailing, spacing: 8) {
                 // Dark behind it, so it reads on any street.
@@ -118,29 +132,33 @@ struct Around: View {
     /// The warning on the square that was tapped, or else the first one. The others are a tap away.
     private func below(_ here: CLLocationCoordinate2D, _ area: Area, nearEdge: Bool, most: CGFloat) -> some View {
         let all = model.now.alerts, parked = !model.highRisk && model.now.parked != nil
-        let first = chosen.flatMap { marks[$0] } ?? all.first
+        // A tap on a pin shows what's there, and nothing else.
+        let there = chosen.flatMap { pins[$0] } ?? [], nice = pinned ? model.pins : there
+        let first = chosen.flatMap { marks[$0] } ?? (nice.isEmpty ? all.first : nil)
         let more = all.count > 1 || !all.isEmpty && parked
         return VStack(alignment: .leading, spacing: 8) {
             if !all.isEmpty, let told { pill(told) }
             HStack(alignment: .bottom) {
-                if all.isEmpty { pill(told ?? "No warnings. Hold the map to warn") }
+                if !model.pins.isEmpty { Button { pinned.toggle(); spread = false } label: { pill(pinned ? "Hide pins" : model.pins.count == 1 ? "1 pin" : "\(model.pins.count) pins") }.buttonStyle(.plain) }
+                if pinned {} else if all.isEmpty { pill(told ?? "No warnings. Hold the map to warn" + (social ? " or share" : "")) }
                 else if more { Button { spread.toggle() } label: { pill(spread ? "Show less" : all.count > 1 ? "All \(all.count) warnings" : "Your car") }.buttonStyle(.plain) }
-                else if told == nil { pill("Hold the map to warn") }
+                else if told == nil { pill("Hold the map to warn" + (social ? " or share" : "")) }
                 Spacer(minLength: 8)
                 Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4))
             }
             let cards = VStack(spacing: 10) {
                 if streets.progress != nil { SaveStreets(streets: streets, here: here).modifier(Card()) }
                 else if nearEdge && streets.notNow != area.id { SaveStreets(streets: streets, here: here, edge: area).modifier(Card()) }
-                ForEach(spread && more ? all : first.map { [$0] } ?? []) { a in AlertRow(a: a, away: a.square.flatMap(position.away)).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                ForEach(nice, id: \.id) { p in PinCard(p: p, away: position.away(p.square)).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                ForEach(pinned ? [] : spread && more ? all : first.map { [$0] } ?? []) { a in AlertRow(a: a, away: a.square.flatMap(position.away)).transition(.move(edge: .bottom).combined(with: .opacity)) }
                 // A place only you need, and it says a lot about you.
-                if parked, spread || all.isEmpty { ParkedCard(position: position) }
+                if parked, !pinned, spread || all.isEmpty && nice.isEmpty { ParkedCard(position: position) }
             }
             AtMost(height: most) { ViewThatFits(in: .vertical) { cards; ScrollView { cards }.scrollIndicators(.hidden) } }
         }
         // Clear of the + button.
         .padding(.horizontal, 12).padding(.bottom, 26)
-        .animation(.snappy, value: spread).animation(.snappy, value: all.map(\.id)).animation(.snappy, value: first?.id)
+        .animation(.snappy, value: spread).animation(.snappy, value: all.map(\.id)).animation(.snappy, value: first?.id).animation(.snappy, value: nice.map(\.id))
     }
     /// Without streets, or without knowing where we are.
     private var plain: some View {
@@ -151,7 +169,7 @@ struct Around: View {
                     if let here = position.here {
                         Grid7(marks: marks, picked: chosen, car: car.flatMap { p in position.cell.map { Spot(east: Int((p.lon * 1000).rounded(.down)) - $0.east, north: Int((p.lat * 1000).rounded(.down)) - $0.north) } }, hold: warn) { chosen = $0 }
                         HStack(alignment: .top) {
-                            Text(told ?? "Hold a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
+                            Text(told ?? (social ? "Hold a square to warn or share" : "Hold a square to warn about it")).font(.footnote).foregroundStyle(Color.quiet)
                             Spacer()
                             if !streets.areas.isEmpty { options(nil) { Text("Map options").font(.footnote.weight(.semibold)).frame(minHeight: 32) } }
                         }
@@ -159,6 +177,7 @@ struct Around: View {
                     } else { place }
                     if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.alerts) { a in AlertRow(a: a, away: a.square.flatMap(position.away)) }
+                    ForEach(model.pins, id: \.id) { p in PinCard(p: p, away: position.away(p.square)) }
                     if !model.highRisk { ParkedCard(position: position) }
                 }
                 .padding(16)
@@ -168,7 +187,9 @@ struct Around: View {
     private var car: Place? { model.highRisk ? nil : model.now.parked?.place }
     private func warn(_ s: Spot) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        (chosen, warning) = (s, s)
+        chosen = s
+        // Sharing is with strangers, so only with the public chat on.
+        if social { held = s } else { warning = s }
     }
     private func options(_ on: Area?, label: () -> some View) -> some View {
         Menu {
@@ -186,6 +207,9 @@ struct Around: View {
             else if !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
         }
         .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var pins: [Spot: [Pin]] {
+        Dictionary(grouping: model.pins.compactMap { p in position.away(p.square).map { (Spot(east: Int($0.east), north: Int($0.north)), p) } }) { $0.0 }.mapValues { $0.map(\.1) }
     }
     private var marks: [Spot: Alert] {
         var m: [Spot: Alert] = [:]

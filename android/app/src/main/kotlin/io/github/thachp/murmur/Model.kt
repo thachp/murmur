@@ -247,6 +247,7 @@ object Model {
     }
     /** The photo in this message, once all of it is here. */
     suspend fun photo(id: String): ByteArray? = if (phone == null && BuildConfig.DEBUG) sunset() else act { it.photo(id) }
+    suspend fun pinPhoto(id: String): ByteArray? = if (phone == null && BuildConfig.DEBUG) sunset() else act { it.pinPhoto(id) }
     /** The photo of where we parked. */
     suspend fun parkedPhoto(): ByteArray? = if (phone == null && BuildConfig.DEBUG) sunset() else act { it.parkedPhoto() }
     fun go(f: suspend Model.() -> Unit) { main.launch { f() } }
@@ -375,10 +376,12 @@ object Model {
             listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null, 0u), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null, 0u, listOf(Reaction("👍", 12u, true, listOf()))), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null, 2u)),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("h", Danger.HELP, sq(1, -1), false, "", "Leila", at(-20), false), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
             listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))), listOf("Omid"), 1u, if (show == "parked") Parked(Place(35.6905, 51.3878), "Level 3, row C12", at(-5400), true) else null)
-        if (show == "public") publicOn = true
+        if (show == "public" || show == "streetspins") publicOn = true
         tab = when (show) { "chat", "public", "crowds" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "together", "same", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
         highRisk = show == "risk"
+        fun pin(id: String, text: String, e: Int, n: Int, photo: Boolean, ago: Long, mine: Boolean = false) = Pin(id, if (mine) "" else "Guest K7QJ", mine, text, sq(e, n)!!, at(-ago), if (photo) Photo(5u, 5u, 0u, false, false) else null)
+        now = now.copy(pins = listOf(pin("x", "Best peaches, \$4", 2, 3, true, 240), pin("y", "Live music by the fountain", -2, 2, false, 900), pin("z", "Tiny book shop, go inside", -2, 2, true, 1800), pin("w", "Fresh bread until 5", -1, -3, false, 2400, mine = true)))
         if (show == "streetsquiet") now = now.copy(alerts = listOf())
         if (show.startsWith("streets")) here?.let(Streets::save)
     }

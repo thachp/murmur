@@ -264,6 +264,20 @@ the sign. They're encrypted with everything else on the phone and go nowhere unt
 and a private message that ends in `geo:` and the place, which older versions show as it is. Whoever gets it can save it on their own map.
 **Find my car** then points the way back with an arrow. In high-risk mode none of this shows.
 
+## Pins
+
+With the public chat on, holding a place on the map offers two things: send a warning, or share something nice there, like
+"Best peaches, $4", with a photo if you like. Everyone nearby sees it on their map, strangers too. Pins are round and
+lilac, never buzz and can't be confirmed, so nobody takes one for a warning. They're off in high-risk mode.
+
+- **Your name isn't on it**, but it's signed with the same passing key as your public messages. Anyone can tell that
+  "Guest K7QJ" wrote both for up to 3 hours, and roughly where you were if you pinned the place you were at. A photo can show more.
+- It can't be taken back. It's erased after 3 hours, and phones pass it on to newcomers for the first hour.
+- You can hide one pin, or everything from whoever made it. Nobody checks what's in them.
+- Photos are smaller than those to people you've met, at most 14 KB, as every phone around carries them. They have a small space
+  of their own and go after everything else. One name can add 2 pins a minute and have 5 at once.
+- Laptops and versions from before pins pass them on without showing them.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of

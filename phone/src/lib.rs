@@ -129,8 +129,16 @@ pub struct Snapshot {
     /// In all our crowds together.
     pub unread_count: u32, pub parked: Option<Parked>, /// Whom we stay together with, or were asked to. See `Phone::stay`.
     #[uniffi(default = [])]
-    pub staying: Vec<Staying>,
+    pub staying: Vec<Staying>, /// What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+    #[uniffi(default = [])]
+    pub pins: Vec<Pin>,
 }
+/// Something nice at a place, from anyone in the crowd. Nobody confirmed it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Pin { pub id: String, /// Empty if it's ours. Otherwise a name like in the public chat.
+    pub from: String, pub mine: bool, /// May be empty if there's a photo.
+    pub text: String, pub square: Square, pub at: u64, /// Ask for it with `Phone::pin_photo`.
+    pub photo: Option<Photo> }
 
 /// A crowd we're in. `code`: None for the open one. `here`: it's the one on screen.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -255,6 +263,9 @@ pub fn crowd_qr(code: String, name: String) -> String {
 /// The most bytes a photo may have.
 #[uniffi::export]
 pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
+/// The same for a photo on a pin.
+#[uniffi::export]
+pub fn max_pin_photo() -> u32 { pins::MAX_PIN_PHOTO as u32 }
 /// The same for a video, and how many seconds it should last.
 #[uniffi::export]
 pub fn max_video() -> u32 { film::MAX_FILM as u32 }
@@ -481,6 +492,15 @@ impl App {
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
             Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts, place: None, meet: false })
         }).filter(|l| !l.text.trim().is_empty()).collect();
+        let e = &self.here.s.engine;
+        st.pins = e.pins.all().filter(|m| !board.is_hidden(&m.author)).filter_map(|m| {
+            let Body::Pin { text, square, at, pieces, .. } = &m.body else { return None };
+            let (id, mine, of) = (m.id(), board.is_mine(m), *pieces as u32);
+            let have = e.pins.have(&id) as u32;
+            let photo = (of > 0).then(|| Photo { have, of, sending: e.pinning(&id) as u32, lost: have < of && t >= at + seal::CARRY_FOR, video: false });
+            Some(Pin { id: letters(&id), from: if mine { String::new() } else { guest(&m.author) }, mine, text: clean(text).replace('\n', " ").trim().into(), square: Square { x: square.0, y: square.1 }, at: *at, photo })
+        }).collect();
+        st.pins.reverse();
         let gone = &mut self.here.cleared;
         gone.retain(|(id, _)| self.here.s.engine.node.item(id).is_some());
         // Back once it's confirmed, as that's when it matters most.
@@ -674,6 +694,13 @@ impl App {
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
         if self.here.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
+    }
+    fn pin(&mut self, text: &str, at: Square, jpeg: Option<Vec<u8>>) -> Result<(), Oops> {
+        let text = text.trim();
+        if text.is_empty() && jpeg.is_none() { return oops("Add a photo or a few words."); }
+        if text.len() > pins::MAX_PIN { return oops("That's too long for a pin. Shorten it."); }
+        let jpeg = match jpeg { None => vec![], Some(p) => match photo::strip(&p) { None => return oops("That photo can't be used. Try another."), Some(p) if p.len() > pins::MAX_PIN_PHOTO => return oops("That photo is too big to send."), Some(p) => p } };
+        if self.here.s.pin(text.into(), (at.x, at.y), &jpeg) { Ok(()) } else { oops("Your last pin is still on its way. Try again in a minute.") }
     }
     /// Both of us saw the same pictures. Their name is theirs to choose, so it mustn't replace anyone.
     fn touched(&mut self, k: Key, name: String) {
@@ -1168,6 +1195,22 @@ impl Phone {
     pub fn react(&self, id: String, face: Option<String>) -> Result<(), Oops> { self.send(move |a| a.react(&id, face)) }
     /// Stop showing public messages from whoever wrote this one.
     pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.here.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
+    /// Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
+    /// It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+    pub fn pin(&self, text: String, at: Square, jpeg: Option<Vec<u8>>) -> Result<(), Oops> { self.send(move |a| a.pin(&text, at, jpeg)) }
+    /// The photo with it, or None while it isn't all here.
+    pub fn pin_photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.act(move |a| Ok(key(&id).and_then(|i| a.here.s.engine.pins.photo(&i)))) }
+    /// Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+    pub fn hide_pin(&self, id: String, all: bool) -> Result<(), Oops> {
+        self.act(move |a| {
+            let e = &mut a.here.s.engine;
+            let Some((i, k)) = key(&id).and_then(|i| Some((i, e.pins.author(&i)?))) else { return oops("That's gone already.") };
+            if all { e.board.hide_all_of(k); }
+            e.pins.hide(&i);
+            a.changed = true;
+            Ok(())
+        })
+    }
     /// `everyone`: also to strangers in range, and not signed.
     pub fn warn(&self, danger: Danger, at: Square, note: String, everyone: bool) -> Result<(), Oops> { self.send(move |a| a.warn(danger, at, &note, everyone)) }
     /// Take a warning off our own screen. Others keep theirs.

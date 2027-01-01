@@ -1682,6 +1682,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func hide(id: String) throws 
     
     /**
+     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+     */
+    func hidePin(id: String, all: Bool) throws 
+    
+    /**
      * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
      * the same signals in several crowds tell whoever is in two of them that it's the same phone.
      */
@@ -1766,6 +1771,17 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * The photo or video in this message, or None while it isn't all here.
      */
     func photo(id: String) throws  -> Data?
+    
+    /**
+     * Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
+     * It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+     */
+    func pin(text: String, at: Square, jpeg: Data?) throws 
+    
+    /**
+     * The photo with it, or None while it isn't all here.
+     */
+    func pinPhoto(id: String) throws  -> Data?
     
     func plan(p: NewPlan) throws 
     
@@ -2073,6 +2089,19 @@ open func hide(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_l
 }
     
     /**
+     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+     */
+open func hidePin(id: String, all: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_hide_pin(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(all),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
      * the same signals in several crowds tell whoever is in two of them that it's the same phone.
      */
@@ -2284,6 +2313,34 @@ open func photo(id: String)throws  -> Data?  {
     return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
+     * It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+     */
+open func pin(text: String, at: Square, jpeg: Data?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_pin(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),
+        FfiConverterTypeSquare_lower(at),
+        FfiConverterOptionData.lower(jpeg),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The photo with it, or None while it isn't all here.
+     */
+open func pinPhoto(id: String)throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_pin_photo(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
     )
@@ -4603,6 +4660,101 @@ public func FfiConverterTypePhoto_lift(_ buf: RustBuffer) throws -> Photo {
 
 
 /**
+ * Something nice at a place, from anyone in the crowd. Nobody confirmed it.
+ */
+public struct Pin: Equatable, Hashable {
+    public var id: String
+    /**
+     * Empty if it's ours. Otherwise a name like in the public chat.
+     */
+    public var from: String
+    public var mine: Bool
+    /**
+     * May be empty if there's a photo.
+     */
+    public var text: String
+    public var square: Square
+    public var at: UInt64
+    /**
+     * Ask for it with `Phone::pin_photo`.
+     */
+    public var photo: Photo?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * Empty if it's ours. Otherwise a name like in the public chat.
+         */from: String, mine: Bool, 
+        /**
+         * May be empty if there's a photo.
+         */text: String, square: Square, at: UInt64, 
+        /**
+         * Ask for it with `Phone::pin_photo`.
+         */photo: Photo?) {
+        self.id = id
+        self.from = from
+        self.mine = mine
+        self.text = text
+        self.square = square
+        self.at = at
+        self.photo = photo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Pin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePin: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Pin {
+        return
+            try Pin(
+                id: FfiConverterString.read(from: &buf), 
+                from: FfiConverterString.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                square: FfiConverterTypeSquare.read(from: &buf), 
+                at: FfiConverterUInt64.read(from: &buf), 
+                photo: FfiConverterOptionTypePhoto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Pin, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterTypeSquare.write(value.square, into: &buf)
+        FfiConverterUInt64.write(value.at, into: &buf)
+        FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePin_lift(_ buf: RustBuffer) throws -> Pin {
+    return try FfiConverterTypePin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePin_lower(_ value: Pin) -> RustBuffer {
+    return FfiConverterTypePin.lower(value)
+}
+
+
+/**
  * An exact place, as opposed to a square.
  */
 public struct Place: Equatable, Hashable {
@@ -5080,6 +5232,10 @@ public struct Snapshot: Equatable, Hashable {
      * Whom we stay together with, or were asked to. See `Phone::stay`.
      */
     public var staying: [Staying]
+    /**
+     * What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+     */
+    public var pins: [Pin]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5129,7 +5285,10 @@ public struct Snapshot: Equatable, Hashable {
          */unreadCount: UInt32, parked: Parked?, 
         /**
          * Whom we stay together with, or were asked to. See `Phone::stay`.
-         */staying: [Staying] = []) {
+         */staying: [Staying] = [], 
+        /**
+         * What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+         */pins: [Pin] = []) {
         self.locked = locked
         self.triesLeft = triesLeft
         self.canLock = canLock
@@ -5156,6 +5315,7 @@ public struct Snapshot: Equatable, Hashable {
         self.unreadCount = unreadCount
         self.parked = parked
         self.staying = staying
+        self.pins = pins
     }
 
     
@@ -5199,7 +5359,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 unread: FfiConverterSequenceString.read(from: &buf), 
                 unreadCount: FfiConverterUInt32.read(from: &buf), 
                 parked: FfiConverterOptionTypeParked.read(from: &buf), 
-                staying: FfiConverterSequenceTypeStaying.read(from: &buf)
+                staying: FfiConverterSequenceTypeStaying.read(from: &buf), 
+                pins: FfiConverterSequenceTypePin.read(from: &buf)
         )
     }
 
@@ -5230,6 +5391,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.unreadCount, into: &buf)
         FfiConverterOptionTypeParked.write(value.parked, into: &buf)
         FfiConverterSequenceTypeStaying.write(value.staying, into: &buf)
+        FfiConverterSequenceTypePin.write(value.pins, into: &buf)
     }
 }
 
@@ -6987,6 +7149,31 @@ fileprivate struct FfiConverterSequenceTypeLine: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePin: FfiConverterRustBuffer {
+    typealias SwiftType = [Pin]
+
+    public static func write(_ value: [Pin], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePin.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Pin] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Pin]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePin.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePlan: FfiConverterRustBuffer {
     typealias SwiftType = [Plan]
 
@@ -7159,6 +7346,16 @@ public func maxPhoto() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_max_photo(uniffiCallStatus
+    )
+})
+}
+/**
+ * The same for a photo on a pin.
+ */
+public func maxPinPhoto() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_max_pin_photo(uniffiCallStatus
     )
 })
 }
@@ -7405,6 +7602,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_max_photo() != 38618) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_max_pin_photo() != 16154) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_max_video() != 44626) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7483,6 +7683,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_hide_pin() != 47374) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_join_crowd() != 47345) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7532,6 +7735,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_photo() != 39196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_pin() != 7145) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_pin_photo() != 64139) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_plan() != 7763) {

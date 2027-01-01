@@ -87,6 +87,8 @@ impl Board {
         let Some(m) = self.posts.iter().find(|m| m.id() == *id).filter(|m| !self.is_mine(m)) else { return false };
         self.hidden.insert(m.author)
     }
+    /// The same, by who it is. False if it's us.
+    pub fn hide_all_of(&mut self, k: Key) -> bool { if self.is_me(&k) { return false; } self.hidden.insert(k); true }
 }
 /// The most common one, and of equals the first.
 pub fn loudest<T: std::hash::Hash + Eq + Copy>(all: impl Iterator<Item = T> + Clone) -> Option<T> {
@@ -98,7 +100,7 @@ pub fn loudest<T: std::hash::Hash + Eq + Copy>(all: impl Iterator<Item = T> + Cl
 fn time(m: &Msg) -> u64 { match m.body { Body::Post { at, .. } => at, _ => 0 } }
 /// Anyone in the crowd can open it.
 pub fn seal_post(m: &Msg, now: u64) -> Option<Vec<u8>> {
-    if !matches!(m.body, Body::Post { .. }) { return None; }
+    if !matches!(m.body, Body::Post { .. } | Body::Pin { .. } | Body::PinPart { .. }) { return None; }
     seal::seal(&postcard::to_stdvec(std::slice::from_ref(m)).ok()?, &[seal::Reader::Secret(seal::hash("murmur/public/v0", &[]))], now)
 }
 

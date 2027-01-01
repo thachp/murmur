@@ -518,6 +518,78 @@ fn one_phone_with_many_names_cannot_take_over_the_public_chat() {
     assert_eq!(still(&me), (40, 40), "coming back again and again gains nothing");
 }
 
+/// The plainest file that counts as a photo.
+fn jpeg(size: usize) -> Vec<u8> {
+    let part = |kind: u8, d: &[u8]| [&[0xff, kind], &((d.len() + 2) as u16).to_be_bytes()[..], d].concat();
+    let b = [&[0xff, 0xd8][..], &part(0xc0, &[8, 2, 0, 2, 0, 1, 1, 0x11, 0]), &part(0xda, &[1, 1, 0, 0, 63, 0]), &(0..size).map(|i| (i % 251) as u8).collect::<Vec<_>>(), &[0xff, 0xd9]].concat();
+    murmur::photo::strip(&b).unwrap()
+}
+#[test]
+fn pins_reach_strangers_with_their_photo_behind_everything_else() {
+    let t = now();
+    let mut v: Vec<Engine> = (0..3).map(|_| Engine::new(node())).collect();
+    let pic = jpeg(9000);
+    let (ok, out) = v[0].pin("best peaches".into(), (3, 4), &pic, t);
+    assert!(ok);
+    let id = v[0].pins.all().next().unwrap().id();
+    // One at a time.
+    assert!(!v[0].pin("plums".into(), (3, 4), &pic, t).0);
+    pass(&mut v, out.send, t);
+    assert!(v.iter().all(|e| e.pins.all().count() == 1) && v[2].pins.photo(&id).is_none());
+    for _ in 0..5 { let out = v[0].tick(t); pass(&mut v, out.send, t); }
+    assert!(v.iter().all(|e| e.pins.photo(&id).as_deref() == Some(&pic[..])));
+    // Someone who comes along later gets it, whatever the order.
+    let all = v[1].missing_from(&Default::default(), t);
+    let mut late = Engine::new(node());
+    for _ in 0..2 { for e in all.iter().rev() { late.take(e.clone(), t); } }
+    assert_eq!(late.pins.photo(&id), Some(pic.clone()));
+    // Behind the warnings and the public chat.
+    let post = Engine::new(node()).post("hi".into(), t).1.send.remove(0);
+    let shout = node().shout(police_at(t), t).unwrap();
+    for e in [&post, &shout] { late.take(e.clone(), t); }
+    let order = late.missing_from(&Default::default(), t);
+    assert!(order[0] == shout && order[1..3].contains(&post) && order.len() == 2 + all.len());
+    // Hidden while locked, and back after, even if it came meanwhile.
+    let p = late.lock();
+    assert_eq!(late.pins.all().count(), 0);
+    late.unlock(p, t);
+    assert_eq!(late.pins.photo(&id), Some(pic.clone()));
+    let mut locked = Engine::new(node());
+    let p = locked.lock();
+    for e in &all { locked.take(e.clone(), t); }
+    locked.unlock(p, t);
+    assert_eq!(locked.pins.photo(&id), Some(pic));
+    // Hiding one is only for us.
+    assert!(late.pins.hide(&id) && late.pins.all().count() == 0 && late.missing_from(&Default::default(), t).len() == order.len());
+    late.tick(t + 3 * 3600 + 1);
+    assert!(late.pins.photo(&id).is_none() && !late.pins.hide(&id));
+}
+#[test]
+fn one_phone_with_many_names_cannot_take_over_the_pins() {
+    let t = now();
+    let mut me = Engine::new(node());
+    let pin = |text: String| Engine::new(node()).pin(text, (0, 0), &[], t).1.send.remove(0);
+    for i in 0..20 { me.take_from(pin(format!("good {i}")), Some(i % 2), t); }
+    let passed: usize = (0..300).map(|i| me.take_from(pin(format!("buy {i}")), Some(3), t).send.len()).sum();
+    assert!(passed <= 10);
+    let good = me.pins.all().filter(|m| matches!(&m.body, Body::Pin { text, .. } if text.starts_with("good"))).count();
+    assert!(good == 20 && me.pins.all().count() == 60);
+    // A photo nobody announced isn't kept or passed on, nor one by someone else.
+    let mut a = Engine::new(node());
+    a.pin("real".into(), (0, 0), &jpeg(3000), t);
+    let id = a.pins.all().next().unwrap().id();
+    let fake = Engine::new(node()).board.sign(Body::PinPart { pin: id, n: 0, data: vec![1; 50] }, t);
+    let before = (me.have().len(), a.pins.have(&id));
+    let env = murmur::board::seal_post(&fake, t).unwrap();
+    assert!(me.take(env.clone(), t).send.is_empty() && me.have().len() == before.0);
+    assert!(a.take(env, t).send.is_empty() && a.pins.have(&id) == before.1);
+    // Nothing empty, endless, or from the future.
+    for b in [Body::Pin { text: " ".into(), square: (0, 0), at: t, pieces: 0, print: [0; 32] }, Body::Pin { text: "x".repeat(201), square: (0, 0), at: t, pieces: 0, print: [0; 32] }, Body::Pin { text: "x".into(), square: (0, 0), at: t, pieces: 9, print: [0; 32] }, Body::Pin { text: "x".into(), square: (0, 0), at: t + 7200, pieces: 0, print: [0; 32] }] {
+        let m = Engine::new(node()).board.sign(b, t);
+        assert!(!a.pins.receive_from(&m, None, t));
+    }
+}
+
 #[test]
 fn public_reactions_have_their_own_room_behind_public_messages() {
     let t = now();
@@ -604,6 +676,14 @@ fn what_was_saved_before_the_public_chat_still_opens() {
     let mut three = Engine::new(node());
     three.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
     assert_eq!(three.node.key(), k3);
+    // And from before pins.
+    #[derive(serde::Serialize)]
+    struct Old4 { node: Node, open: std::collections::HashSet<Id>, mine: std::collections::HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: murmur::board::Board, album: murmur::photo::Album, got: std::collections::HashMap<Id, std::collections::HashSet<Key>>, thanked: std::collections::HashSet<Id>, reacts: murmur::react::Reacts, cheers: murmur::react::Reacts }
+    let n = node(); let k4 = n.key();
+    let b = postcard::to_stdvec(&Old4 { node: n, open: Default::default(), mine: Default::default(), early: vec![], board: Default::default(), album: Default::default(), got: Default::default(), thanked: [[7; 32]].into(), reacts: Default::default(), cheers: Default::default() }).unwrap();
+    let mut four = Engine::new(node());
+    four.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
+    assert_eq!(four.node.key(), k4);
     let mut again = Engine::new(node());
     again.unlock(murmur_app::engine::Private::from_bytes(&e.private_bytes()).unwrap(), now());
     assert_eq!(again.node.key(), k);

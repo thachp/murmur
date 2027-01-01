@@ -426,6 +426,11 @@ void uniffi_murmur_phone_fn_method_phone_here(uint64_t ptr, RustBuffer place, do
 void uniffi_murmur_phone_fn_method_phone_hide(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_PIN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_PIN
+void uniffi_murmur_phone_fn_method_phone_hide_pin(uint64_t ptr, RustBuffer id, int8_t all, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_JOIN_CROWD
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_JOIN_CROWD
 void uniffi_murmur_phone_fn_method_phone_join_crowd(uint64_t ptr, RustBuffer crowd, RustBuffer name, RustCallStatus *_Nonnull out_status
@@ -509,6 +514,16 @@ RustBuffer uniffi_murmur_phone_fn_method_phone_parked_photo(uint64_t ptr, RustCa
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PHOTO
 RustBuffer uniffi_murmur_phone_fn_method_phone_photo(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN
+void uniffi_murmur_phone_fn_method_phone_pin(uint64_t ptr, RustBuffer text, RustBuffer at, RustBuffer jpeg, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN_PHOTO
+RustBuffer uniffi_murmur_phone_fn_method_phone_pin_photo(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PLAN
@@ -876,6 +891,12 @@ RustBuffer uniffi_murmur_phone_fn_func_looks(RustCallStatus *_Nonnull out_status
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
 uint32_t uniffi_murmur_phone_fn_func_max_photo(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PIN_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PIN_PHOTO
+uint32_t uniffi_murmur_phone_fn_func_max_pin_photo(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -1268,6 +1289,12 @@ uint16_t uniffi_murmur_phone_checksum_func_max_photo(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PIN_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PIN_PHOTO
+uint16_t uniffi_murmur_phone_checksum_func_max_pin_photo(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_VIDEO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_VIDEO
 uint16_t uniffi_murmur_phone_checksum_func_max_video(void
@@ -1424,6 +1451,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_hide(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_PIN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_PIN
+uint16_t uniffi_murmur_phone_checksum_method_phone_hide_pin(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_JOIN_CROWD
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_JOIN_CROWD
 uint16_t uniffi_murmur_phone_checksum_method_phone_join_crowd(void
@@ -1523,6 +1556,18 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_parked_photo(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PHOTO
 uint16_t uniffi_murmur_phone_checksum_method_phone_photo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PIN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PIN
+uint16_t uniffi_murmur_phone_checksum_method_phone_pin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PIN_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_PIN_PHOTO
+uint16_t uniffi_murmur_phone_checksum_method_phone_pin_photo(void
     
 );
 #endif

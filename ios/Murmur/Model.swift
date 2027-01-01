@@ -9,6 +9,8 @@ final class Model {
     var running = false
     var starting = false
     var tab = Tab.around
+    /// Photos on pins, once they're here.
+    var pinShots: [String: UIImage] = [:]
     /// Strangers' messages, only for those who ask for them. Warnings come in either way.
     var publicOn = UserDefaults.standard.bool(forKey: "publicOn") { didSet { UserDefaults.standard.set(publicOn, forKey: "publicOn") } }
     /// Came in to chat with people nearby, so chat begins in public, if that's on.
@@ -183,6 +185,12 @@ final class Model {
         if phone == nil { return Model.sunset }
         #endif
         return await act { try $0.photo(id: id) } ?? nil
+    }
+    func pinPhoto(_ id: String) async -> Data? {
+        #if DEBUG
+        if phone == nil { return Model.sunset }
+        #endif
+        return await act { try $0.pinPhoto(id: id) } ?? nil
     }
     /// The photo of where we parked.
     func parkedPhoto() async -> Data? {
@@ -453,6 +461,8 @@ extension Model {
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150, reacts: [Reaction(face: "👍", count: 3, mine: true, who: ["Leila", "Sara"]), Reaction(face: "❤️", count: 1, mine: false, who: ["Omid"])]),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)], unread: ["Omid"], unreadCount: 0, parked: ["parked", "car", "menu"].contains(show) ? Parked(place: Place(lat: 35.6905, lon: 51.3878), note: "Level 3, row C12", at: t - 5400, photo: true) : nil)
         if show == "streetsquiet" { now.alerts = [] }
+        func pin(_ id: String, _ text: String, _ east: Int32, _ north: Int32, _ photo: Bool, _ ago: UInt64, mine: Bool = false) -> Pin { Pin(id: id, from: mine ? "" : "Guest K7QJ", mine: mine, text: text, square: squareAt(lat: 35.6892, lon: 51.389, east: east, north: north)!, at: t - ago, photo: photo ? Photo(have: 5, of: 5, sending: 0, lost: false, video: false) : nil) }
+        now.pins = [pin("x", "Best peaches, $4", 2, 3, true, 240), pin("y", "Live music by the fountain", -2, 2, false, 900), pin("z", "Tiny book shop, go inside", -2, 2, true, 1800), pin("w", "Fresh bread until 5", -1, -3, false, 2400, mine: true)]
         if show == "alone" { (now.chat, now.alerts, now.plans) = ([], [], []) }
         tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds", "alone"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         if show == "film" {

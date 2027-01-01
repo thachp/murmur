@@ -7,6 +7,7 @@ extension Color {
     static let amber = Color(0xFFB224), onAmber = Color(0x1F1400)
     static let mint = Color(0x6FDDA6)
     static let sky = Color(0x7CC4FF), onSky = Color(0x071625)
+    static let lilac = Color(0xC7A6FF)
     static let coral = Color(0xFF6B5E), onCoral = Color(0x1C0603)
 }
 

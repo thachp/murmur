@@ -718,6 +718,29 @@ fn jpeg(size: usize) -> Vec<u8> {
     [&[0xff, 0xd8][..], &part(0xe1, b"Exif GPS 35.68 51.38"), &part(0xc0, &[8, 2, 0, 2, 0, 1, 1, 0x11, 0]), &part(0xda, &[1, 1, 0, 0, 63, 0]), &(0..size).map(|i| (i % 251) as u8).collect::<Vec<_>>(), &[0xff, 0xd9]].concat()
 }
 #[test]
+fn pins_show_up_for_strangers_without_a_name_and_can_be_hidden() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    let at = Square { x: 7, y: -3 };
+    assert!(v[0].p.pin(" ".into(), at, None).is_err() && v[0].p.pin("x".repeat(300), at, None).is_err() && v[0].p.pin("x".into(), at, Some(vec![1, 2, 3])).is_err());
+    assert!(v[0].p.pin("x".into(), at, Some(jpeg(max_pin_photo() as usize))).is_err());
+    v[0].p.pin("Best peaches, $4".into(), at, Some(jpeg(6000))).unwrap();
+    until("pinned", || v.iter().all(|a| a.see().pins.len() == 1));
+    let p = v[1].see().pins[0].clone();
+    assert!(p.text == "Best peaches, $4" && p.square == at && !p.mine && p.from.starts_with("Guest ") && v[0].see().pins[0].mine);
+    until("its photo", || v[2].p.pin_photo(v[2].see().pins[0].id.clone()).unwrap().is_some());
+    let got = v[2].p.pin_photo(p.id.clone()).unwrap().unwrap();
+    assert!(!got.windows(3).any(|w| w == b"GPS"));
+    assert!(v.iter().all(|a| a.e.buzzes.lock().unwrap().is_empty() && a.see().alerts.is_empty()));
+    // Just that one, or everything from them.
+    v[1].p.hide_pin(p.id.clone(), false).unwrap();
+    until("hidden", || v[1].see().pins.is_empty() && v[2].see().pins.len() == 1);
+    v[0].p.post("hello".into(), None).unwrap();
+    until("posted", || v[1].see().posts.len() == 1 && v[2].see().posts.len() == 1);
+    v[2].p.hide_pin(p.id, true).unwrap();
+    until("all hidden", || v[2].see().pins.is_empty() && v[2].see().posts.is_empty());
+}
+#[test]
 fn photos_reach_only_whom_they_are_for_and_carry_no_place() {
     let (_rt, v) = room(3, 2);
     until("connected", || v.iter().all(|a| a.see().near == 2));

@@ -67,8 +67,7 @@ import java.io.ByteArrayOutputStream
 class Shot(val file: ByteArray, val image: Bitmap, val video: Boolean = false, val cut: Boolean = false)
 
 /** Drawn anew at a small size, so nothing else in the file comes along. The core strips it again. */
-private fun shrink(from: Bitmap, turn: Matrix): Shot? {
-    val most = maxPhoto().toInt()
+private fun shrink(from: Bitmap, turn: Matrix, most: Int): Shot? {
     for ((side, quality) in listOf(960 to 50, 800 to 45, 800 to 30, 640 to 40, 640 to 25, 480 to 30, 360 to 30, 240 to 20)) {
         val s = minOf(1f, side.toFloat() / maxOf(from.width, from.height))
         val m = Matrix(turn).apply { postScale(s, s) }
@@ -82,7 +81,7 @@ private fun shrink(from: Bitmap, turn: Matrix): Shot? {
     }
     return null
 }
-private fun shrink(c: Context, at: Uri): Shot? {
+private fun shrink(c: Context, at: Uri, most: Int): Shot? {
     val b = c.contentResolver.openInputStream(at)?.use { it.readBytes() } ?: return null
     // Its size first, so a huge picture is never opened whole.
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -101,12 +100,12 @@ private fun shrink(c: Context, at: Uri): Shot? {
         7 -> { turn.setRotate(-90f); turn.postScale(-1f, 1f) }
         8 -> turn.setRotate(-90f)
     }
-    return shrink(image, turn)
+    return shrink(image, turn, most)
 }
 
-/** The button in the text box. `name`: written out, where it isn't in one. Only photos there. */
+/** The button in the text box. `name`: written out, where it isn't in one. Only photos there. `most`: bytes, if not as much as to someone we've met. */
 @Composable
-fun Attach(name: String? = null, took: (Shot) -> Unit) {
+fun Attach(name: String? = null, most: Int = maxPhoto().toInt(), took: (Shot) -> Unit) {
     val c = LocalContext.current
     val now by rememberUpdatedState(took)
     var asking by remember { mutableStateOf(false) }
@@ -133,7 +132,7 @@ fun Attach(name: String? = null, took: (Shot) -> Unit) {
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { at ->
         if (at == null) return@rememberLauncherForActivityResult
-        if (c.contentResolver.getType(at)?.startsWith("video/") == true) useFilm(at) else use { shrink(c.applicationContext, at) }
+        if (c.contentResolver.getType(at)?.startsWith("video/") == true) useFilm(at) else use { shrink(c.applicationContext, at, most) }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) snapping = true else Model.say("Turn on the camera for Crowdhum in Settings.") }
     // Without the microphone it's recorded without sound.
@@ -158,7 +157,7 @@ fun Attach(name: String? = null, took: (Shot) -> Unit) {
     if (filming) Filming({ filming = false }) { f -> filming = false; useFilm(Uri.fromFile(f)) { f.delete() } }
     if (snapping) Shutter({ snapping = false }) { image, turned ->
         snapping = false
-        use { shrink(image, Matrix().apply { setRotate(turned.toFloat()) }) }
+        use { shrink(image, Matrix().apply { setRotate(turned.toFloat()) }, most) }
     }
 }
 

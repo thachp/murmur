@@ -45,6 +45,7 @@ import org.maplibre.android.style.layers.PropertyFactory.*
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.*
+import uniffi.murmur_phone.Pin
 import uniffi.murmur_phone.*
 import java.io.File
 import java.io.IOException
@@ -280,7 +281,7 @@ private fun YourMaps(here: Location, close: () -> Unit) = Over("Your maps", clos
 /** Streets with the warning squares on top. `height`: null to fill the screen, with the title and the rest over it. `picked`: the marked square. `hold`: null if this map only shows it, closer in. */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int?, hold: ((Spot) -> Unit)?, car: uniffi.murmur_phone.Place? = null, center: Int = 0, tap: (Spot) -> Unit) = key(area.id) {
+fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int?, hold: ((Spot) -> Unit)?, car: uniffi.murmur_phone.Place? = null, pins: Map<Spot, List<Pin>> = mapOf(), center: Int = 0, tap: (Spot) -> Unit) = key(area.id) {
     val c = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val drawer = remember {
@@ -288,7 +289,7 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
         MapLibre.getInstance(c)
         // Everything it needs is on the phone.
         MapLibre.setConnected(false)
-        Drawer(here)
+        Drawer(here, c.resources.displayMetrics.density)
     }
     val now by rememberUpdatedState(tap)
     val held by rememberUpdatedState(hold)
@@ -317,7 +318,7 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
         onDispose { owner.lifecycle.removeObserver(watch); drawer.map = null; stop(); view.onDestroy() }
     }
     Box((if (height == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp))).semantics { contentDescription = "Street map. Hold a place to warn about it" }) {
-        AndroidView({ view }, Modifier.fillMaxSize()) { drawer.draw(here, marks, picked, car) }
+        AndroidView({ view }, Modifier.fillMaxSize()) { drawer.draw(here, marks, picked, car, pins, pins.values.flatten().mapNotNull { p -> PinShots.all[p.id]?.let { p.id to it } }.toMap()) }
         for ((s, a) in marks) key(a.id, a.sure) {
             // Where it is on the screen, once the map is there.
             var at by remember { mutableStateOf<IntOffset?>(null) }
@@ -334,7 +335,11 @@ fun Credit(modifier: Modifier = Modifier) = Box(modifier.background(Ink.copy(alp
 @Composable
 fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, what: String, tap: () -> Unit) = Box(Modifier.size(46.dp).clip(CircleShape).background(Ink.copy(alpha = 0.85f)).clickable(role = Role.Button, onClick = tap).semantics { contentDescription = what }, Alignment.Center) { Icon(icon, null, tint = Sky) }
 
-private class Drawer(private var here: Location) {
+private class Drawer(private var here: Location, private val density: Float) {
+    private var pins: Map<Spot, List<Pin>> = mapOf()
+    private var shots: Map<String, android.graphics.Bitmap> = mapOf()
+    private val nice = GeoJsonSource("pins")
+    private val drawn = mutableSetOf<String>()
     var map: MapLibreMap? = null
     private var ready = false
     private var marks: Map<Spot, Alert> = mapOf()
@@ -356,7 +361,7 @@ private class Drawer(private var here: Location) {
     }
 
     fun dress(style: Style) {
-        for (s in listOf(grid, squares, edges, you, chosen, parked)) style.addSource(s)
+        for (s in listOf(grid, squares, edges, you, chosen, parked, nice)) style.addSource(s)
         val sure = eq(get("sure"), literal(true)); val unsure = eq(get("sure"), literal(false))
         fun names(id: String, on: org.maplibre.android.style.expressions.Expression, color: String) = SymbolLayer(id, "squares").withFilter(on).withProperties(textField(get("name")), textFont(arrayOf("noto")), textSize(13f), textColor(color), textAllowOverlap(true), textIgnorePlacement(true))
         for (l in listOf(
@@ -364,6 +369,8 @@ private class Drawer(private var here: Location) {
             // A tint, so the streets under it stay readable.
             FillLayer("chosen", "chosen").withProperties(fillColor("#FFB224"), fillOpacity(0.3f)),
             LineLayer("chosen-edge", "chosen").withProperties(lineColor("#FFB224"), lineWidth(3f)),
+            // Under the warnings, which matter more.
+            SymbolLayer("pins", "pins").withProperties(iconImage(get("icon")), iconAllowOverlap(true), iconIgnorePlacement(true)),
             FillLayer("sure", "squares").withFilter(sure).withProperties(fillColor(switchCase(eq(get("safe"), literal(true)), literal("#6FDDA6"), literal("#FFB224"))), fillOpacity(0.9f)),
             FillLayer("maybe", "squares").withFilter(unsure).withProperties(fillColor("#10141A"), fillOpacity(0.7f)),
             LineLayer("maybe-edge", "edges").withProperties(lineColor("#F2F4F7"), lineWidth(2f)),
@@ -374,16 +381,27 @@ private class Drawer(private var here: Location) {
             CircleLayer("dot", "you").withProperties(circleRadius(8f), circleColor("#7CC4FF"), circleStrokeColor("#10141A"), circleStrokeWidth(3f)),
         )) style.addLayer(l)
         ready = true
-        draw(here, marks, picked, car)
+        drawn.clear()
+        draw(here, marks, picked, car, pins, shots)
     }
-    fun draw(here: Location, marks: Map<Spot, Alert>, picked: Spot?, car: uniffi.murmur_phone.Place?) {
-        this.here = here; this.marks = marks; this.picked = picked; this.car = car
+    fun draw(here: Location, marks: Map<Spot, Alert>, picked: Spot?, car: uniffi.murmur_phone.Place?, pins: Map<Spot, List<Pin>>, shots: Map<String, android.graphics.Bitmap>) {
+        this.here = here; this.marks = marks; this.picked = picked; this.car = car; this.pins = pins; this.shots = shots
         if (!ready || map == null) return
         chosen.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(picked?.let { Feature.fromGeometry(outline(it)) })))
         squares.setGeoJson(FeatureCollection.fromFeatures(marks.map { (s, a) -> Feature.fromGeometry(outline(s)).apply { addBooleanProperty("sure", a.sure); addBooleanProperty("safe", a.danger == Danger.SAFE); addStringProperty("name", (a.danger?.short ?: "Go") + if (a.sure) "" else "?") } }))
         // Real dashes rather than the library's, which need more from the graphics chip.
         edges.setGeoJson(FeatureCollection.fromFeatures(marks.filter { !it.value.sure }.keys.flatMap { s -> outline(s).coordinates()[0].zipWithNext().flatMap { (a, b) -> dashes(a, b) } }))
         parked.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(car?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })))
+        map?.style?.let { style ->
+            nice.setGeoJson(FeatureCollection.fromFeatures(pins.map { (s, all) ->
+                val photo = all.firstNotNullOfOrNull { shots[it.id] }
+                val icon = "pin-${all.first().id}-${photo != null}-${all.size}"
+                if (drawn.add(icon)) style.addImage(icon, pinImage(photo, all.size - 1, density))
+                val at = middle(s)
+                // Beside a warning rather than behind it.
+                Feature.fromGeometry(Point.fromLngLat(at.longitude, at.latitude + if (s in marks) 0.0008 else 0.0)).apply { addStringProperty("icon", icon) }
+            }))
+        }
         you.setGeoJson(Point.fromLngLat(here.longitude, here.latitude))
         val r = 12
         grid.setGeoJson(FeatureCollection.fromFeatures((-r..r + 1).flatMap { i -> listOf(listOf(Spot(i, -r), Spot(i, r + 1)), listOf(Spot(-r, i), Spot(r + 1, i))) }.map { Feature.fromGeometry(LineString.fromLngLats(it.map(::corner))) }))

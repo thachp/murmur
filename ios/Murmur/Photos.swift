@@ -13,9 +13,8 @@ struct Shot: Equatable {
 }
 
 /// Drawn anew at a small size, so nothing else in the file comes along. The core strips it again.
-func shrink(_ file: Data) -> Shot? {
+func shrink(_ file: Data, most: Int = Int(maxPhoto())) -> Shot? {
     guard let from = CGImageSourceCreateWithData(file as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-    let most = Int(maxPhoto())
     for (side, quality) in [(960, 0.5), (800, 0.45), (800, 0.3), (640, 0.4), (640, 0.25), (480, 0.3), (360, 0.3), (240, 0.2)] {
         guard let small = thumbnail(from, side) else { return nil }
         let f = UIGraphicsImageRendererFormat()
@@ -35,6 +34,8 @@ struct Attach: View {
     @Environment(Model.self) private var model
     /// Written out, where it isn't in a text box. Only photos there.
     var name: String?
+    /// Most bytes, if not as much as to someone we've met.
+    var most = Int(maxPhoto())
     let took: (Shot) -> Void
     @State private var choosing = false
     /// One value for both, or the camera opens with what was chosen the time before.
@@ -76,7 +77,8 @@ struct Attach: View {
     private func use(_ load: @escaping () async -> Data?) async {
         busy = true
         defer { busy = false }
-        guard let d = await load(), let s = await Task.detached(operation: { shrink(d) }).value else { return model.say("That photo can't be used. Try another.") }
+        let most = most
+        guard let d = await load(), let s = await Task.detached(operation: { shrink(d, most: most) }).value else { return model.say("That photo can't be used. Try another.") }
         took(s)
     }
     private func use(film: @escaping () async -> URL?) async {

@@ -378,6 +378,8 @@ impl Session {
     pub fn post(&mut self, text: String, re: Option<Id>) -> bool { let (ok, out) = self.engine.post_answer(text, re, now()); self.done(out); ok }
     /// React to a chat message. 0 takes it back. False if the message is gone.
     pub fn react(&mut self, of: Id, kind: u8) -> bool { let out = self.engine.react(of, kind, now()); out.map(|o| self.done(o)).is_some() }
+    /// Point something out on the map to anyone in the crowd. See `Engine::pin`.
+    pub fn pin(&mut self, text: String, square: (i16, i16), jpeg: &[u8]) -> bool { let (ok, out) = self.engine.pin(text, square, jpeg, now()); self.done(out); ok }
     pub fn cheer(&mut self, of: Id, kind: u8) -> Result<(), NoCheer> { let out = self.engine.cheer(of, kind, now())?; self.done(out); Ok(()) }
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.

@@ -871,6 +871,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_max_photo(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_max_pin_photo(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_max_video(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_new_crowd_code(
@@ -923,6 +925,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_hide_pin(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_join_crowd(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_keep_parked(
@@ -956,6 +960,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_parked_photo(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_photo(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_pin(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_pin_photo(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_plan(
     ): Int
@@ -1109,6 +1117,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_hide_pin(`ptr`: Long,`id`: RustBuffer.ByValue,`all`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_join_crowd(`ptr`: Long,`crowd`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_keep_parked(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1142,6 +1152,10 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_phone_parked_photo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_photo(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_method_phone_pin(`ptr`: Long,`text`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`jpeg`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_pin_photo(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_plan(`ptr`: Long,`p`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1288,6 +1302,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_func_looks(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_max_photo(uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_murmur_phone_fn_func_max_pin_photo(uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_murmur_phone_fn_func_max_video(uniffi_out_err: Pointer, 
     ): Int
@@ -1462,6 +1478,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_max_photo() and 0xFFFF) != 38618) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_max_pin_photo() and 0xFFFF) != 16154) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_max_video() and 0xFFFF) != 44626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1540,6 +1559,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide() and 0xFFFF) != 20933) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_hide_pin() and 0xFFFF) != 47374) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_join_crowd() and 0xFFFF) != 47345) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1589,6 +1611,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 39196) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_pin() and 0xFFFF) != 7145) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_pin_photo() and 0xFFFF) != 64139) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_plan() and 0xFFFF) != 7763) {
@@ -3801,6 +3829,11 @@ public interface PhoneInterface {
     fun `hide`(`id`: kotlin.String)
     
     /**
+     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+     */
+    fun `hidePin`(`id`: kotlin.String, `all`: kotlin.Boolean)
+    
+    /**
      * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
      * the same signals in several crowds tell whoever is in two of them that it's the same phone.
      */
@@ -3885,6 +3918,17 @@ public interface PhoneInterface {
      * The photo or video in this message, or None while it isn't all here.
      */
     fun `photo`(`id`: kotlin.String): kotlin.ByteArray?
+    
+    /**
+     * Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
+     * It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+     */
+    fun `pin`(`text`: kotlin.String, `at`: Square, `jpeg`: kotlin.ByteArray?)
+    
+    /**
+     * The photo with it, or None while it isn't all here.
+     */
+    fun `pinPhoto`(`id`: kotlin.String): kotlin.ByteArray?
     
     fun `plan`(`p`: NewPlan)
     
@@ -4271,6 +4315,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+     */
+    @Throws(Oops::class)override fun `hidePin`(`id`: kotlin.String, `all`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_hide_pin(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`all`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
      * the same signals in several crowds tell whoever is in two of them that it's the same phone.
      */
@@ -4563,6 +4625,44 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     callWithHandle {
     uniffiRustCallWithError(Oops) { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_phone_photo(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
+     * It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+     */
+    @Throws(Oops::class)override fun `pin`(`text`: kotlin.String, `at`: Square, `jpeg`: kotlin.ByteArray?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_pin(
+        it,
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterTypeSquare.lower(`at`),
+        FfiConverterOptionalByteArray.lower(`jpeg`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The photo with it, or None while it isn't all here.
+     */
+    @Throws(Oops::class)override fun `pinPhoto`(`id`: kotlin.String): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_pin_photo(
         it,
         
         FfiConverterString.lower(`id`),_status)
@@ -6905,6 +7005,81 @@ public object FfiConverterTypePhoto: FfiConverterRustBuffer<Photo> {
 
 
 /**
+ * Something nice at a place, from anyone in the crowd. Nobody confirmed it.
+ */
+data class Pin (
+    var `id`: kotlin.String
+    , 
+    /**
+     * Empty if it's ours. Otherwise a name like in the public chat.
+     */
+    var `from`: kotlin.String
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    /**
+     * May be empty if there's a photo.
+     */
+    var `text`: kotlin.String
+    , 
+    var `square`: Square
+    , 
+    var `at`: kotlin.ULong
+    , 
+    /**
+     * Ask for it with `Phone::pin_photo`.
+     */
+    var `photo`: Photo?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePin: FfiConverterRustBuffer<Pin> {
+    override fun read(buf: ByteBuffer): Pin {
+        return Pin(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeSquare.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalTypePhoto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Pin) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterTypeSquare.allocationSize(value.`square`) +
+            FfiConverterULong.allocationSize(value.`at`) +
+            FfiConverterOptionalTypePhoto.allocationSize(value.`photo`)
+    )
+
+    override fun write(value: Pin, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterTypeSquare.write(value.`square`, buf)
+            FfiConverterULong.write(value.`at`, buf)
+            FfiConverterOptionalTypePhoto.write(value.`photo`, buf)
+    }
+}
+
+
+
+/**
  * An exact place, as opposed to a square.
  */
 data class Place (
@@ -7326,6 +7501,11 @@ data class Snapshot (
      * Whom we stay together with, or were asked to. See `Phone::stay`.
      */
     var `staying`: List<Staying> = listOf() 
+    , 
+    /**
+     * What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+     */
+    var `pins`: List<Pin> = listOf() 
     
 ){
     
@@ -7368,6 +7548,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterUInt.read(buf),
             FfiConverterOptionalTypeParked.read(buf),
             FfiConverterSequenceTypeStaying.read(buf),
+            FfiConverterSequenceTypePin.read(buf),
         )
     }
 
@@ -7397,7 +7578,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceString.allocationSize(value.`unread`) +
             FfiConverterUInt.allocationSize(value.`unreadCount`) +
             FfiConverterOptionalTypeParked.allocationSize(value.`parked`) +
-            FfiConverterSequenceTypeStaying.allocationSize(value.`staying`)
+            FfiConverterSequenceTypeStaying.allocationSize(value.`staying`) +
+            FfiConverterSequenceTypePin.allocationSize(value.`pins`)
     )
 
     override fun write(value: Snapshot, buf: ByteBuffer) {
@@ -7427,6 +7609,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterUInt.write(value.`unreadCount`, buf)
             FfiConverterOptionalTypeParked.write(value.`parked`, buf)
             FfiConverterSequenceTypeStaying.write(value.`staying`, buf)
+            FfiConverterSequenceTypePin.write(value.`pins`, buf)
     }
 }
 
@@ -9257,6 +9440,34 @@ public object FfiConverterSequenceTypeLine: FfiConverterRustBuffer<List<Line>> {
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypePin: FfiConverterRustBuffer<List<Pin>> {
+    override fun read(buf: ByteBuffer): List<Pin> {
+        val len = buf.getInt()
+        return List<Pin>(len) {
+            FfiConverterTypePin.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Pin>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePin.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Pin>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePin.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     override fun read(buf: ByteBuffer): List<Plan> {
         val len = buf.getInt()
@@ -9455,6 +9666,19 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
             return FfiConverterUInt.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_murmur_phone_fn_func_max_photo(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The same for a photo on a pin.
+         */ fun `maxPinPhoto`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_max_pin_photo(
     
         _status)
 }

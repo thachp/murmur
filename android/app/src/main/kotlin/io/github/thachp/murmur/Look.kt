@@ -159,8 +159,8 @@ fun HoldToWipe() {
 
 /** A question with one or more dangerous answers. */
 @Composable
-fun Ask(text: String, vararg answers: Pair<String, () -> Unit>, close: () -> Unit) = AlertDialog(close, containerColor = Panel, text = { Say(text, 16, Paper) },
-    confirmButton = { Column(horizontalAlignment = Alignment.End) { answers.forEach { (t, f) -> Link(t, Coral) { close(); f() } }; Link("Cancel", tap = close) } })
+fun Ask(text: String, vararg answers: Pair<String, () -> Unit>, ink: Color = Coral, close: () -> Unit) = AlertDialog(close, containerColor = Panel, text = { Say(text, 16, Paper) },
+    confirmButton = { Column(horizontalAlignment = Alignment.End) { answers.forEach { (t, f) -> Link(t, ink) { close(); f() } }; Link("Cancel", tap = close) } })
 
 @Composable
 fun Flock(size: Int) = Image(painterResource(R.drawable.flock), null, Modifier.size(size.dp).graphicsLayer(scaleX = 1.6f, scaleY = 1.6f))
