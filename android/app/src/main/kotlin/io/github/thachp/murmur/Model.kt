@@ -114,10 +114,6 @@ object Model {
     /** Get the street map here without being asked. */
     var saveMaps by mutableStateOf(true)
         private set
-    /** What we speak when typing by voice. */
-    var tongue by mutableStateOf(Tongue.EN)
-        private set
-    fun speak(t: Tongue) { tongue = t; settings.edit().putString("tongue", t.code).apply() }
     /** Has held the map once, so no more tips about it. */
     var heldMap by mutableStateOf(false)
         private set
@@ -150,7 +146,6 @@ object Model {
         saveMaps = settings.getBoolean("saveMaps", true)
         messageAlerts = settings.getBoolean("messageAlerts", true)
         heldMap = settings.getBoolean("heldMap", false)
-        tongue = Tongue.of(settings.getString("tongue", null)) ?: Tongue.usual
         introduced = settings.getBoolean("introduced", false)
         agreed = settings.getBoolean("agreed", false)
         publicOn = settings.getBoolean("publicOn", false)

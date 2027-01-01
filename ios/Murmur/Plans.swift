@@ -119,7 +119,7 @@ struct NewPlanSheet: View {
                 Section {
                     HStack(spacing: 4) {
                         TextField(model.highRisk ? "What, e.g. silent vigil" : "What, e.g. watch the fireworks", text: $what)
-                        Mic(ear: ear, on: ear.doing != .writing, words: fill).accessibilityHint(model.tongue == .en ? "Say the whole plan: what, when and where" : "Say what it is")
+                        Mic(ear: ear, on: ear.doing != .writing, words: fill).accessibilityHint("Say the whole plan: what, when and where")
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 8))
                 } footer: { Text(hint) }
@@ -157,13 +157,11 @@ struct NewPlanSheet: View {
         switch ear.doing {
         case .listening: "Listening. Tap again when you're done."
         case .writing: "Writing it down."
-        case .nothing: !heard.isEmpty ? "Heard: \"\(heard)\" Check it below." : model.tongue != .en ? "Or tap the mic and say what it is in \(model.tongue.name). Fill in when and where below." : model.highRisk ? "Or tap the mic and say it all: \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" : "Or tap the mic and say it all: \"Watch the fireworks by the river at 9, meet under the clock tower\""
+        case .nothing: !heard.isEmpty ? "Heard: \"\(heard)\" Check it below." : model.highRisk ? "Or tap the mic and say it all: \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" : "Or tap the mic and say it all: \"Watch the fireworks by the river at 9, meet under the clock tower\""
         }
     }
     /// Only what was said. The rest stays as it was.
     private func fill(_ said: String) {
-        // When and where are only picked out of English.
-        guard model.tongue == .en else { heard = said; what = said; return }
         let cal = Calendar.current, now = Date.now, c = cal.dateComponents([.weekday, .hour, .minute], from: now)
         let p = hearPlan(said: said, weekday: UInt32(((c.weekday ?? 2) + 5) % 7), minute: UInt32((c.hour ?? 0) * 60 + (c.minute ?? 0)))
         heard = said
