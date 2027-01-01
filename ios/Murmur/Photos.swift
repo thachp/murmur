@@ -37,8 +37,9 @@ struct Attach: View {
     var name: String?
     let took: (Shot) -> Void
     @State private var choosing = false
-    @State private var snapping = false
-    @State private var filming = false
+    /// One value for both, or the camera opens with what was chosen the time before.
+    private enum Camera: String, Identifiable { case photo, film; var id: Self { self } }
+    @State private var camera: Camera?
     @State private var item: PhotosPickerItem?
     @State private var busy = false
     var body: some View {
@@ -58,9 +59,9 @@ struct Attach: View {
             if i.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) { Task { await use(film: { try? await i.loadTransferable(type: Picked.self)?.at }) } }
             else { Task { await use { try? await i.loadTransferable(type: Data.self) } } }
         }
-        .fullScreenCover(isPresented: $snapping) {
-            Shutter(film: filming) { image, film in
-                snapping = false
+        .fullScreenCover(item: $camera) { kind in
+            Shutter(film: kind == .film) { image, film in
+                camera = nil
                 if let film { Task { await use(film: { film }) } }
                 else if let image { Task { await use { image.jpegData(compressionQuality: 0.9) } } }
             }
@@ -69,7 +70,7 @@ struct Attach: View {
     }
     private func snap(film: Bool) {
         Task {
-            if await AVCaptureDevice.requestAccess(for: .video) { (filming, snapping) = (film, true) } else { model.say("Turn on the camera for Crowdhum in Settings.") }
+            if await AVCaptureDevice.requestAccess(for: .video) { camera = film ? .film : .photo } else { model.say("Turn on the camera for Crowdhum in Settings.") }
         }
     }
     private func use(_ load: @escaping () async -> Data?) async {
