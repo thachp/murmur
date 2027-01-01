@@ -386,6 +386,12 @@ can what's heard behind it. Older versions can't show them, and laptops only say
 
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
+## Trying it alone
+
+"Try it alone, with pretend friends" on the first screen starts a demo for one phone. Three pretend friends and a stranger write, warn,
+plan, answer, confirm what you warn about, and walk over when you look for them. They run inside your phone on a pretend radio, so
+it's the real app, but nobody else is reached and nothing is saved except a street map. A blue bar says it's a demo until you end it.
+
 ## Rules, reports and rude words
 
 The phone apps ask everyone to agree to a few rules before they start. They're under About too.

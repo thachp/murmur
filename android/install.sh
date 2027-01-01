@@ -28,5 +28,5 @@ if [ "$("$ANDROID_HOME/platform-tools/adb" devices | grep -c 'device$')" != 1 ];
     echo "To install it, plug in one Android phone, unlock it, and run this again."; exit 0
 fi
 "$ANDROID_HOME/platform-tools/adb" install -r "$apk"
-"$ANDROID_HOME/platform-tools/adb" shell monkey -p io.github.thachp.murmur -c android.intent.category.LAUNCHER 1 >/dev/null
+"$ANDROID_HOME/platform-tools/adb" shell monkey -p dev.crowdhum -c android.intent.category.LAUNCHER 1 >/dev/null
 echo "Installed and opened."

@@ -2,7 +2,7 @@
 # Opens the app on a simulated iPhone, screen by screen, and takes pictures.
 # Also starts the real core once and checks that it keeps running.
 set -eu
-app=$1; id=io.github.thachp.murmur
+app=$1; id=dev.crowdhum
 mkdir -p pictures
 phone=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys

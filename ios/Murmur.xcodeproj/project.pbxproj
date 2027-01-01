@@ -226,7 +226,7 @@
 					"-framework",
 					SystemConfiguration,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.thachp.murmur;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.crowdhum;
 				PRODUCT_MODULE_NAME = Murmur;
 				PRODUCT_NAME = murmur;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -275,7 +275,7 @@
 					"-framework",
 					SystemConfiguration,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.thachp.murmur;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.crowdhum;
 				PRODUCT_MODULE_NAME = Murmur;
 				PRODUCT_NAME = murmur;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -7,7 +7,7 @@ android {
     namespace = "io.github.thachp.murmur"
     compileSdk = 36
     defaultConfig {
-        applicationId = "io.github.thachp.murmur"
+        applicationId = "dev.crowdhum"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
