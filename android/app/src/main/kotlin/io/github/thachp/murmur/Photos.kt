@@ -101,9 +101,9 @@ private fun shrink(c: Context, at: Uri): Shot? {
     return shrink(image, turn)
 }
 
-/** The button in the text box. */
+/** The button in the text box. `name`: written out, where it isn't in one. */
 @Composable
-fun Attach(took: (Shot) -> Unit) {
+fun Attach(name: String? = null, took: (Shot) -> Unit) {
     val c = LocalContext.current
     val now by rememberUpdatedState(took)
     var asking by remember { mutableStateOf(false) }
@@ -121,8 +121,9 @@ fun Attach(took: (Shot) -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { at -> if (at != null) use { shrink(c.applicationContext, at) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) snapping = true else Model.say("Turn on the camera for Crowdhum in Settings.") }
     val has = remember { c.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
-    Box(Modifier.size(width = 40.dp, height = 50.dp).clip(CircleShape).clickable(!busy, role = Role.Button) { asking = true }.semantics { contentDescription = "Send a photo" }, Alignment.Center) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), Quiet) else Icon(Icons.Filled.PhotoIcon, null, Modifier.size(26.dp), Quiet)
+    Box(if (name != null) Modifier.fillMaxWidth() else Modifier.size(width = 40.dp, height = 50.dp).clip(CircleShape).clickable(!busy, role = Role.Button) { asking = true }.semantics { contentDescription = "Send a photo" }, Alignment.Center) {
+        if (name != null) Big(if (busy) "One moment..." else name, Raised, Paper, on = !busy) { asking = true }
+        else if (busy) CircularProgressIndicator(Modifier.size(22.dp), Quiet) else Icon(Icons.Filled.PhotoIcon, null, Modifier.size(26.dp), Quiet)
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
             if (has) DropdownMenuItem({ Say("Take a photo", 16, Paper, bold = true) }, { asking = false; if (c.may(Manifest.permission.CAMERA)) snapping = true else ask.launch(Manifest.permission.CAMERA) })
             DropdownMenuItem({ Say("Choose a photo", 16, Paper, bold = true) }, {

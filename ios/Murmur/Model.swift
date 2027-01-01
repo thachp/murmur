@@ -66,7 +66,7 @@ final class Model {
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
 
-    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], touching: [], together: nil, seeking: nil, sought: [], chat: [], posts: [], alerts: [], plans: [], unread: [], unreadCount: 0)
+    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], touching: [], together: nil, seeking: nil, sought: [], chat: [], posts: [], alerts: [], plans: [], unread: [], unreadCount: 0, parked: nil)
 
     init() {
         Model.shown = self
@@ -175,6 +175,13 @@ final class Model {
         if phone == nil { return Model.sunset }
         #endif
         return await act { try $0.photo(id: id) } ?? nil
+    }
+    /// The photo of where we parked.
+    func parkedPhoto() async -> Data? {
+        #if DEBUG
+        if phone == nil { return Model.sunset }
+        #endif
+        return await act { try $0.parkedPhoto() } ?? nil
     }
     /// To another crowd, with the people we've met. False if it didn't work.
     /// nil: back to the open crowd.
@@ -364,8 +371,9 @@ extension Model {
                      Alert(id: "h", danger: .help, square: squareAt(lat: 35.6892, lon: 51.389, east: 1, north: -1), sure: false, text: "", from: "Leila", at: t - 20, backed: false),
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150),
-                    Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)], unread: ["Omid"], unreadCount: 0)
+                    Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)], unread: ["Omid"], unreadCount: 0, parked: show == "parked" ? Parked(place: Place(lat: 35.6905, lon: 51.3878), note: "Level 3, row C12", at: t - 5400, photo: true) : nil)
         tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
+        if show == "shared" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "I parked here: Level 3, row C12", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878))) }
         running = true
         // To see things arrive.
         if show == "live" { Task {

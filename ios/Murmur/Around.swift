@@ -64,11 +64,11 @@ struct Around: View {
                     if let here = position.here {
                         let on = streets.here(here)
                         if let on {
-                            StreetMap(area: on.area, here: here, marks: marks, picked: chosen, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
+                            StreetMap(area: on.area, here: here, marks: marks, picked: chosen, car: car, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
                                 .id(on.area.id).frame(height: 380).clipShape(.rect(cornerRadius: 14))
                                 .overlay(alignment: .topTrailing) { Button { center += 1 } label: { Image(systemName: "location.fill").frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }.accessibilityLabel("Back to where you are").padding(8) }
                                 .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
-                        } else { Grid7(marks: marks, picked: chosen, hold: warn) { chosen = $0 } }
+                        } else { Grid7(marks: marks, picked: chosen, car: car.flatMap { p in position.cell.map { Spot(east: Int((p.lon * 1000).rounded(.down)) - $0.east, north: Int((p.lat * 1000).rounded(.down)) - $0.north) } }, hold: warn) { chosen = $0 } }
                         HStack(alignment: .top) {
                             Text(chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + ". Hold it to warn" } ?? "Hold a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
                             Spacer()
@@ -80,6 +80,8 @@ struct Around: View {
                     } else { place }
                     if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                     ForEach(model.now.alerts) { a in AlertRow(a: a, away: a.square.flatMap(position.away)) }
+                    // A place only you need, and it says a lot about you.
+                    if !model.highRisk { ParkedCard(position: position) }
                 }
                 .padding(16)
             }
@@ -94,6 +96,7 @@ struct Around: View {
         }
         #endif
     }
+    private var car: Place? { model.highRisk ? nil : model.now.parked?.place }
     private func warn(_ s: Spot) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         (chosen, warning) = (s, s)
@@ -235,6 +238,8 @@ struct YourMaps: View {
 /// You in the middle, three squares each way.
 struct Grid7: View {
     let marks: [Spot: Alert], picked: Spot?
+    /// Where we parked.
+    var car: Spot?
     var hold: ((Spot) -> Void)?
     let tap: (Spot) -> Void
     var body: some View {
@@ -252,6 +257,7 @@ struct Grid7: View {
                 if let a, !a.sure { RoundedRectangle(cornerRadius: 6).stroke(Color.quiet, style: .init(lineWidth: 1.5, dash: [4, 3])) }
                 if picked == s { RoundedRectangle(cornerRadius: 6).stroke(Color.sky, lineWidth: 3) }
                 if let d = a?.danger { Image(systemName: d.icon).foregroundStyle(a?.sure == true ? Color.onAmber : Color.quiet) }
+                else if car == s { Image(systemName: "car.fill").foregroundStyle(me ? Color.sky : .paper) }
                 else if me { VStack(spacing: 2) { Circle().fill(Color.sky).frame(width: 12, height: 12); Text("You").font(.caption2.bold()).foregroundStyle(Color.sky) } }
             }
             .aspectRatio(1, contentMode: .fit)
@@ -261,7 +267,7 @@ struct Grid7: View {
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in hold?(s) }, including: hold == nil ? .subviews : .all)
         .accessibilityActions { if let hold { Button("Warn about it") { hold(s) } } }
         .accessibilityAddTraits(picked == s ? .isSelected : [])
-        .accessibilityLabel("\(a?.danger.map { "\($0.name), \(a?.sure == true ? "confirmed" : "unconfirmed"), " } ?? "")\(words(s))")
+        .accessibilityLabel("\(a?.danger.map { "\($0.name), \(a?.sure == true ? "confirmed" : "unconfirmed"), " } ?? "")\(car == s ? "your car, " : "")\(words(s))")
     }
 }
 func words(_ s: Spot) -> String {

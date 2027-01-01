@@ -1776,6 +1776,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func hide(id: String) throws 
     
     /**
+     * Keep the spot in this message as ours.
+     */
+    func keepParked(id: String) throws 
+    
+    /**
      * May they find us? Also to stop it later.
      */
     func letFind(code: String, yes: Bool) throws 
@@ -1809,6 +1814,16 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
      */
     func myQr() throws  -> String
+    
+    /**
+     * Remember where we parked, in place of the spot before. Stays on this phone.
+     */
+    func park(place: Place?, note: String, photo: Data?) throws 
+    
+    /**
+     * The photo with it.
+     */
+    func parkedPhoto() throws  -> Data?
     
     /**
      * The photo in this message, or None while it isn't all here.
@@ -1883,6 +1898,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func setPassphrase(pass: String) throws 
     
     /**
+     * Send it to one person, or everyone we've met. Returns how many are out of reach.
+     */
+    func shareParked(to: String?) throws  -> UInt32
+    
+    /**
      * Show our contact code on screens next to us, now and for two minutes.
      * Returns how many are connected right now.
      */
@@ -1907,6 +1927,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func turnDown(code: String) throws 
     
     func unlock(pass: String)  -> Unlocked
+    
+    /**
+     * Back at the car.
+     */
+    func unpark() throws 
     
     /**
      * `everyone`: also to strangers in range, and not signed.
@@ -2077,6 +2102,18 @@ open func hide(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_l
 }
     
     /**
+     * Keep the spot in this message as ours.
+     */
+open func keepParked(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_keep_parked(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * May they find us? Also to stop it later.
      */
 open func letFind(code: String, yes: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2162,6 +2199,32 @@ open func myQr()throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_my_qr(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Remember where we parked, in place of the spot before. Stays on this phone.
+     */
+open func park(place: Place?, note: String, photo: Data?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_park(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypePlace.lower(place),
+        FfiConverterString.lower(note),
+        FfiConverterOptionData.lower(photo),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The photo with it.
+     */
+open func parkedPhoto()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_parked_photo(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -2351,6 +2414,19 @@ open func setPassphrase(pass: String)throws   {try rustCallWithError(FfiConverte
 }
     
     /**
+     * Send it to one person, or everyone we've met. Returns how many are out of reach.
+     */
+open func shareParked(to: String?)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_share_parked(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(to),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Show our contact code on screens next to us, now and for two minutes.
      * Returns how many are connected right now.
      */
@@ -2415,6 +2491,17 @@ open func unlock(pass: String) -> Unlocked  {
         FfiConverterString.lower(pass),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Back at the car.
+     */
+open func unpark()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_unpark(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -3554,6 +3641,10 @@ public struct Line: Equatable, Hashable {
      * In the order of `faces`.
      */
     public var reacts: [Reaction]
+    /**
+     * Where they parked, or we did. See `Phone::keep_parked`.
+     */
+    public var place: Place?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3575,7 +3666,10 @@ public struct Line: Equatable, Hashable {
          */got: UInt32, 
         /**
          * In the order of `faces`.
-         */reacts: [Reaction] = []) {
+         */reacts: [Reaction] = [], 
+        /**
+         * Where they parked, or we did. See `Phone::keep_parked`.
+         */place: Place? = nil) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -3586,6 +3680,7 @@ public struct Line: Equatable, Hashable {
         self.photo = photo
         self.got = got
         self.reacts = reacts
+        self.place = place
     }
 
     
@@ -3613,7 +3708,8 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
                 re: FfiConverterOptionTypeQuote.read(from: &buf), 
                 photo: FfiConverterOptionTypePhoto.read(from: &buf), 
                 got: FfiConverterUInt32.read(from: &buf), 
-                reacts: FfiConverterSequenceTypeReaction.read(from: &buf)
+                reacts: FfiConverterSequenceTypeReaction.read(from: &buf), 
+                place: FfiConverterOptionTypePlace.read(from: &buf)
         )
     }
 
@@ -3628,6 +3724,7 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
         FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
         FfiConverterUInt32.write(value.got, into: &buf)
         FfiConverterSequenceTypeReaction.write(value.reacts, into: &buf)
+        FfiConverterOptionTypePlace.write(value.place, into: &buf)
     }
 }
 
@@ -3864,6 +3961,83 @@ public func FfiConverterTypeNewPlan_lift(_ buf: RustBuffer) throws -> NewPlan {
 
 
 /**
+ * Where we parked. `photo`: whether there's one, for `Phone::parked_photo`.
+ */
+public struct Parked: Equatable, Hashable {
+    /**
+     * None if the phone didn't know where it was.
+     */
+    public var place: Place?
+    /**
+     * The level or row, in our own words.
+     */
+    public var note: String
+    public var at: UInt64
+    public var photo: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * None if the phone didn't know where it was.
+         */place: Place?, 
+        /**
+         * The level or row, in our own words.
+         */note: String, at: UInt64, photo: Bool) {
+        self.place = place
+        self.note = note
+        self.at = at
+        self.photo = photo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Parked: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeParked: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Parked {
+        return
+            try Parked(
+                place: FfiConverterOptionTypePlace.read(from: &buf), 
+                note: FfiConverterString.read(from: &buf), 
+                at: FfiConverterUInt64.read(from: &buf), 
+                photo: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Parked, into buf: inout [UInt8]) {
+        FfiConverterOptionTypePlace.write(value.place, into: &buf)
+        FfiConverterString.write(value.note, into: &buf)
+        FfiConverterUInt64.write(value.at, into: &buf)
+        FfiConverterBool.write(value.photo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParked_lift(_ buf: RustBuffer) throws -> Parked {
+    return try FfiConverterTypeParked.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeParked_lower(_ value: Parked) -> RustBuffer {
+    return FfiConverterTypeParked.lower(value)
+}
+
+
+/**
  * A part of the world map to download.
  */
 public struct Part: Equatable, Hashable {
@@ -3997,6 +4171,63 @@ public func FfiConverterTypePhoto_lift(_ buf: RustBuffer) throws -> Photo {
 #endif
 @Sendable public func FfiConverterTypePhoto_lower(_ value: Photo) -> RustBuffer {
     return FfiConverterTypePhoto.lower(value)
+}
+
+
+/**
+ * An exact place, as opposed to a square.
+ */
+public struct Place: Equatable, Hashable {
+    public var lat: Double
+    public var lon: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(lat: Double, lon: Double) {
+        self.lat = lat
+        self.lon = lon
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Place: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Place {
+        return
+            try Place(
+                lat: FfiConverterDouble.read(from: &buf), 
+                lon: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Place, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.lat, into: &buf)
+        FfiConverterDouble.write(value.lon, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlace_lift(_ buf: RustBuffer) throws -> Place {
+    return try FfiConverterTypePlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePlace_lower(_ value: Place) -> RustBuffer {
+    return FfiConverterTypePlace.lower(value)
 }
 
 
@@ -4379,6 +4610,7 @@ public struct Snapshot: Equatable, Hashable {
      * How many messages that is.
      */
     public var unreadCount: UInt32
+    public var parked: Parked?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4418,7 +4650,7 @@ public struct Snapshot: Equatable, Hashable {
          */unread: [String], 
         /**
          * How many messages that is.
-         */unreadCount: UInt32) {
+         */unreadCount: UInt32, parked: Parked?) {
         self.locked = locked
         self.triesLeft = triesLeft
         self.canLock = canLock
@@ -4441,6 +4673,7 @@ public struct Snapshot: Equatable, Hashable {
         self.plans = plans
         self.unread = unread
         self.unreadCount = unreadCount
+        self.parked = parked
     }
 
     
@@ -4480,7 +4713,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 alerts: FfiConverterSequenceTypeAlert.read(from: &buf), 
                 plans: FfiConverterSequenceTypePlan.read(from: &buf), 
                 unread: FfiConverterSequenceString.read(from: &buf), 
-                unreadCount: FfiConverterUInt32.read(from: &buf)
+                unreadCount: FfiConverterUInt32.read(from: &buf), 
+                parked: FfiConverterOptionTypeParked.read(from: &buf)
         )
     }
 
@@ -4507,6 +4741,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceTypePlan.write(value.plans, into: &buf)
         FfiConverterSequenceString.write(value.unread, into: &buf)
         FfiConverterUInt32.write(value.unreadCount, into: &buf)
+        FfiConverterOptionTypeParked.write(value.parked, into: &buf)
     }
 }
 
@@ -5616,6 +5851,30 @@ fileprivate struct FfiConverterOptionTypeMapPick: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeParked: FfiConverterRustBuffer {
+    typealias SwiftType = Parked?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeParked.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeParked.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePart: FfiConverterRustBuffer {
     typealias SwiftType = Part?
 
@@ -5656,6 +5915,30 @@ fileprivate struct FfiConverterOptionTypePhoto: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePhoto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePlace: FfiConverterRustBuffer {
+    typealias SwiftType = Place?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlace.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlace.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6222,6 +6505,19 @@ public func squareAt(lat: Double, lon: Double, east: Int32, north: Int32) -> Squ
     )
 })
 }
+/**
+ * How far a place is and which way, like "80 m north-east", or "right here". None if that makes no sense.
+ */
+public func wayTo(place: Place, lat: Double, lon: Double) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_way_to(
+        FfiConverterTypePlace_lower(place),
+        FfiConverterDouble.lower(lat),
+        FfiConverterDouble.lower(lon),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -6292,6 +6588,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_square_at() != 43031) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_way_to() != 43563) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_back() != 65131) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6313,6 +6612,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_keep_parked() != 48518) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_let_find() != 7284) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6332,6 +6634,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_my_qr() != 59358) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_park() != 51787) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_parked_photo() != 47830) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_photo() != 1887) {
@@ -6379,6 +6687,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_set_passphrase() != 10941) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_share_parked() != 31878) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_show_code() != 65224) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6395,6 +6706,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_unlock() != 15000) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_unpark() != 27035) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_warn() != 8749) {

@@ -242,6 +242,13 @@ and the answer travel like private messages and carry a one-time secret. With th
 own direct connection, in a way that someone in between can't repeat. Nobody else learns that one of you is looking
 for the other. In high-risk mode it's off, and questions aren't shown.
 
+## Where you parked
+
+In everyday mode, **Save where I parked** on the map screen keeps your place, a note such as the level, and a photo of
+the sign. They're encrypted with everything else on the phone and go nowhere until you share them. Sharing sends the photo
+and a private message that ends in `geo:` and the place, which older versions show as it is. Whoever gets it can save it on their own map.
+In high-risk mode none of this shows.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of

@@ -246,6 +246,8 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
     var asking by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Bitmap?>(null) }
     var large by remember { mutableStateOf(false) }
+    var replacing by remember { mutableStateOf(false) }
+    if (replacing) Ask("Replace the parking spot you saved?", "Replace it" to { keep(l) }) { replacing = false }
     val find by rememberUpdatedState(tag)
     if (!l.mine) Say(l.from, 13, if (hide == null) Sky else Quiet, bold = true, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
     val held = Modifier.pointerInput(l.id) { detectTapGestures(onTap = { if (image != null) large = true }, onLongPress = { asking = true }) }.semantics {
@@ -267,6 +269,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
             val p = l.photo
             if (p != null) Picture(l, p) { image = it }
             else Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
+            if (l.place != null && !l.mine && !Model.highRisk) Small("Save on my map", Panel) { if (Model.now.parked == null) keep(l) else replacing = true }
         }
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
             Row(Modifier.padding(horizontal = 8.dp)) {
@@ -295,6 +298,9 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
     val i = image
     if (large && i != null) Large(i) { large = false }
 }
+
+/** Someone else's parking spot, as ours. */
+private fun keep(l: Line) = Model.go { if (act { it.keepParked(l.id) } != null) say("Saved. It's on your map.") }
 
 @Composable
 private fun PlanLine(p: Plan) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable { Model.tab = Tab.PLANS }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

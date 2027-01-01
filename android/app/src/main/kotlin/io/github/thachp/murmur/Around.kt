@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -67,17 +68,21 @@ fun Around(warn: (Spot) -> Unit) {
             val here = Model.here
             if (here != null) {
                 val on = Streets.here(here)
+                val car = if (Model.highRisk) null else now.parked?.place
                 val hold = { s: Spot -> chosen = s; warn(s) }
-                if (on != null) StreetMap(on.first, here, marks(), chosen, 380, hold) { chosen = it } else Grid7(marks(), chosen, hold) { chosen = it }
+                if (on != null) StreetMap(on.first, here, marks(), chosen, 380, hold, car) { chosen = it } else Grid7(marks(), chosen, hold, car?.let { Spot(square(it.lon) - square(here.longitude), square(it.lat) - square(here.latitude)) }) { chosen = it }
                 Row(verticalAlignment = Alignment.CenterVertically) { Say(chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + ". Hold it to warn" } ?: "Hold a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, on?.first) }
                 if (on == null || Streets.progress != null) SaveStreets(here)
                 else if (on.second && Streets.notNow != on.first.id) SaveStreets(here, on.first)
             } else Place()
             if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
             now.alerts.forEach { a -> key(a.id) { AlertRow(a) } }
+            // A place only you need, and it says a lot about you.
+            if (!Model.highRisk) ParkedCard()
         }
     }
 }
+private fun square(v: Double) = kotlin.math.floor(v * 1000).toInt()
 private fun marks(): Map<Spot, Alert> {
     val m = mutableMapOf<Spot, Alert>()
     for (a in Model.now.alerts) a.square?.let(Where::away)?.let { m.putIfAbsent(Spot(it.east, it.north), a) }
@@ -135,7 +140,7 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
 /** You in the middle, three squares each way. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, hold: ((Spot) -> Unit)?, tap: ((Spot) -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, hold: ((Spot) -> Unit)?, car: Spot? = null, tap: ((Spot) -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     // Marked squares on top, so their pulse isn't covered by the next ones.
     for (row in 0..6) Row(Modifier.zIndex(if ((0..6).any { Spot(it - 3, 3 - row) in marks }) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (col in 0..6) {
@@ -149,6 +154,7 @@ fun Grid7(marks: Map<Spot, Alert>, picked: Spot?, hold: ((Spot) -> Unit)?, tap: 
                 .then(if (a != null && !sure) Modifier.padding(1.dp).dashed(Quiet, 6.dp) else Modifier).then(if (picked == s) Modifier.border(3.dp, Sky, shape) else Modifier)
                 .combinedClickable(enabled = tap != null, onLongClickLabel = if (hold != null) "Warn about it" else null, onLongClick = hold?.let { h -> { h(s) } }, onClick = { tap?.invoke(s) }).semantics { selected = picked == s; contentDescription = (d?.let { "${it.title}, ${if (sure) "confirmed" else "unconfirmed"}, " } ?: "") + words(s) }, Alignment.Center) {
                 if (d != null) Icon(d.icon, null, tint = if (sure) OnAmber else Quiet)
+                else if (s == car) Icon(Icons.Filled.DirectionsCar, "Your car", tint = if (s == Spot()) Sky else Paper)
                 else if (s == Spot()) Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(12.dp).background(Sky, CircleShape)); Say("You", 11, Sky, bold = true, lines = 1) }
             }
             if (a != null) Pulse(a, Modifier.matchParentSize())

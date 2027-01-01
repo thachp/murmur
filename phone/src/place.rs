@@ -47,9 +47,49 @@ pub fn away(square: Square, lat: f64, lon: f64) -> Option<Away> {
     Some(Away { east, north, meters: far as u32, words })
 }
 
+/// An exact place, as opposed to a square.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct Place { pub lat: f64, pub lon: f64 }
+/// How far a place is and which way, like "80 m north-east", or "right here". None if that makes no sense.
+#[uniffi::export]
+pub fn way_to(place: Place, lat: f64, lon: f64) -> Option<String> {
+    if !usable(lat, lon) || !usable(place.lat, place.lon) { return None; }
+    // The short way around the date line.
+    let turn = (place.lon - lon + 540.0).rem_euclid(360.0) - 180.0;
+    let (e, n) = (turn * METERS * lat.to_radians().cos(), (place.lat - lat) * METERS);
+    let far = e.hypot(n);
+    // No phone knows better than this where it is.
+    if far < 15.0 { return Some("right here".into()); }
+    Some(if far < 995.0 { format!("{} m {}", (far / 10.0).round() as u32 * 10, way(e, n)) } else { format!("{:.1} km {}", far / 1000.0, way(e, n)) })
+}
+/// A place at the end of a message, as `geo:35.68920,51.38900`. Older versions show it as it is.
+pub(crate) fn with_place(text: &str, p: Place) -> String { format!("{} geo:{:.5},{:.5}", text.trim(), p.lat, p.lon).trim().to_string() }
+pub(crate) fn split_place(text: &str) -> (String, Option<Place>) {
+    let read = || {
+        let (before, last) = text.trim_end().rsplit_once(char::is_whitespace).unwrap_or(("", text.trim()));
+        let (lat, lon) = last.strip_prefix("geo:")?.split_once(',')?;
+        let p = Place { lat: lat.parse().ok()?, lon: lon.parse().ok()? };
+        usable(p.lat, p.lon).then(|| (before.trim_end().to_string(), p))
+    };
+    match read() { Some((t, p)) => (t, Some(p)), None => (text.to_string(), None) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_place_travels_in_a_message() {
+        let p = Place { lat: -17.0005, lon: 179.9995 };
+        let (t, q) = split_place(&with_place("Level 3, C12", p));
+        assert_eq!((t.as_str(), q), ("Level 3, C12", Some(p)));
+        assert_eq!(split_place(&with_place("", p)), (String::new(), Some(p)));
+        for s in ["Hi there", "geo:1", "geo:99,1", "geo:NaN,1", "see geo:1,2 there", "", "geo:1,2,3"] { assert_eq!(split_place(s), (s.to_string(), None)); }
+        // Across the date line, and close by.
+        assert_eq!(way_to(p, -17.0005, -179.9995).unwrap(), "110 m west");
+        assert_eq!(way_to(p, -17.00051, 179.9995).unwrap(), "right here");
+        assert_eq!(way_to(Place { lat: 1.0, lon: 0.0 }, 0.0, 0.0).unwrap(), "111.3 km north");
+        assert!(way_to(Place { lat: f64::NAN, lon: 0.0 }, 0.0, 0.0).is_none());
+    }
     #[test]
     fn neighbours_agree_on_where_a_square_is() {
         // Tehran, New York, Sydney, and both sides of the date line.

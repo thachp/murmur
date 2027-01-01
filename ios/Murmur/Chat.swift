@@ -305,12 +305,17 @@ private struct Bubble: View {
     @Environment(Model.self) private var model
     /// Held down: reactions, and what else can be done with it.
     @State private var held = false
+    @State private var replacing = false
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 3) {
             if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(hide == nil ? Color.sky : .quiet).padding(.leading, 14) }
             VStack(alignment: .leading, spacing: 6) {
                 if let q = line.re { Quoted(q: q, ink: line.mine ? .onSky : .paper, name: line.mine ? .onSky : hide == nil ? .sky : .quiet) }
                 if let p = line.photo { Picture(line: line, photo: p) } else { Text(words) }
+                if line.place != nil, !line.mine, !model.highRisk {
+                    Button("Save on my map") { if model.now.parked == nil { keep() } else { replacing = true } }.buttonStyle(Small(fill: .panel))
+                        .confirmationDialog("Replace the parking spot you saved?", isPresented: $replacing, titleVisibility: .visible) { Button("Replace it", action: keep) }
+                }
             }
                 .padding(.horizontal, line.photo == nil ? 14 : 8).padding(.vertical, line.photo == nil ? 10 : 8).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
                 .background(line.mine ? Color.sky : Color.raised, in: .rect(cornerRadius: 18))
@@ -338,6 +343,7 @@ private struct Bubble: View {
             return .handled
         })
     }
+    private func keep() { Task { if await model.act({ try $0.keepParked(id: line.id) }) != nil { model.say("Saved. It's on your map.") } } }
     /// For reading aloud.
     private var reactions: String { line.reacts.map { "\($0.face) \($0.count)" + ($0.mine ? ", yours too" : "") }.joined(separator: ", ") }
     private func chip(_ r: Reaction) -> some View {

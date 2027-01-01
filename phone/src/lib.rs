@@ -15,7 +15,7 @@ pub mod map;
 pub mod place;
 pub mod voice;
 use air::Antenna;
-use place::Square;
+use place::{Place, Square};
 
 uniffi::setup_scaffolding!();
 
@@ -65,7 +65,14 @@ pub struct Line { pub id: String, /// Empty if it's ours.
     pub photo: Option<Photo>, /// How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
     pub got: u32, /// In the order of `faces`.
     #[uniffi(default = [])]
-    pub reacts: Vec<Reaction> }
+    pub reacts: Vec<Reaction>, /// Where they parked, or we did. See `Phone::keep_parked`.
+    #[uniffi(default = None)]
+    pub place: Option<Place> }
+/// Where we parked. `photo`: whether there's one, for `Phone::parked_photo`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Parked { /// None if the phone didn't know where it was.
+    pub place: Option<Place>, /// The level or row, in our own words.
+    pub note: String, pub at: u64, pub photo: bool }
 /// Everyone who reacted to a message in the same way. We have at most one on each message.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Reaction { pub face: String, pub count: u32, pub mine: bool, /// The others' names. Empty in public, where there are none.
@@ -107,7 +114,7 @@ pub struct Snapshot {
     pub chat: Vec<Line>, /// The public chat, where anyone in the crowd can write.
     pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>, /// Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
     pub unread: Vec<String>, /// How many messages that is.
-    pub unread_count: u32,
+    pub unread_count: u32, pub parked: Option<Parked>,
 }
 
 /// `name`: what they call themselves, or empty.
@@ -205,6 +212,8 @@ pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
 const FACES: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "❓"];
 #[uniffi::export]
 pub fn faces() -> Vec<String> { FACES.map(String::from).to_vec() }
+/// The most letters in the note with a parking spot.
+const MAX_SPOT: usize = 80;
 /// What one can pick for someone instead of their first letter.
 const LOOKS: [&str; 24] = ["🦊", "🐼", "🦁", "🐸", "🐵", "🐨", "🐯", "🐰", "🦄", "🐙", "🐝", "🦋", "🌻", "🌵", "🍕", "🍉", "🎸", "⚽", "🚲", "⭐", "🔥", "🌈", "👑", "💜"];
 #[uniffi::export]
@@ -234,7 +243,8 @@ pub fn split_tags(text: String) -> Vec<Bit> { board::split_tags(&text).into_iter
 
 struct App {
     s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, /// The emoji we picked for people.
-    looks: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
+    looks: HashMap<Key, String>, /// Where we parked. Only on this phone, until it's shared.
+    parked: Option<Spot>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
     seen: HashMap<Id, u64>, /// Plans whose organiser dealt us a useless piece.
     useless: HashSet<Id>, /// Warnings taken off our own screen, and whether they were confirmed by then.
     cleared: HashSet<(Id, bool)>, /// Chat messages that have been on screen.
@@ -282,7 +292,10 @@ pub fn forget(keep: Keep) { keep.erase_open(); }
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id>, me: String, looks: HashMap<Key, String> }
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id>, me: String, looks: HashMap<Key, String>, parked: Option<Spot> }
+/// Where the car is.
+#[derive(Clone, Serialize, Deserialize)]
+struct Spot { place: Option<(f64, f64)>, note: String, at: u64, photo: Option<Vec<u8>> }
 impl Everything {
     /// New fields only go at the end, and empty ones are a zero byte each. So a file from before
     /// them opens once zeros are added, and in a newer one they're ignored.
@@ -314,7 +327,7 @@ impl App {
             let mine = m.author == me;
             // Only from the same conversation, so nothing private can be made to turn up elsewhere.
             let between = |m: &Msg| m.body.chat().and_then(|c| c.1).map(|to| if m.author == me { to } else { m.author });
-            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else { o.body.chat()?.0 })))));
+            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else { o.body.chat()?.0 }))))).map(|mut q| { q.text = q.text.map(|t| place::split_place(&t).0); q });
             let photo = if let Body::Photo { pieces, .. } = m.body {
                 let (e, id) = (&self.s.engine, m.id());
                 let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
@@ -324,8 +337,10 @@ impl App {
             // Only from people in this conversation.
             let reacts = tally(e.reacts.to(&id).filter(|(r, _)| e.between(r) == e.between(m) && (r.author == me || self.names.contains_key(&r.author)))
                 .map(|(r, kind)| (kind, (r.author != me).then(|| self.who(&r.author)))).collect());
-            Some(Line { id: letters(&id), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re, photo, got: if mine { e.delivered(&id) as u32 } else { 0 }, reacts })
+            let (text, place) = place::split_place(text);
+            Some(Line { id: letters(&id), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(&text), at, re, photo, got: if mine { e.delivered(&id) as u32 } else { 0 }, reacts, place })
         }).collect();
+        st.parked = self.parked.as_ref().map(|s| Parked { place: s.place.map(|(lat, lon)| Place { lat, lon }), note: s.note.clone(), at: s.at, photo: s.photo.is_some() });
         st.chat.sort_by_key(|l| l.at);
         let chats = self.s.engine.node.chats();
         self.read.retain(|id| chats.iter().any(|m| m.id() == *id));
@@ -340,7 +355,7 @@ impl App {
             let mine = board.is_mine(m);
             let reacts = tally(self.s.engine.cheers.to(&m.id()).filter(|(r, _)| !board.is_hidden(&r.author)).map(|(r, kind)| (kind, (!board.is_mine(r)).then(String::new))).collect());
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts })
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts, place: None })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let gone = &mut self.cleared;
         gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());
@@ -486,6 +501,24 @@ impl App {
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
         match self.s.photo(&jpeg, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
+    /// The photo on its own first, so it's there when the place is opened. Returns how many are out of reach.
+    fn share_parked(&mut self, to: Option<String>) -> Result<u32, Oops> {
+        let Some(s) = self.parked.clone() else { return oops("There's no parking spot saved.") };
+        if let Some(p) = &s.photo { self.send_photo(p, to.clone(), None)?; }
+        let text = if s.note.is_empty() { "I parked here.".to_string() } else { format!("I parked here: {}", s.note) };
+        self.chat(&match s.place { Some((lat, lon)) => place::with_place(&text, Place { lat, lon }), None => text }, to, None)
+    }
+    /// Someone's parking spot becomes ours, with the photo that came just before it, if it's here.
+    fn keep_parked(&mut self, id: &str) -> Result<(), Oops> {
+        let found = key(id).and_then(|id| self.node().chats().iter().find(|m| m.id() == id).cloned());
+        let Some((m, (text, to, at, _))) = found.as_ref().and_then(|m| Some((m, m.body.chat()?))) else { return oops("That message is gone already.") };
+        let (text, Some(p)) = place::split_place(text) else { return oops("There's no place in that message.") };
+        let photo = self.node().chats().iter().filter(|o| o.author == m.author && matches!(o.body, Body::Photo { .. }) && o.body.chat().is_some_and(|c| c.1 == to && c.2 <= at && at < c.2 + 30))
+            .max_by_key(|o| o.body.chat().map(|c| c.2)).and_then(|o| self.photo(&letters(&o.id())));
+        let note = clean(text.strip_prefix("I parked here").unwrap_or(&text).trim_start_matches([':', '.', ' ']));
+        self.parked = Some(Spot { place: Some((p.lat, p.lon)), note: note.chars().take(MAX_SPOT).collect(), at, photo });
+        Ok(())
+    }
     fn post(&mut self, text: &str, re: Option<Id>) -> Result<(), Oops> {
         let text = text.trim();
         if text.is_empty() { return oops("Nothing to send."); }
@@ -574,12 +607,12 @@ impl App {
         let locked = lock.close(&self.everything());
         self.s.lock();
         (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new(), HashSet::new());
-        (self.me, self.asking, self.together, self.looks) = (String::new(), vec![], None, HashMap::new());
+        (self.me, self.asking, self.together, self.looks, self.parked) = (String::new(), vec![], None, HashMap::new(), None);
         self.locked = Some((locked, 0));
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone(), me: self.me.clone(), looks: self.looks.clone() }).expect("serialisable")
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone(), me: self.me.clone(), looks: self.looks.clone(), parked: self.parked.clone() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Without one, does nothing unless we're to remember.
     fn save(&mut self) {
@@ -601,7 +634,7 @@ impl App {
         let all = Everything::read(plain).expect("we wrote it");
         self.locked = None;
         (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless, all.cleared, all.read);
-        (self.me, self.looks) = (all.me, all.looks);
+        (self.me, self.looks, self.parked) = (all.me, all.looks, all.parked);
         let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
         self.events(ev);
     }
@@ -690,7 +723,7 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), looks: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), looks: HashMap::new(), parked: None, nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.remember = l.is_none(); a.lock = l; a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
@@ -719,7 +752,7 @@ impl Phone {
     /// `burn`, with a chosen quiet time.
     pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
         self.act(move |a| {
-            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear(); a.read.clear(); a.me.clear(); a.asking.clear(); a.together = None;
+            a.names.clear(); a.looks.clear(); a.parked = None; a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear(); a.read.clear(); a.me.clear(); a.asking.clear(); a.together = None;
             let done = a.s.burn(quiet).map(|n| n as u32).map_err(|e| Oops::Say { text: e.to_string() });
             // Straight away: the file still holds the old identity.
             a.save();
@@ -849,6 +882,28 @@ impl Phone {
     pub fn send_photo(&self, jpeg: Vec<u8>, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_photo(&jpeg, to, re.as_deref().and_then(key))) }
     /// The photo in this message, or None while it isn't all here.
     pub fn photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.send(move |a| Ok(a.photo(&id))) }
+    /// Remember where we parked, in place of the spot before. Stays on this phone.
+    pub fn park(&self, place: Option<Place>, note: String, photo: Option<Vec<u8>>) -> Result<(), Oops> {
+        self.act(move |a| {
+            let note = clean(&note).replace('\n', " ").trim().to_string();
+            if note.chars().count() > MAX_SPOT { return oops("That's too long. The level and row are enough."); }
+            let photo = match photo { None => None, Some(p) => match photo::strip(&p) { Some(p) if p.len() <= photo::MAX_PHOTO => Some(p), _ => return oops("That photo can't be used. Try another.") } };
+            let place = place.filter(|p| place::way_to(*p, 0.0, 0.0).is_some()).map(|p| (p.lat, p.lon));
+            if place.is_none() && note.is_empty() && photo.is_none() { return oops("Your phone doesn't know where you are. Add a note or a photo."); }
+            a.parked = Some(Spot { place, note, at: now(), photo });
+            a.changed = true;
+            a.save();
+            Ok(())
+        })
+    }
+    /// The photo with it.
+    pub fn parked_photo(&self) -> Result<Option<Vec<u8>>, Oops> { self.act(|a| Ok(a.parked.as_ref().and_then(|s| s.photo.clone()))) }
+    /// Back at the car.
+    pub fn unpark(&self) -> Result<(), Oops> { self.act(|a| { a.parked = None; a.changed = true; a.save(); Ok(()) }) }
+    /// Send it to one person, or everyone we've met. Returns how many are out of reach.
+    pub fn share_parked(&self, to: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.share_parked(to)) }
+    /// Keep the spot in this message as ours.
+    pub fn keep_parked(&self, id: String) -> Result<(), Oops> { self.act(move |a| { a.keep_parked(&id)?; a.changed = true; a.save(); Ok(()) }) }
     /// To anyone in the crowd, met or not. Not signed by us.
     pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> { self.send(move |a| a.post(&text, re.as_deref().and_then(key))) }
     /// React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.

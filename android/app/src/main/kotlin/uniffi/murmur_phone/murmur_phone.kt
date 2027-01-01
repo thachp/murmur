@@ -895,6 +895,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_square_at(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_way_to(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_back(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_burn(
@@ -909,6 +911,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_keep_parked(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_let_find(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_lock(
@@ -922,6 +926,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_move_to(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_my_qr(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_park(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_parked_photo(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_photo(
     ): Int
@@ -953,6 +961,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_set_passphrase(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_share_parked(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_show_code(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_status(
@@ -964,6 +974,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_turn_down(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_unlock(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_unpark(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_warn(
     ): Int
@@ -1065,6 +1077,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_keep_parked(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_let_find(`ptr`: Long,`code`: RustBuffer.ByValue,`yes`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_lock(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1078,6 +1092,10 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_phone_move_to(`ptr`: Long,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_my_qr(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_method_phone_park(`ptr`: Long,`place`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`photo`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_parked_photo(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_photo(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1109,6 +1127,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_set_passphrase(`ptr`: Long,`pass`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_share_parked(`ptr`: Long,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_method_phone_show_code(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_murmur_phone_fn_method_phone_status(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1121,6 +1141,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_unlock(`ptr`: Long,`pass`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_method_phone_unpark(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_warn(`ptr`: Long,`danger`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`everyone`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_wipe(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1240,6 +1262,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_func_away(`square`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_square_at(`lat`: Double,`lon`: Double,`east`: Int,`north`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_way_to(`place`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_murmur_phone_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1414,6 +1438,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_square_at() and 0xFFFF) != 43031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_way_to() and 0xFFFF) != 43563) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_back() and 0xFFFF) != 65131) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1435,6 +1462,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide() and 0xFFFF) != 20933) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_keep_parked() and 0xFFFF) != 48518) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_let_find() and 0xFFFF) != 7284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1454,6 +1484,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_my_qr() and 0xFFFF) != 59358) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_park() and 0xFFFF) != 51787) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_parked_photo() and 0xFFFF) != 47830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 1887) {
@@ -1501,6 +1537,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_set_passphrase() and 0xFFFF) != 10941) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_share_parked() and 0xFFFF) != 31878) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_show_code() and 0xFFFF) != 65224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1517,6 +1556,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_unlock() and 0xFFFF) != 15000) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_unpark() and 0xFFFF) != 27035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_warn() and 0xFFFF) != 8749) {
@@ -3737,6 +3779,11 @@ public interface PhoneInterface {
     fun `hide`(`id`: kotlin.String)
     
     /**
+     * Keep the spot in this message as ours.
+     */
+    fun `keepParked`(`id`: kotlin.String)
+    
+    /**
      * May they find us? Also to stop it later.
      */
     fun `letFind`(`code`: kotlin.String, `yes`: kotlin.Boolean)
@@ -3770,6 +3817,16 @@ public interface PhoneInterface {
      * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
      */
     fun `myQr`(): kotlin.String
+    
+    /**
+     * Remember where we parked, in place of the spot before. Stays on this phone.
+     */
+    fun `park`(`place`: Place?, `note`: kotlin.String, `photo`: kotlin.ByteArray?)
+    
+    /**
+     * The photo with it.
+     */
+    fun `parkedPhoto`(): kotlin.ByteArray?
     
     /**
      * The photo in this message, or None while it isn't all here.
@@ -3844,6 +3901,11 @@ public interface PhoneInterface {
     fun `setPassphrase`(`pass`: kotlin.String)
     
     /**
+     * Send it to one person, or everyone we've met. Returns how many are out of reach.
+     */
+    fun `shareParked`(`to`: kotlin.String?): kotlin.UInt
+    
+    /**
      * Show our contact code on screens next to us, now and for two minutes.
      * Returns how many are connected right now.
      */
@@ -3868,6 +3930,11 @@ public interface PhoneInterface {
     fun `turnDown`(`code`: kotlin.String)
     
     fun `unlock`(`pass`: kotlin.String): Unlocked
+    
+    /**
+     * Back at the car.
+     */
+    fun `unpark`()
     
     /**
      * `everyone`: also to strangers in range, and not signed.
@@ -4112,6 +4179,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * Keep the spot in this message as ours.
+     */
+    @Throws(Oops::class)override fun `keepParked`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_keep_parked(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * May they find us? Also to stop it later.
      */
     @Throws(Oops::class)override fun `letFind`(`code`: kotlin.String, `yes`: kotlin.Boolean)
@@ -4228,6 +4312,42 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     callWithHandle {
     uniffiRustCallWithError(Oops) { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_phone_my_qr(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Remember where we parked, in place of the spot before. Stays on this phone.
+     */
+    @Throws(Oops::class)override fun `park`(`place`: Place?, `note`: kotlin.String, `photo`: kotlin.ByteArray?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_park(
+        it,
+        
+        FfiConverterOptionalTypePlace.lower(`place`),
+        FfiConverterString.lower(`note`),
+        FfiConverterOptionalByteArray.lower(`photo`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The photo with it.
+     */
+    @Throws(Oops::class)override fun `parkedPhoto`(): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_parked_photo(
         it,
         _status)
 }
@@ -4493,6 +4613,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * Send it to one person, or everyone we've met. Returns how many are out of reach.
+     */
+    @Throws(Oops::class)override fun `shareParked`(`to`: kotlin.String?): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_share_parked(
+        it,
+        
+        FfiConverterOptionalString.lower(`to`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Show our contact code on screens next to us, now and for two minutes.
      * Returns how many are connected right now.
      */
@@ -4584,6 +4722,22 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Back at the car.
+     */
+    @Throws(Oops::class)override fun `unpark`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_unpark(
+        it,
+        _status)
+}
+    }
+    
     
 
     
@@ -5848,6 +6002,11 @@ data class Line (
      * In the order of `faces`.
      */
     var `reacts`: List<Reaction> = listOf() 
+    , 
+    /**
+     * Where they parked, or we did. See `Phone::keep_parked`.
+     */
+    var `place`: Place? = null 
     
 ){
     
@@ -5874,6 +6033,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalTypePhoto.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterSequenceTypeReaction.read(buf),
+            FfiConverterOptionalTypePlace.read(buf),
         )
     }
 
@@ -5887,7 +6047,8 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalTypeQuote.allocationSize(value.`re`) +
             FfiConverterOptionalTypePhoto.allocationSize(value.`photo`) +
             FfiConverterUInt.allocationSize(value.`got`) +
-            FfiConverterSequenceTypeReaction.allocationSize(value.`reacts`)
+            FfiConverterSequenceTypeReaction.allocationSize(value.`reacts`) +
+            FfiConverterOptionalTypePlace.allocationSize(value.`place`)
     )
 
     override fun write(value: Line, buf: ByteBuffer) {
@@ -5901,6 +6062,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalTypePhoto.write(value.`photo`, buf)
             FfiConverterUInt.write(value.`got`, buf)
             FfiConverterSequenceTypeReaction.write(value.`reacts`, buf)
+            FfiConverterOptionalTypePlace.write(value.`place`, buf)
     }
 }
 
@@ -6066,6 +6228,63 @@ public object FfiConverterTypeNewPlan: FfiConverterRustBuffer<NewPlan> {
 
 
 /**
+ * Where we parked. `photo`: whether there's one, for `Phone::parked_photo`.
+ */
+data class Parked (
+    /**
+     * None if the phone didn't know where it was.
+     */
+    var `place`: Place?
+    , 
+    /**
+     * The level or row, in our own words.
+     */
+    var `note`: kotlin.String
+    , 
+    var `at`: kotlin.ULong
+    , 
+    var `photo`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeParked: FfiConverterRustBuffer<Parked> {
+    override fun read(buf: ByteBuffer): Parked {
+        return Parked(
+            FfiConverterOptionalTypePlace.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Parked) = (
+            FfiConverterOptionalTypePlace.allocationSize(value.`place`) +
+            FfiConverterString.allocationSize(value.`note`) +
+            FfiConverterULong.allocationSize(value.`at`) +
+            FfiConverterBoolean.allocationSize(value.`photo`)
+    )
+
+    override fun write(value: Parked, buf: ByteBuffer) {
+            FfiConverterOptionalTypePlace.write(value.`place`, buf)
+            FfiConverterString.write(value.`note`, buf)
+            FfiConverterULong.write(value.`at`, buf)
+            FfiConverterBoolean.write(value.`photo`, buf)
+    }
+}
+
+
+
+/**
  * A part of the world map to download.
  */
 data class Part (
@@ -6158,6 +6377,47 @@ public object FfiConverterTypePhoto: FfiConverterRustBuffer<Photo> {
             FfiConverterUInt.write(value.`of`, buf)
             FfiConverterUInt.write(value.`sending`, buf)
             FfiConverterBoolean.write(value.`lost`, buf)
+    }
+}
+
+
+
+/**
+ * An exact place, as opposed to a square.
+ */
+data class Place (
+    var `lat`: kotlin.Double
+    , 
+    var `lon`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlace: FfiConverterRustBuffer<Place> {
+    override fun read(buf: ByteBuffer): Place {
+        return Place(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Place) = (
+            FfiConverterDouble.allocationSize(value.`lat`) +
+            FfiConverterDouble.allocationSize(value.`lon`)
+    )
+
+    override fun write(value: Place, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`lat`, buf)
+            FfiConverterDouble.write(value.`lon`, buf)
     }
 }
 
@@ -6500,6 +6760,8 @@ data class Snapshot (
      * How many messages that is.
      */
     var `unreadCount`: kotlin.UInt
+    , 
+    var `parked`: Parked?
     
 ){
     
@@ -6538,6 +6800,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypePlan.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterOptionalTypeParked.read(buf),
         )
     }
 
@@ -6563,7 +6826,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypeAlert.allocationSize(value.`alerts`) +
             FfiConverterSequenceTypePlan.allocationSize(value.`plans`) +
             FfiConverterSequenceString.allocationSize(value.`unread`) +
-            FfiConverterUInt.allocationSize(value.`unreadCount`)
+            FfiConverterUInt.allocationSize(value.`unreadCount`) +
+            FfiConverterOptionalTypeParked.allocationSize(value.`parked`)
     )
 
     override fun write(value: Snapshot, buf: ByteBuffer) {
@@ -6589,6 +6853,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypePlan.write(value.`plans`, buf)
             FfiConverterSequenceString.write(value.`unread`, buf)
             FfiConverterUInt.write(value.`unreadCount`, buf)
+            FfiConverterOptionalTypeParked.write(value.`parked`, buf)
     }
 }
 
@@ -7689,6 +7954,38 @@ public object FfiConverterOptionalTypeMapPick: FfiConverterRustBuffer<MapPick?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeParked: FfiConverterRustBuffer<Parked?> {
+    override fun read(buf: ByteBuffer): Parked? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeParked.read(buf)
+    }
+
+    override fun allocationSize(value: Parked?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeParked.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Parked?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeParked.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePart: FfiConverterRustBuffer<Part?> {
     override fun read(buf: ByteBuffer): Part? {
         if (buf.get().toInt() == 0) {
@@ -7743,6 +8040,38 @@ public object FfiConverterOptionalTypePhoto: FfiConverterRustBuffer<Photo?> {
         } else {
             buf.put(1)
             FfiConverterTypePhoto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePlace: FfiConverterRustBuffer<Place?> {
+    override fun read(buf: ByteBuffer): Place? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePlace.read(buf)
+    }
+
+    override fun allocationSize(value: Place?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePlace.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Place?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePlace.write(value, buf)
         }
     }
 }
@@ -8422,6 +8751,22 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
         FfiConverterDouble.lower(`lon`),
         FfiConverterInt.lower(`east`),
         FfiConverterInt.lower(`north`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How far a place is and which way, like "80 m north-east", or "right here". None if that makes no sense.
+         */ fun `wayTo`(`place`: Place, `lat`: kotlin.Double, `lon`: kotlin.Double): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_way_to(
+    
+        
+        FfiConverterTypePlace.lower(`place`),
+        FfiConverterDouble.lower(`lat`),
+        FfiConverterDouble.lower(`lon`),_status)
 }
     )
     }

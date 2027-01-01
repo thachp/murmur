@@ -27,6 +27,8 @@ private func thumbnail(_ from: CGImageSource, _ side: Int) -> CGImage? {
 /// The button in the text box.
 struct Attach: View {
     @Environment(Model.self) private var model
+    /// Written out, where it isn't in a text box.
+    var name: String?
     let took: (Shot) -> Void
     @State private var choosing = false
     @State private var snapping = false
@@ -37,9 +39,10 @@ struct Attach: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("Take a photo", systemImage: "camera", action: snap) }
             Button("Choose a photo", systemImage: "photo.on.rectangle") { choosing = true }
         } label: {
-            Group { if busy { ProgressView() } else { Image(systemName: "photo").font(.title3) } }.frame(width: 40, height: 48).foregroundStyle(Color.quiet).contentShape(.rect)
+            if let name { Label(busy ? "One moment..." : name, systemImage: "camera.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Color.paper).background(Color.raised, in: .rect(cornerRadius: 12)) }
+            else { Group { if busy { ProgressView() } else { Image(systemName: "photo").font(.title3) } }.frame(width: 40, height: 48).foregroundStyle(Color.quiet).contentShape(.rect) }
         }
-        .disabled(busy).accessibilityLabel("Send a photo")
+        .disabled(busy).accessibilityLabel(name ?? "Send a photo")
         .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
         .onChange(of: item) { _, i in
             guard let i else { return }
@@ -119,13 +122,20 @@ struct Picture: View {
             broken = image == nil
         }
         .fullScreenCover(isPresented: $large) {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
-                    .overlay(alignment: .topLeading) { if model.highRisk { HoldToWipe().padding(16) } }
-                    .overlay(alignment: .topTrailing) {
-                        Button { large = false } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).foregroundStyle(Color.paper).background(Color.raised, in: .circle) }.accessibilityLabel("Close").padding(16)
-                    }
-            }
+            if let image { Whole(image: image) { large = false } }
         }
+    }
+}
+
+/// The whole screen for one photo.
+struct Whole: View {
+    @Environment(Model.self) private var model
+    let image: UIImage, close: () -> Void
+    var body: some View {
+        Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
+            .overlay(alignment: .topLeading) { if model.highRisk { HoldToWipe().padding(16) } }
+            .overlay(alignment: .topTrailing) {
+                Button(action: close) { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).foregroundStyle(Color.paper).background(Color.raised, in: .circle) }.accessibilityLabel("Close").padding(16)
+            }
     }
 }

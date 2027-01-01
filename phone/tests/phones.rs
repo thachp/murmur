@@ -700,6 +700,31 @@ fn photos_reach_only_whom_they_are_for_and_carry_no_place() {
     assert!(v[1].p.photo(id).unwrap().is_none());
 }
 #[test]
+fn where_we_parked_stays_here_until_shared() {
+    let (_rt, v) = room(3, 2);
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let spot = murmur_phone::place::Place { lat: 35.6892, lon: 51.389 };
+    assert!(v[0].p.park(None, " ".into(), None).is_err() && v[0].p.share_parked(None).is_err());
+    v[0].p.park(Some(spot), "Level 3, C12".into(), Some(jpeg(3000))).unwrap();
+    until("saved", || v[0].see().parked.is_some_and(|p| p.place == Some(spot) && p.note == "Level 3, C12" && p.photo));
+    assert!(v[0].see().chat.is_empty() && !v[0].p.parked_photo().unwrap().unwrap().windows(3).any(|w| w == b"GPS"));
+    v[0].p.share_parked(Some(v[1].see().my_code)).unwrap();
+    until("Ben has both", || v[1].see().chat.len() == 2 && v[1].see().chat.iter().all(|l| l.photo.as_ref().is_none_or(|p| p.have == p.of)));
+    let l = v[1].see().chat.into_iter().find(|l| l.photo.is_none()).unwrap();
+    assert!(l.text == "I parked here: Level 3, C12" && l.place == Some(spot) && v[2].see().chat.is_empty());
+    v[1].p.keep_parked(l.id).unwrap();
+    until("Ben's too", || v[1].see().parked.is_some_and(|p| p.place == Some(spot) && p.note == "Level 3, C12" && p.photo));
+    assert_eq!(v[1].p.parked_photo().unwrap(), v[0].p.parked_photo().unwrap());
+    // Gone while locked, and back after.
+    v[1].p.set_passphrase("correct horse battery".into()).unwrap();
+    v[1].p.lock().unwrap();
+    until("locked", || v[1].see().locked && v[1].see().parked.is_none());
+    v[1].p.unlock("correct horse battery".into());
+    until("back", || v[1].see().parked.is_some());
+    v[1].p.unpark().unwrap();
+    until("found it", || v[1].see().parked.is_none() && v[0].see().parked.is_some());
+}
+#[test]
 fn a_photo_reaches_someone_who_turns_up_later_and_survives_a_lock() {
     let (_rt, v) = room(2, 2);
     until("connected", || v.iter().all(|a| a.see().near == 1));

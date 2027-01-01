@@ -187,6 +187,8 @@ struct StreetMap: UIViewRepresentable {
     let marks: [Spot: Alert]
     /// The marked square.
     var picked: Spot?
+    /// Where we parked.
+    var car: Place?
     /// Changing it brings the map back to where you are.
     let center: Int
     var showing = false
@@ -237,7 +239,7 @@ struct StreetMap: UIViewRepresentable {
 
     @MainActor final class Drawer: NSObject, @preconcurrency MLNMapViewDelegate {
         var map: StreetMap
-        private var squares: MLNShapeSource?, chosen: MLNShapeSource?, you: MLNShapeSource?, grid: MLNShapeSource?
+        private var squares: MLNShapeSource?, chosen: MLNShapeSource?, you: MLNShapeSource?, grid: MLNShapeSource?, car: MLNShapeSource?
         init(_ m: StreetMap) { map = m }
 
         private static func cell(_ v: Double) -> Int { Int((v * 1000).rounded(.down)) }
@@ -252,8 +254,8 @@ struct StreetMap: UIViewRepresentable {
             [s, Spot(east: s.east + 1, north: s.north), Spot(east: s.east + 1, north: s.north + 1), Spot(east: s.east, north: s.north + 1), s].map(corner)
         }
         func mapView(_ m: MLNMapView, didFinishLoading style: MLNStyle) {
-            let g = MLNShapeSource(identifier: "grid", shape: nil), q = MLNShapeSource(identifier: "squares", shape: nil), y = MLNShapeSource(identifier: "you", shape: nil), k = MLNShapeSource(identifier: "chosen", shape: nil)
-            for s in [g, q, y, k] { style.addSource(s) }
+            let g = MLNShapeSource(identifier: "grid", shape: nil), q = MLNShapeSource(identifier: "squares", shape: nil), y = MLNShapeSource(identifier: "you", shape: nil), k = MLNShapeSource(identifier: "chosen", shape: nil), p = MLNShapeSource(identifier: "car", shape: nil)
+            for s in [g, q, y, k, p] { style.addSource(s) }
             let lines = MLNLineStyleLayer(identifier: "grid", source: g)
             lines.lineColor = NSExpression(forConstantValue: UIColor(Color.quiet))
             lines.lineOpacity = NSExpression(forConstantValue: 0.22)
@@ -298,8 +300,18 @@ struct StreetMap: UIViewRepresentable {
             tint.fillOpacity = NSExpression(forConstantValue: 0.3)
             frame.lineColor = NSExpression(forConstantValue: UIColor(Color.amber))
             frame.lineWidth = NSExpression(forConstantValue: 3)
-            for l in [lines, tint, frame, sure, safe, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
-            (grid, squares, you, chosen) = (g, q, y, k)
+            let spot = MLNCircleStyleLayer(identifier: "car", source: p), word = MLNSymbolStyleLayer(identifier: "car-name", source: p)
+            spot.circleRadius = NSExpression(forConstantValue: 17)
+            spot.circleColor = NSExpression(forConstantValue: UIColor(Color.paper))
+            spot.circleStrokeColor = NSExpression(forConstantValue: UIColor(Color.ink))
+            spot.circleStrokeWidth = NSExpression(forConstantValue: 3)
+            word.text = NSExpression(forConstantValue: "Car")
+            word.textFontNames = NSExpression(forConstantValue: ["noto"])
+            word.textFontSize = NSExpression(forConstantValue: 12)
+            word.textColor = NSExpression(forConstantValue: UIColor(Color.ink))
+            word.textAllowsOverlap = NSExpression(forConstantValue: true)
+            for l in [lines, tint, frame, sure, safe, maybe, edge, names("sure-name", "sure == 1", .onAmber), names("maybe-name", "sure == 0", .paper), spot, word, ring, dot] as [MLNStyleLayer] { style.addLayer(l) }
+            (grid, squares, you, chosen, car) = (g, q, y, k, p)
             draw(m)
         }
         func draw(_ m: MLNMapView) {
@@ -311,6 +323,7 @@ struct StreetMap: UIViewRepresentable {
                 f.attributes = ["sure": a.sure ? 1 : 0, "safe": a.danger == .safe ? 1 : 0, "name": (a.danger?.short ?? "Go") + (a.sure ? "" : "?")]
                 return f
             })
+            car?.shape = map.car.map { let f = MLNPointFeature(); f.coordinate = .init(latitude: $0.lat, longitude: $0.lon); return f }
             let p = MLNPointFeature()
             p.coordinate = map.here
             you.shape = p
