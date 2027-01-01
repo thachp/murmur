@@ -104,6 +104,7 @@ fun Tabs() {
     var inviting by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     var parking by remember { mutableStateOf(false) }
+    var signaling by remember { mutableStateOf(Main.demo == "signal") }
     var toCar by remember { mutableStateOf(Main.demo == "car") }
     // Asked for once Crowdhum is running, when it's clear what for.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
@@ -139,11 +140,12 @@ fun Tabs() {
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }, { signaling = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (m.now.seeking != null) Finding()
     if (choosing) FindWho { choosing = false }
+    if (signaling) Signals { signaling = false }
     if (parking) Park { parking = false }
     if (toCar) ToCar { toCar = false }
     if (planning) NewPlanScreen { planning = false }
@@ -235,7 +237,7 @@ private fun RowScope.Wide(name: String, icon: ImageVector, on: Boolean, tap: () 
 }
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, find: () -> Unit, car: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, find: () -> Unit, car: () -> Unit, signal: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
@@ -258,6 +260,8 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
                 Wide("Find someone", Icons.Filled.Navigation, !lonely) { close(); find() }
                 Wide(if (Model.now.parked == null) "Save where I parked" else "Find my car", Icons.Filled.DirectionsCar, true) { close(); car() }
             }
+            // Lighting up can make someone a target there.
+            if (!Model.highRisk) Row(Modifier.height(IntrinsicSize.Max)) { Wide("Signal with my screen", Icons.Filled.Flare, true) { close(); signal() } }
             Box(Modifier.size(66.dp).clip(CircleShape).background(lerp(Sky, Raised, t.coerceIn(0f, 1f))).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(36.dp).rotate(45f * t), lerp(OnSky, Paper, t.coerceIn(0f, 1f))) }
         }
     }

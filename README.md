@@ -252,6 +252,11 @@ each phone sends a short private message every 45 seconds, which other people's 
 stops it, or when the app is closed for good. It's a guess, not a promise: with no direct connection and both iPhones asleep in a pocket,
 the signs can stop although you're close, so the alert says you *may* have lost them. Both need a version that has this.
 
+## Signal with your screen
+
+In everyday mode, **Signal with my screen** in the + menu fills the screen with one color and one big word: HELP, HURT, I'M OK or I'M HERE.
+It's as bright as the phone allows and pulses slowly, as fast flashing can set off a seizure. Nothing is sent, so it also works alone.
+
 ## Where you parked
 
 In everyday mode, **Save where I parked** in the + menu keeps your place, a note such as the level, and a photo of

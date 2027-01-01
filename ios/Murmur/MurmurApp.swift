@@ -94,6 +94,7 @@ struct Tabs: View {
     @State private var choosing = false
     @State private var chosen: String?
     @State private var parking = false
+    @State private var signaling = UserDefaults.standard.string(forKey: "demo") == "signal"
     @State private var toCar = UserDefaults.standard.string(forKey: "demo") == "car"
     @Environment(\.scenePhase) private var phase
     /// Someone may follow our position now.
@@ -130,6 +131,7 @@ struct Tabs: View {
         .confirmationDialog(leaveText, isPresented: $model.leaving, titleVisibility: .visible) { Button("Leave \(model.now.crowdName)", role: .destructive) { if let c = model.here { Task { await model.leave(c) } } } }
         // Asked only once this sheet is gone, as the next screen can't come up over it.
         .sheet(isPresented: $choosing, onDismiss: { if let c = chosen { chosen = nil; Task { await model.act { try $0.find(code: c) } } } }) { FindWho { chosen = $0 } }
+        .fullScreenCover(isPresented: $signaling) { Signals { signaling = false } }
         .sheet(isPresented: $parking) { Park(position: position) }
         .fullScreenCover(isPresented: $toCar) { ToCar(position: position) { toCar = false } }
         .onAppear { model.position = position }
@@ -204,6 +206,8 @@ struct Tabs: View {
                         if model.now.parked == nil { row("Save where I parked", "car.fill") { parking = true } } else { row("Find my car", "car.fill") { toCar = true } }
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    // Lighting up can make someone a target there.
+                    row("Signal with my screen", "light.max") { signaling = true }.fixedSize(horizontal: false, vertical: true)
                 }
                 Button { menu = false } label: {
                     Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(turned ? Color.paper : .onSky).rotationEffect(.degrees(turned ? 45 : 0))
