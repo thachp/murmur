@@ -198,7 +198,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Crowdhum;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Crowdhum passes messages between phones by Bluetooth, without internet.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "To unlock Crowdhum without a passphrase. Your face never leaves the phone's own safe.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Crowdhum connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
@@ -247,7 +246,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Crowdhum;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Crowdhum passes messages between phones by Bluetooth, without internet.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "To unlock Crowdhum without a passphrase. Your face never leaves the phone's own safe.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Crowdhum connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
