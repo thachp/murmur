@@ -24,6 +24,9 @@ tap() { adb shell input tap $(adb exec-out uiautomator dump /dev/tty | grep -o "
 shot intro
 tap "Skip"
 sleep 2
+shot rules
+tap "I agree"
+sleep 2
 shot welcome
 for s in around menu warn chat public plans newplan people scan mycode lock quiet risk settings help about signal; do shot $s --es demo $s; done
 # Downloads a real map, so it needs a while.
@@ -53,6 +56,8 @@ adb logcat -c
 adb shell am start -W -n $id/.Main >/dev/null
 sleep 5
 tap "Skip"
+sleep 2
+tap "I agree"
 sleep 2
 tap "Start a new crowd"
 sleep 30
