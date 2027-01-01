@@ -148,6 +148,9 @@ fun Tabs() {
     if (choosing) FindWho { choosing = false }
     if (signaling) Signals { signaling = false }
     if (sharing) Share(Spot()) { sharing = false }
+    // From the map or the chat.
+    m.pinOpen?.let { id -> PinPage(id) { m.pinOpen = null } }
+    LaunchedEffect(m.pins.map { it.id to it.photo?.have }) { PinShots.fill(m.pins) }
     if (parking) Park { parking = false }
     if (toCar) ToCar { toCar = false }
     if (planning) NewPlanScreen { planning = false }
@@ -221,7 +224,7 @@ private fun Bar(menu: Boolean, plus: () -> Unit) = Box(Modifier.zIndex(1f)) {
 @Composable
 private fun RowScope.Item(t: Tab, name: String, on: ImageVector, off: ImageVector) {
     val here = Model.tab == t
-    val new = t == Tab.CHAT && Model.now.unread.isNotEmpty()
+    val new = t == Tab.CHAT && (Model.now.unread.isNotEmpty() || Model.fresh)
     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(here, role = Role.Tab) { Model.tab = t }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box { Icon(if (here) on else off, null, Modifier.size(26.dp), if (here) Sky else Quiet); if (new) Dot(12, Modifier.align(Alignment.TopEnd).offset(4.dp, (-2).dp).semantics { contentDescription = "New messages" }) }
         Say(name, 12, if (here) Sky else Quiet, lines = 1)

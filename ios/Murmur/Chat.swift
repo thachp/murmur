@@ -29,12 +29,14 @@ struct Chat: View {
 
     let position: Position
 
-    /// Messages, with warnings and plans in between. Those are for everyone, so not in private chats.
+    /// Messages, with warnings, plans and pins in between. Those are for everyone, so not in private chats.
     private enum Entry: Identifiable {
-        case line(Line), alert(Alert), plan(Plan)
-        var id: String { switch self { case .line(let l): "l" + l.id; case .alert(let a): "a" + a.id; case .plan(let p): "p" + p.id } }
-        var at: UInt64 { switch self { case .line(let l): l.at; case .alert(let a): a.at; case .plan(let p): p.at } }
+        case line(Line), alert(Alert), plan(Plan), pin(Pin)
+        var id: String { switch self { case .line(let l): "l" + l.id; case .alert(let a): "a" + a.id; case .plan(let p): "p" + p.id; case .pin(let p): "n" + p.id } }
+        var at: UInt64 { switch self { case .line(let l): l.at; case .alert(let a): a.at; case .plan(let p): p.at; case .pin(let p): p.at } }
     }
+    /// How many of the newest show.
+    @State private var most = 60
     private var person: Contact? { if case .one(let c) = to { model.now.contacts.first { $0.code == c } } else { nil } }
     private var said: [Line] { to == .anyone ? model.now.posts : model.now.chat.filter { $0.only == person?.name } }
     private var lines: [Entry] {
@@ -46,6 +48,8 @@ struct Chat: View {
             func ours(_ from: String, _ sure: Bool) -> Bool { sure || from.isEmpty || met.contains(from) }
             all += model.now.alerts.filter { ours($0.from, $0.sure) }.map(Entry.alert)
             all += model.now.plans.filter { ours($0.from, $0.sure) }.map(Entry.plan)
+            // Strangers' stay on the map.
+            all += model.pins.filter(\.met).map(Entry.pin)
         }
         return all.sorted { $0.at < $1.at }
     }
@@ -64,7 +68,7 @@ struct Chat: View {
             HStack(alignment: .top, spacing: 0) {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 4) {
-                        face("Everyone", icon: "person.3.fill", on: to == .met, new: to != .met && model.now.unread.contains(""), spoken: "Everyone you've met") { go(.met) }
+                        face("Everyone", icon: "person.3.fill", on: to == .met, new: to != .met && (model.now.unread.contains("") || model.newPin), spoken: "Everyone you've met") { go(.met) }
                         // Strangers could use it to send people into a trap, so not when that matters.
                         if model.publicOn, !model.highRisk { face("Public", icon: "globe", on: to == .anyone) { go(.anyone) } }
                         ForEach(model.now.contacts) { c in face(c.name, who: c, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
@@ -89,16 +93,19 @@ struct Chat: View {
                 .scrollIndicators(.hidden)
             }
             ScrollView {
-                LazyVStack(spacing: 12) {
+                // Not a lazy one: with rows of such different heights that can come up blank, until someone scrolls.
+                VStack(spacing: 12) {
                     if lines.isEmpty { Text(empty).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 30) }
                     // With nobody met yet, strangers are who's left to talk to.
                     if lines.isEmpty, tag == nil, model.now.contacts.isEmpty, !model.publicOn, !model.highRisk { turnOn }
-                    ForEach(lines) { e in
+                    if lines.count > most { Button("Earlier messages") { most += 60 }.buttonStyle(Small()) }
+                    ForEach(lines.suffix(most)) { e in
                         Group {
                             switch e {
                             case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil, answer: { answering = l.id; typing = true }, news: news(l), way: { going = l.place }) { tag = $0 }
                             case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
                             case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
+                            case .pin(let p): PinLine(p: p, away: position.away(p.square))
                             }
                         }
                         .transition(.offset(y: 40).combined(with: .opacity))
@@ -230,7 +237,7 @@ struct Chat: View {
         guard model.tab == .chat, phase == .active, tag == nil else { return nil }
         let from: String
         switch to { case .met: from = ""; case .one(let c): from = c; case .anyone: return nil }
-        return model.now.unread.contains(from) ? from : nil
+        return model.now.unread.contains(from) || from.isEmpty && model.newPin ? from : nil
     }
     /// Under our last message that arrived, and any that haven't. Nobody can tell in public, where we're anonymous.
     private func news(_ l: Line) -> String? {
@@ -247,7 +254,7 @@ struct Chat: View {
         ear.cancel()
         drafts[to] = text.isEmpty ? nil : text
         text = drafts[next] ?? ""
-        (to, tag) = (next, nil)
+        (to, tag, most) = (next, nil, 60)
     }
     /// Is there anyone it could go to?
     private var heard: Bool { to == .anyone || !model.now.contacts.isEmpty }

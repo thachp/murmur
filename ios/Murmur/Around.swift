@@ -92,11 +92,9 @@ struct Around: View {
             Button("Send a warning") { warning = s }
             Button("Share something nice") { sharing = s }
         }
-        .fullScreenCover(isPresented: .init { model.pinOpen != nil } set: { if !$0 { model.pinOpen = nil } }) { PinPage(id: model.pinOpen ?? "", position: position) }
         .fullScreenCover(item: $sharing) { Share(spot: $0, position: position) }
         // A new warning never waits behind pins.
         .onChange(of: model.now.alerts.count) { was, now in if now > was { pinned = false; if let c = chosen, pins[c] != nil { chosen = nil } } }
-        .task(id: model.pins.map { "\($0.id) \($0.photo?.have ?? 0)" }) { await model.fillPins() }
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
         .sheet(isPresented: $listing) { YourMaps(streets: streets, here: position.here) }
         .onChange(of: position.cell) { was, now in if let was, let now { chosen = chosen?.from(now, was: was) } }

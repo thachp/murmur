@@ -5369,6 +5369,10 @@ public struct Snapshot: Equatable, Hashable {
      * What people point out on the map, newest first. See `Phone::pin`.
      */
     public var pins: [Pin]
+    /**
+     * Someone we've met shared one since we last looked at what's for everyone. Not counted as a message.
+     */
+    public var newPin: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5421,7 +5425,10 @@ public struct Snapshot: Equatable, Hashable {
          */staying: [Staying] = [], 
         /**
          * What people point out on the map, newest first. See `Phone::pin`.
-         */pins: [Pin] = []) {
+         */pins: [Pin] = [], 
+        /**
+         * Someone we've met shared one since we last looked at what's for everyone. Not counted as a message.
+         */newPin: Bool = false) {
         self.locked = locked
         self.triesLeft = triesLeft
         self.canLock = canLock
@@ -5449,6 +5456,7 @@ public struct Snapshot: Equatable, Hashable {
         self.parked = parked
         self.staying = staying
         self.pins = pins
+        self.newPin = newPin
     }
 
     
@@ -5493,7 +5501,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 unreadCount: FfiConverterUInt32.read(from: &buf), 
                 parked: FfiConverterOptionTypeParked.read(from: &buf), 
                 staying: FfiConverterSequenceTypeStaying.read(from: &buf), 
-                pins: FfiConverterSequenceTypePin.read(from: &buf)
+                pins: FfiConverterSequenceTypePin.read(from: &buf), 
+                newPin: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -5525,6 +5534,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterOptionTypeParked.write(value.parked, into: &buf)
         FfiConverterSequenceTypeStaying.write(value.staying, into: &buf)
         FfiConverterSequenceTypePin.write(value.pins, into: &buf)
+        FfiConverterBool.write(value.newPin, into: &buf)
     }
 }
 

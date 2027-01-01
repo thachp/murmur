@@ -25,7 +25,9 @@ import androidx.compose.material.icons.outlined.Mood
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
 import uniffi.murmur_phone.Note
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
@@ -88,6 +90,8 @@ val Lilac = Color(0xFFC7A6FF)
 val Model.social get() = !highRisk
 /** What people point out on the map. From strangers, only with the public chat on. */
 val Model.pins: List<Pin> get() = if (highRisk) listOf() else now.pins.filter { it.met || publicOn }
+/** One from someone we've met that we haven't looked at. */
+val Model.fresh get() = now.newPin && !highRisk
 /** From people we've met, or from anyone. */
 val Pin.color get() = if (met) Sky else Lilac
 
@@ -137,6 +141,19 @@ fun PinCard(p: Pin) {
         }
         PinMenu(p)
     }
+}
+/** The same in the chat with everyone we've met, so it isn't missed by those who don't look at the map. */
+@Composable
+fun PinLine(p: Pin) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable(role = Role.Button) { Model.pinOpen = p.id }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val image = PinShots.all[p.id]
+    if (image != null) Image(image.asImageBitmap(), null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+    else Box(Modifier.size(52.dp).background(p.color.copy(alpha = 0.16f), RoundedCornerShape(10.dp)), Alignment.Center) { Icon(if (p.photo == null) Icons.Filled.Star else Icons.Filled.Photo, null, Modifier.size(24.dp), p.color) }
+    Column(Modifier.weight(1f)) {
+        Say(if (p.mine) "You shared a pin" else "${p.from} shared a pin", 13, p.color, bold = true)
+        if (p.text.isNotEmpty()) Say(p.text, 17, bold = true, lines = 2)
+        Say(place(p) + if (p.notes.isEmpty()) "" else if (p.notes.size == 1) ", 1 comment" else ", ${p.notes.size} comments", 15, Quiet)
+    }
+    Icon(Icons.Filled.ChevronRight, null, Modifier.size(20.dp), Quiet)
 }
 @Composable
 private fun PinMenu(p: Pin) {

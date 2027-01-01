@@ -134,6 +134,9 @@ struct Tabs: View {
         .sheet(isPresented: $choosing, onDismiss: { if let c = chosen { chosen = nil; Task { await model.act { try $0.find(code: c) } } } }) { FindWho { chosen = $0 } }
         .fullScreenCover(isPresented: $signaling) { Signals { signaling = false } }
         .fullScreenCover(item: $sharing) { Share(spot: $0, position: position) }
+        // From the map or the chat.
+        .fullScreenCover(isPresented: .init { model.pinOpen != nil } set: { if !$0 { model.pinOpen = nil } }) { PinPage(id: model.pinOpen ?? "", position: position) }
+        .task(id: model.pins.map { "\($0.id) \($0.photo?.have ?? 0)" }) { await model.fillPins() }
         .sheet(isPresented: $parking) { Park(position: position) }
         .fullScreenCover(isPresented: $toCar) { ToCar(position: position) { toCar = false } }
         .onAppear { model.position = position }
@@ -239,7 +242,7 @@ struct Tabs: View {
             .disabled(!on).background(Color.raised, in: .rect(cornerRadius: 18))
     }
     private func item(_ t: Tab, _ name: String, _ icon: String) -> some View {
-        let on = model.tab == t, new = t == .chat && !model.now.unread.isEmpty
+        let on = model.tab == t, new = t == .chat && (!model.now.unread.isEmpty || model.newPin)
         return Button { model.tab = t } label: {
             VStack(spacing: 3) { Image(systemName: icon).symbolVariant(on ? .fill : .none).font(.system(size: 21)).frame(height: 26).overlay(alignment: .topTrailing) { if new { Dot(size: 12).offset(x: 5, y: -2) } }; Text(name).font(.caption2.weight(.medium)) }
                 .foregroundStyle(on ? Color.sky : Color.quiet).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)

@@ -469,8 +469,16 @@ extension Model {
         now.pins[0].notes = [Note(id: "n1", from: "Omid", mine: false, text: "Are there any left?", at: t - 180), Note(id: "n2", from: "", mine: true, text: "I just got some, about ten boxes left", at: t - 120), Note(id: "n3", from: "Leila", mine: false, text: "On my way!", at: t - 30)]
         now.pins[1].notes = [Note(id: "n4", from: "Guest 4TXA", mine: false, text: "They play until 6", at: t - 300)]
         if show.hasPrefix("streetspin:") { let id = String(show.dropFirst(11)); Task { try? await Task.sleep(for: .seconds(1)); pinOpen = id } }
+        if show == "pinline" { (now.alerts, now.plans) = ([], []); now.newPin = true }
+        if show == "chatlong" {
+            now.chat = []
+            for i in 0..<150 {
+                let mine = i % 3 == 0, words = String(repeating: "word ", count: 1 + i % 23)
+                now.chat.append(Line(id: "b\(i)", from: mine ? "" : "Leila", mine: mine, only: nil, text: words + String(i), at: t - 9000 + UInt64(i) * 50, re: nil, photo: nil, got: 0))
+            }
+        }
         if show == "alone" { (now.chat, now.alerts, now.plans) = ([], [], []) }
-        tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds", "alone"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
+        tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds", "pinline", "chatlong", "alone"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         if show == "film" {
             tab = .chat
             now.chat = [Line(id: "1", from: "Leila", mine: false, only: nil, text: "How's the crowd by the stage?", at: t - 90, re: nil, photo: nil, got: 0), Line(id: "film", from: "", mine: true, only: nil, text: "", at: t - 60, re: nil, photo: Photo(have: 38, of: 38, sending: 0, lost: false, video: true), got: 2), Line(id: "f2", from: "Omid", mine: false, only: nil, text: "", at: t - 10, re: nil, photo: Photo(have: 14, of: 37, sending: 0, lost: false, video: true), got: 0)]

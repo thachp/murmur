@@ -5,6 +5,8 @@ import SwiftUI
 extension Model {
     /// What people point out on the map. From strangers, only with the public chat on.
     var pins: [Pin] { highRisk ? [] : now.pins.filter { $0.met || publicOn } }
+    /// One from someone we've met that we haven't looked at.
+    var newPin: Bool { now.newPin && !highRisk }
     /// The photo with a pin, once all of it is here.
     func shot(of p: Pin) async -> UIImage? {
         guard let f = p.photo, f.have == f.of else { return nil }
@@ -61,6 +63,28 @@ struct PinCard: View {
         .padding(14).background(Color.panel, in: .rect(cornerRadius: 16)).overlay { RoundedRectangle(cornerRadius: 16).stroke(p.color.opacity(0.5)) }
         .contentShape(.rect(cornerRadius: 16)).onTapGesture { model.pinOpen = p.id }
         .accessibilityAction(named: "Open") { model.pinOpen = p.id }
+    }
+}
+/// The same in the chat with everyone we've met, so it isn't missed by those who don't look at the map.
+struct PinLine: View {
+    @Environment(Model.self) private var model
+    let p: Pin, away: Away?
+    var body: some View {
+        Button { model.pinOpen = p.id } label: {
+            HStack(spacing: 12) {
+                if let i = model.pinShots[p.id] { Image(uiImage: i).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 10)) }
+                else { Image(systemName: p.photo == nil ? "star.fill" : "photo").foregroundStyle(p.color).frame(width: 52, height: 52).background(p.color.opacity(0.16), in: .rect(cornerRadius: 10)) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.mine ? "You shared a pin" : "\(p.from) shared a pin").font(.footnote.weight(.semibold)).foregroundStyle(p.color)
+                    if !p.text.isEmpty { Text(p.text).font(.headline).multilineTextAlignment(.leading).lineLimit(2) }
+                    Text(place(away) + (p.notes.isEmpty ? "" : p.notes.count == 1 ? ", 1 comment" : ", \(p.notes.count) comments")).font(.subheadline).foregroundStyle(Color.quiet)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.quiet)
+            }
+            .padding(12).background(Color.panel, in: .rect(cornerRadius: 14)).contentShape(.rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
 }
 private struct PinMenu: View {

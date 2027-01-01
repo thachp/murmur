@@ -116,8 +116,6 @@ fun Around(warn: (Spot) -> Unit) {
     val hold = { s: Spot -> chosen = s; if (Model.social) held = s else warn(s) }
     held?.let { s -> Ask("What's there?", "Send a warning" to { warn(s) }, "Share something nice" to { sharing = s }, ink = Sky) { held = null } }
     sharing?.let { Share(it) { sharing = null } }
-    Model.pinOpen?.let { id -> PinPage(id) { Model.pinOpen = null } }
-    LaunchedEffect(Model.pins.map { it.id to it.photo?.have }) { PinShots.fill(Model.pins) }
     val told = chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + if (Model.social) ". Hold it to warn or share" else ". Hold it to warn" }
     val on = here?.let(Streets::here)
     if (here != null && on != null) Whole(here, on.first, on.second, under, told, chosen, car, hold) { chosen = it }

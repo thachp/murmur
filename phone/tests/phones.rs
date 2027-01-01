@@ -760,6 +760,10 @@ fn pins_for_people_we_have_met_reach_only_them() {
     // It's on the map only, and quiet.
     for a in &v[..2] { let s = a.see(); assert!(s.chat.is_empty() && s.unread.is_empty() && s.unread_count == 0 && s.pins.len() == 1 && a.e.buzzes.lock().unwrap().is_empty()); }
     assert!(v[0].see().pins[0].mine && v[0].see().pins[0].met);
+    // New until looked at, for those who got it.
+    assert!(v[1].see().new_pin && !v[0].see().new_pin && !v[2].see().new_pin);
+    v[1].p.read(None).unwrap();
+    until("looked at", || !v[1].see().new_pin);
     assert!(v[2].see().pins.is_empty() && v[2].p.pin_photo(p.id.clone()).unwrap().is_none());
     // Words alone, and hiding.
     v[1].p.pin("Live music".into(), at, None, false).unwrap();

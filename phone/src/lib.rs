@@ -131,7 +131,9 @@ pub struct Snapshot {
     #[uniffi(default = [])]
     pub staying: Vec<Staying>, /// What people point out on the map, newest first. See `Phone::pin`.
     #[uniffi(default = [])]
-    pub pins: Vec<Pin>,
+    pub pins: Vec<Pin>, /// Someone we've met shared one since we last looked at what's for everyone. Not counted as a message.
+    #[uniffi(default = false)]
+    pub new_pin: bool,
 }
 /// Something nice at a place, from anyone in the crowd. Nobody confirmed it.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -493,6 +495,7 @@ impl App {
         st.chat.sort_by_key(|l| l.at);
         let chats = self.here.s.engine.node.chats();
         self.here.read.retain(|id| chats.iter().any(|m| m.id() == *id));
+        st.new_pin = chats.iter().any(|m| m.author != me && matches!(m.body, Body::Mark { .. }) && !self.here.read.contains(&m.id()));
         for m in chats.iter().filter(|m| m.author != me && !on_map(m) && !self.here.read.contains(&m.id())) {
             let from = if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() };
             if !st.unread.contains(&from) { st.unread.push(from); }

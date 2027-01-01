@@ -7647,6 +7647,11 @@ data class Snapshot (
      * What people point out on the map, newest first. See `Phone::pin`.
      */
     var `pins`: List<Pin> = listOf() 
+    , 
+    /**
+     * Someone we've met shared one since we last looked at what's for everyone. Not counted as a message.
+     */
+    var `newPin`: kotlin.Boolean = false 
     
 ){
     
@@ -7690,6 +7695,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterOptionalTypeParked.read(buf),
             FfiConverterSequenceTypeStaying.read(buf),
             FfiConverterSequenceTypePin.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -7720,7 +7726,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterUInt.allocationSize(value.`unreadCount`) +
             FfiConverterOptionalTypeParked.allocationSize(value.`parked`) +
             FfiConverterSequenceTypeStaying.allocationSize(value.`staying`) +
-            FfiConverterSequenceTypePin.allocationSize(value.`pins`)
+            FfiConverterSequenceTypePin.allocationSize(value.`pins`) +
+            FfiConverterBoolean.allocationSize(value.`newPin`)
     )
 
     override fun write(value: Snapshot, buf: ByteBuffer) {
@@ -7751,6 +7758,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterOptionalTypeParked.write(value.`parked`, buf)
             FfiConverterSequenceTypeStaying.write(value.`staying`, buf)
             FfiConverterSequenceTypePin.write(value.`pins`, buf)
+            FfiConverterBoolean.write(value.`newPin`, buf)
     }
 }
 

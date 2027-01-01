@@ -93,7 +93,7 @@ fun Chat() {
     if (to is To.One && person == null || to == To.Anyone && (still || !Model.publicOn)) { text = ""; shot = null; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
     if (still || !Model.publicOn) drafts.remove(To.Anyone)
     val said = if (to == To.Anyone) now.posts else now.chat.filter { it.only == person?.name }
-    val lines = remember(now, to, tag) {
+    val lines = remember(now, to, tag, Model.highRisk) {
         val t = tag
         val all = (if (t == null) said else said.filter { t in tags(it.text) }).map { Entry("l" + it.id, it.at, it) }.toMutableList()
         if (to == To.Met && t == null) {
@@ -102,6 +102,8 @@ fun Chat() {
             fun ours(from: String, sure: Boolean) = sure || from.isEmpty() || from in met
             now.alerts.filter { ours(it.from, it.sure) }.mapTo(all) { Entry("a" + it.id, it.at, it) }
             now.plans.filter { ours(it.from, it.sure) }.mapTo(all) { Entry("p" + it.id, it.at, it) }
+            // Strangers' stay on the map.
+            Model.pins.filter { it.met }.mapTo(all) { Entry("n" + it.id, it.at, it) }
         }
         all.sortedByDescending { it.at }
     }
@@ -111,7 +113,7 @@ fun Chat() {
             .sortedWith(compareByDescending<Map.Entry<String, List<Line>>> { e -> e.value.map { it.from }.toSet().size }.thenByDescending { e -> e.value.maxOf { it.at } }).take(8).map { it.key }
     }
     // The chat in front, if it has new messages: they're being read now.
-    val looking = when (val t = to) { To.Met -> ""; is To.One -> t.code; To.Anyone -> null }?.takeIf { tag == null && it in now.unread }
+    val looking = when (val t = to) { To.Met -> ""; is To.One -> t.code; To.Anyone -> null }?.takeIf { tag == null && (it in now.unread || it.isEmpty() && Model.fresh) }
     LaunchedEffect(looking) { if (looking != null) Model.act { it.read(looking.ifEmpty { null }) } }
     // Gone if it's erased meanwhile.
     val answered = said.find { it.id == answering }
@@ -186,7 +188,7 @@ fun Chat() {
                 val w = 20.dp.toPx()
                 drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
             }.horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 20.dp), Arrangement.spacedBy(4.dp)) {
-                Face("Everyone", to == To.Met, Icons.Filled.Groups, to != To.Met && "" in now.unread, spoken = "Everyone you've met") { go(To.Met) }
+                Face("Everyone", to == To.Met, Icons.Filled.Groups, to != To.Met && ("" in now.unread || Model.fresh), spoken = "Everyone you've met") { go(To.Met) }
                 // Strangers could use it to send people into a trap, so not when that matters.
                 if (!still && Model.publicOn) Face("Public", to == To.Anyone, Icons.Filled.Public) { go(To.Anyone) }
                 now.contacts.forEach { c -> Face(c.name, to == To.One(c.code), who = c, new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
@@ -211,6 +213,7 @@ fun Chat() {
                             is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null, { answering = w.id; runCatching { typing.requestFocus() } }, if (to == To.Anyone) null else news(w, said, to == To.Met), { going = w.place }) { tag = it }
                             is Alert -> AlertRow(w) { Model.tab = Tab.AROUND }
                             is Plan -> PlanLine(w)
+                            is uniffi.murmur_phone.Pin -> PinLine(w)
                         }
                     }
                 }

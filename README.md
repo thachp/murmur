@@ -275,6 +275,7 @@ mode, as they show where you were. You pick who sees each one:
 
 - **People you've met** (blue, with your name). Sealed like a message to all of them, so phones that pass it on can't read it.
   Works with the public chat off. The photo can be as large as in the chat.
+  It also shows as a small card in the chat with everyone you've met, with a dot until you look, but no buzz.
 - **Everyone nearby** (lilac, strangers too). Goes with the public chat. Your name isn't on it, but it's signed with the same
   passing key as your public messages. Anyone can tell that "Guest K7QJ" wrote both for up to 3 hours, and roughly where you
   were if you pinned the place you were at. A photo can show more. Photos are at most 14 KB, as every phone around carries
