@@ -18,7 +18,7 @@ final class Position: NSObject, CLLocationManagerDelegate {
     override init() {
         super.init()
         #if DEBUG
-        if UserDefaults.standard.string(forKey: "demo") != nil { here = .init(latitude: 35.6892, longitude: 51.389); heading = 20; asked = true; return }
+        if UserDefaults.standard.string(forKey: "demo") != nil { here = UserDefaults.standard.string(forKey: "demo")!.hasPrefix("store") ? .init(latitude: 47.6212, longitude: -122.3510) : .init(latitude: 35.6892, longitude: 51.389); heading = 20; asked = true; return }
         #endif
         gps.delegate = self
         gps.headingFilter = 3
@@ -100,7 +100,7 @@ struct Around: View {
         .onChange(of: position.cell) { was, now in if let was, let now { chosen = chosen?.from(now, was: was) } }
         #if DEBUG
         .onAppear {
-            if UserDefaults.standard.string(forKey: "demo")?.hasPrefix("streets") == true, let here = position.here { streets.save(around: here, model) }
+            if UserDefaults.standard.string(forKey: "demo").map({ $0.hasPrefix("streets") || $0 == "storemap" }) == true, let here = position.here { streets.save(around: here, model) }
         }
         #endif
     }

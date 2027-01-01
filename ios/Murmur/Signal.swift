@@ -31,7 +31,6 @@ struct Signals: View {
     private var choices: some View {
         VStack(spacing: 10) {
             HStack { Text("Signal").font(.title2.bold()); Spacer(); Button("Close", action: close).font(.headline).foregroundStyle(Color.sky).frame(minHeight: 44) }
-            Text("Lights up your whole screen so people close by can see you. Nothing is sent, and it doesn't call for help.").font(.subheadline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
             ForEach(Signal.allCases) { s in
                 Button { on = s } label: {
                     HStack(spacing: 16) { Image(systemName: s.icon).frame(width: 50); Text(s.rawValue); Spacer() }

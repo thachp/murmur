@@ -408,9 +408,11 @@ object Model {
         val b = android.graphics.Bitmap.createBitmap(640, 440, android.graphics.Bitmap.Config.ARGB_8888)
         val p = android.graphics.Paint()
         android.graphics.Canvas(b).apply {
-            drawColor(0xFFB0705A.toInt())
+            p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 440f, 0xFF5856D6.toInt(), 0xFFFF9500.toInt(), android.graphics.Shader.TileMode.CLAMP); drawPaint(p); p.shader = null
             p.color = 0xFFFFD000.toInt(); drawCircle(320f, 290f, 60f, p)
-            p.color = 0xFF000000.toInt(); drawRect(0f, 330f, 640f, 440f, p)
+            for ((ink, points) in listOf(0xFF5C3873 to listOf(0 to 340, 130 to 250, 230 to 320, 380 to 290, 500 to 230, 640 to 330), 0xFF211A38 to listOf(0 to 370, 180 to 330, 330 to 390, 480 to 345, 640 to 380))) {
+                p.color = ink.toInt(); drawPath(android.graphics.Path().apply { moveTo(0f, 440f); points.forEach { (x, y) -> lineTo(x.toFloat(), y.toFloat()) }; lineTo(640f, 440f); close() }, p)
+            }
         }
         return java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
     }
@@ -434,6 +436,26 @@ object Model {
         fun pin(id: String, text: String, e: Int, n: Int, photo: Boolean, ago: Long, mine: Boolean = false, met: String? = null) = Pin(id, if (mine) "" else met ?: "Guest K7QJ", mine, text, sq(e, n)!!, at(-ago), if (photo) Photo(5u, 5u, 0u, false, false) else null, met != null)
         now = now.copy(pins = listOf(pin("x", "Best peaches, \$4", 2, 3, true, 240, met = "Sara"), pin("y", "Live music by the fountain", -2, 2, false, 900), pin("z", "Tiny book shop, go inside", -2, 2, true, 1800), pin("w", "Fresh bread until 5", -1, -3, false, 2400, mine = true, met = "")))
         if (show == "streetsquiet") now = now.copy(alerts = listOf())
-        if (show.startsWith("streets")) here?.let(Streets::save)
+        if (show.startsWith("store")) store(show, t)
+        if (show.startsWith("streets") || show == "storemap") here?.let(Streets::save)
+    }
+    /** A day out with friends, for the pictures in the stores: `--es demo storechat`. */
+    private fun store(show: String, t: Long) {
+        here = Location("demo").apply { latitude = 47.6212; longitude = -122.3510 }
+        fun line(id: String, from: String, text: String, ago: Long, photo: Photo? = null, reacts: List<Reaction> = listOf()) = Line(id, from, from.isEmpty(), null, text, (t - ago).toULong(), null, photo, if (from.isEmpty()) 3u else 0u, reacts)
+        fun sq(e: Int, n: Int) = squareAt(47.6212, -122.3510, e, n)
+        val today = java.time.ZonedDateTime.now().withHour(18).withMinute(30).withSecond(0)
+        val evening = (if (today.toEpochSecond() > t) today else today.plusDays(1)).toEpochSecond()
+        fun plan(id: String, what: String, area: String, starts: Long, from: String, backed: Boolean, reacts: List<Reaction> = listOf()) = Plan(id, what, area, starts.toULong(), (starts - 1800).toULong(), null, backed, from, backed, true, null, (t - 400).toULong(), reacts)
+        fun pin(id: String, from: String, text: String, e: Int, n: Int, photo: Boolean) = Pin(id, from, false, text, sq(e, n)!!, (t - 600).toULong(), if (photo) Photo(5u, 5u, 0u, false, false) else null, true)
+        now = now.copy(crowdName = "Festival friends", unread = listOf(), unreadCount = 0u,
+            contacts = listOf("Maya" to 0, "Jonas" to 4, "Priya" to 6).map { (n, c) -> Contact(n, n, true, null, c.toUByte(), "") },
+            chat = listOf(line("1", "Maya", "Where did everyone go?", 300), line("2", "", "Left of the stage, by the lemonade stand", 240), line("3", "Jonas", "", 180, Photo(15u, 15u, 0u, false)), line("4", "", "", 90, Photo(9u, 9u, 0u, false, talk = 6u)), line("5", "Priya", "On my way!", 20)),
+            plans = listOf(plan("p", "Dinner at the food trucks", "north gate", evening, "Priya", true), plan("q", "Watch the sunset", "hill by the fountain", evening + 7200, "Jonas", false)),
+            alerts = listOf(Alert("a", Danger.BLOCKED, sq(2, 2), true, "gate 2 is closed, use gate 3", "Jonas", (t - 120).toULong(), true)),
+            pins = listOf(pin("x", "Priya", "Best view of the sunset", -2, 1, true), pin("y", "Maya", "Free water refills", 1, -2, false)))
+        if (show == "storechat") now = now.copy(alerts = listOf(), pins = listOf(), plans = listOf())
+        if (show == "storearrow") now = now.copy(seeking = Seeking("Maya", "Maya", true, 1u, 0, Place(47.6220, -122.3500), t.toULong(), 8u))
+        tab = when (show) { "storechat" -> Tab.CHAT; "storeplans" -> Tab.PLANS; "storepeople" -> Tab.PEOPLE; else -> Tab.AROUND }
     }
 }

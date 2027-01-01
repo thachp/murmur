@@ -486,7 +486,9 @@ extension Model {
             let g = CGGradient(colorsSpace: nil, colors: [UIColor.systemIndigo.cgColor, UIColor.systemOrange.cgColor] as CFArray, locations: nil)!
             c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: 440), options: [])
             UIColor.systemYellow.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 260, y: 230, width: 120, height: 120))
-            UIColor.black.setFill(); c.cgContext.fill(CGRect(x: 0, y: 330, width: 640, height: 110))
+            for (ink, points) in [(UIColor(red: 0.36, green: 0.22, blue: 0.45, alpha: 1), [(0, 340), (130, 250), (230, 320), (380, 290), (500, 230), (640, 330)]), (UIColor(red: 0.13, green: 0.1, blue: 0.22, alpha: 1), [(0, 370), (180, 330), (330, 390), (480, 345), (640, 380)])] {
+                let hill = UIBezierPath(); hill.move(to: CGPoint(x: 0, y: 440)); for p in points { hill.addLine(to: CGPoint(x: p.0, y: p.1)) }; hill.addLine(to: CGPoint(x: 640, y: 440)); hill.close(); ink.setFill(); hill.fill()
+            }
         }.jpegData(compressionQuality: 0.6)
     }
     /// Made-up content for pictures: `-demo chat`. Or the real thing at once: `-autostart yes`.
@@ -540,6 +542,7 @@ extension Model {
         if show == "stays" { now.staying = [Staying(code: "Leila", name: "Leila", agreed: false, mine: false, lost: false, last: nil, alert: nil)] }
         if show == "lost" { now.staying = [Staying(code: "Leila", name: "Leila", agreed: true, mine: true, lost: true, last: t - 300, alert: nil)] }
         if show == "staying" { tab = .people; now.staying = [Staying(code: "Leila", name: "Leila", agreed: true, mine: true, lost: false, last: nil, alert: nil), Staying(code: "Omid", name: "Omid", agreed: false, mine: true, lost: false, last: nil, alert: nil)] }
+        if show.hasPrefix("store") { store(show, t) }
         running = true
         // To see things arrive.
         if show == "live" { Task {
@@ -551,6 +554,23 @@ extension Model {
             }
         } }
         return true
+    }
+    /// A day out with friends, for the pictures in the stores: `-demo storechat`.
+    private func store(_ show: String, _ t: UInt64) {
+        func line(_ id: String, _ from: String, _ text: String, _ ago: UInt64, _ photo: Photo? = nil, _ reacts: [Reaction] = []) -> Line { Line(id: id, from: from, mine: from.isEmpty, only: nil, text: text, at: t - ago, re: nil, photo: photo, got: from.isEmpty ? 3 : 0, reacts: reacts) }
+        func at(_ east: Int32, _ north: Int32) -> Square? { squareAt(lat: 47.6212, lon: -122.3510, east: east, north: north) }
+        let evening = UInt64(Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 18, minute: 30), matchingPolicy: .nextTime)!.timeIntervalSince1970)
+        func plan(_ id: String, _ what: String, _ area: String, _ starts: UInt64, _ from: String, _ backed: Bool, _ reacts: [Reaction] = []) -> Plan { Plan(id: id, what: what, area: area, starts: starts, opens: starts - 1800, spot: nil, sure: backed, from: from, backed: backed, holding: true, trouble: nil, at: t - 400, reacts: reacts) }
+        (now.crowdName, now.unread, now.unreadCount) = ("Festival friends", [], 0)
+        now.contacts = [("Maya", 0), ("Jonas", 4), ("Priya", 6)].map { Contact(code: $0.0, name: $0.0, reachable: true, elsewhere: nil, colour: $0.1, look: "") }
+        now.chat = [line("1", "Maya", "Where did everyone go?", 300), line("2", "", "Left of the stage, by the lemonade stand", 240), line("3", "Jonas", "", 180, Photo(have: 15, of: 15, sending: 0, lost: false)), line("4", "", "", 90, Photo(have: 9, of: 9, sending: 0, lost: false, talk: 6)), line("5", "Priya", "On my way!", 20)]
+        now.plans = [plan("p", "Dinner at the food trucks", "north gate", evening, "Priya", true), plan("q", "Watch the sunset", "hill by the fountain", evening + 7200, "Jonas", false)]
+        now.alerts = [Alert(id: "a", danger: .blocked, square: at(2, 2), sure: true, text: "gate 2 is closed, use gate 3", from: "Jonas", at: t - 120, backed: true)]
+        func pin(_ id: String, _ from: String, _ text: String, _ east: Int32, _ north: Int32, _ photo: Bool) -> Pin { Pin(id: id, from: from, mine: from.isEmpty, text: text, square: at(east, north)!, at: t - 600, photo: photo ? Photo(have: 5, of: 5, sending: 0, lost: false) : nil, met: true) }
+        now.pins = [pin("x", "Priya", "Best view of the sunset", -2, 1, true), pin("y", "Maya", "Free water refills", 1, -2, false)]
+        if show == "storechat" { (now.alerts, now.pins, now.plans) = ([], [], []) }
+        if show == "storearrow" { now.seeking = Seeking(code: "Maya", name: "Maya", agreed: true, level: 1, trend: 0, place: Place(lat: 47.6220, lon: -122.3500), placed: t, off: 8) }
+        tab = ["storechat": .chat, "storeplans": .plans, "storepeople": .people][show] ?? .around
     }
 }
 #endif

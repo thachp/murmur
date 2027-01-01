@@ -64,7 +64,6 @@ fun Signals(close: () -> Unit) {
     if (s != null) Full({ on = null }) { Lit(s) { on = null } }
     else Over("Signal", close, leave = "Close") {
         Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(10.dp)) {
-            Say("Lights up your whole screen so people close by can see you. Nothing is sent, and it doesn't call for help.", 15, Quiet, modifier = Modifier.padding(bottom = 6.dp))
             for (c in Signal.entries) Row(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.fill).clickable(role = Role.Button) { on = c }.padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Icon(c.icon, null, Modifier.size(40.dp), c.ink)
                 Text(c.word, color = c.ink, fontSize = 32.sp, fontWeight = FontWeight.Black)

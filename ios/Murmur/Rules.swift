@@ -3,8 +3,8 @@ import SwiftUI
 /// Who makes this, and how to reach them.
 enum Us {
     static let mail = "hello@crowdhum.dev"
-    /// Pages on our website. The terms join them once they're online.
-    static let papers = [("Privacy policy", URL(string: "https://crowdhum.dev/privacy")!), ("Child safety", URL(string: "https://crowdhum.dev/child-safety")!)]
+    /// Pages on our website.
+    static let papers = [("Terms of use", URL(string: "https://crowdhum.dev/terms")!), ("Privacy policy", URL(string: "https://crowdhum.dev/privacy")!), ("Child safety", URL(string: "https://crowdhum.dev/child-safety")!)]
 }
 
 /// They open in the browser.

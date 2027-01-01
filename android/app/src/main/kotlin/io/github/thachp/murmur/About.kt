@@ -27,6 +27,7 @@ fun Help(close: () -> Unit) = Over("Help", close, leave = "Done") {
         Point(Icons.Filled.Notifications, "No alerts", "Check that Notifications is on, above. While Crowdhum is locked, nothing can alert you.")
         Point(Icons.Filled.Navigation, "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
         Point(Icons.Filled.TouchApp, "Point at a place", "Hold a spot on the map to send a warning about it" + if (Model.highRisk) "." else ", or to share something nice there.")
+        Point(Icons.Filled.LightMode, "Signal with your screen", "Your whole screen lights up so people close by can see you. Nothing is sent, and it doesn't call for help.")
         Point(Icons.Filled.Map, "The map is empty", "Streets need the internet once. After that they're saved on your phone.")
         Point(Icons.Filled.BatteryAlert, "Battery runs down", "Looking for phones nearby uses power. Turn off Keep the screen on in Settings, or close Crowdhum when you don't need it.")
         Big("Check Bluetooth", Raised, Paper) { Model.go { act { it.status() } } }

@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 /** Who makes this, and how to reach them. */
 object Us {
     const val MAIL = "hello@crowdhum.dev"
-    /** Pages on our website. The terms join them once they're online. */
-    val papers = listOf("Privacy policy" to "https://crowdhum.dev/privacy", "Child safety" to "https://crowdhum.dev/child-safety")
+    /** Pages on our website. */
+    val papers = listOf("Terms of use" to "https://crowdhum.dev/terms", "Privacy policy" to "https://crowdhum.dev/privacy", "Child safety" to "https://crowdhum.dev/child-safety")
 }
 
 /** False if there's no app for it. */
