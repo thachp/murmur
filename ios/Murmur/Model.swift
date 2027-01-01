@@ -215,6 +215,11 @@ final class Model {
     }
     /// Whose chat to open once the crowd has changed.
     @ObservationIgnored var calling: String?
+    /// Open the chat with them, in the crowd where they are now.
+    func write(_ c: Contact) async {
+        if let there = now.crowds.first(where: { $0.id == c.elsewhere }) { await show(there, person: c.code) } else { calling = c.code }
+        tab = .chat
+    }
     /// The crowd on screen.
     var here: Joined? { now.crowds.first { $0.here } }
     func leave(_ c: Joined) async {

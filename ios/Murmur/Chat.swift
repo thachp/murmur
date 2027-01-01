@@ -173,7 +173,7 @@ struct Chat: View {
             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
-        .onAppear { if let c = model.calling { model.calling = nil; if model.now.contacts.contains(where: { $0.code == c }) { to = .one(c) } } }
+        .onAppear { if let c = model.calling { model.calling = nil; if model.now.contacts.contains(where: { $0.code == c }) { go(.one(c)) } } }
         .onChange(of: model.nearby, initial: true) { _, on in if on, !model.highRisk, model.publicOn { to = .anyone } }
         .onChange(of: looking, initial: true) { _, l in if let l { Task { await model.read(l) } } }
         .onChange(of: typing) { _, on in model.typing = on }

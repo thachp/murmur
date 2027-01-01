@@ -61,8 +61,18 @@ fun People() {
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { dressing = p.code }.semantics { contentDescription = "Choose a picture for ${p.name}" }, Alignment.Center) { Who(p) }
                         Say(p.name, 16, modifier = Modifier.weight(1f).padding(start = 8.dp))
                         if (!p.reachable) Say(m.away(p), 15, Quiet)
-                        if ((p.reachable || p.elsewhere != null) && !m.highRisk) Small("Find") { m.go { act { it.find(p.code) } } }
-                        Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { removing = p }.semantics { contentDescription = "Remove ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.PersonRemove, null, Modifier.size(22.dp), Quiet) }
+                        Box {
+                            var more by remember { mutableStateOf(false) }
+                            Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { more = true }.semantics { contentDescription = "More for ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, Modifier.size(24.dp), Quiet) }
+                            androidx.compose.material3.DropdownMenu(more, { more = false }, containerColor = Raised) {
+                                @Composable fun Pick(what: String, icon: androidx.compose.ui.graphics.vector.ImageVector, ink: androidx.compose.ui.graphics.Color = Paper, tap: () -> Unit) =
+                                    androidx.compose.material3.DropdownMenuItem({ Say(what, 16, ink, bold = true) }, { more = false; tap() }, leadingIcon = { Icon(icon, null, Modifier.size(22.dp), ink) })
+                                Pick("Message", Icons.Filled.ChatBubble) { m.go { write(p) } }
+                                if ((p.reachable || p.elsewhere != null) && !m.highRisk) Pick("Find", Icons.Filled.Navigation) { m.go { act { it.find(p.code) } } }
+                                Pick("Choose a picture", Icons.Filled.Mood) { dressing = p.code }
+                                Pick("Remove", Icons.Filled.PersonRemove, Coral) { removing = p }
+                            }
+                        }
                     }
                 }
             }

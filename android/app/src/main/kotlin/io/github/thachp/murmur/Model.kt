@@ -77,6 +77,12 @@ object Model {
     }
     /** Whose chat to open once the crowd has changed. */
     var calling: String? = null
+    /** Open the chat with them, in the crowd where they are now. */
+    suspend fun write(c: Contact) {
+        val there = now.crowds.find { it.id == c.elsewhere }
+        if (there != null) show(there, c.code) else calling = c.code
+        tab = Tab.CHAT
+    }
     /** The crowd on screen. */
     val crowd get() = now.crowds.find { it.here }
     suspend fun leave(c: Joined) {

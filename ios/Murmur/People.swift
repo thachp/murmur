@@ -22,11 +22,14 @@ struct People: View {
                         HStack(spacing: 4) {
                             Button { dressing = c.code } label: { Who(c: c).padding(.vertical, 6).padding(.trailing, 8).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Choose a picture for \(c.name)")
                             LabeledContent(c.name) { if !c.reachable { Text(model.away(c)) } }
-                            if c.reachable || c.elsewhere != nil, !model.highRisk {
-                                Button("Find") { Task { await model.act { try $0.find(code: c.code) } } }.buttonStyle(Small()).accessibilityLabel("Find \(c.name)").padding(.vertical, 4)
-                            }
-                            Button { removing = c } label: { Image(systemName: "person.badge.minus").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }
-                                .buttonStyle(.plain).accessibilityLabel("Remove \(c.name)")
+                            Menu {
+                                Button("Message", systemImage: "bubble.left") { Task { await model.write(c) } }
+                                if c.reachable || c.elsewhere != nil, !model.highRisk { Button("Find", systemImage: "location.north") { Task { await model.act { try $0.find(code: c.code) } } } }
+                                Button("Choose a picture", systemImage: "face.smiling") { dressing = c.code }
+                                Divider()
+                                Button("Remove", systemImage: "person.badge.minus", role: .destructive) { removing = c }
+                            } label: { Image(systemName: "ellipsis").font(.body.bold()).foregroundStyle(Color.quiet).frame(width: 48, height: 48).contentShape(.rect) }
+                                .accessibilityLabel("More for \(c.name)")
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                     }
