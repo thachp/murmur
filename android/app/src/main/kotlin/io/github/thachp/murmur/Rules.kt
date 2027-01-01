@@ -21,20 +21,19 @@ import androidx.compose.ui.unit.dp
 /** Who makes this, and how to reach them. */
 object Us {
     const val MAIL = "hello@crowdhum.dev"
-    /** Once they're online. Until then the app doesn't mention them. */
-    val terms: String? = null
-    val policy: String? = null
+    /** Pages on our website. The terms join them once they're online. */
+    val papers = listOf("Privacy policy" to "https://crowdhum.dev/privacy", "Child safety" to "https://crowdhum.dev/child-safety")
 }
 
 /** False if there's no app for it. */
 fun Context.visit(link: String, how: String = Intent.ACTION_VIEW) = try { startActivity(Intent(how, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false }
 fun Context.write(text: String) { if (!visit("mailto:${Us.MAIL}", Intent.ACTION_SENDTO)) Model.say(text) }
 
+/** They open in the browser. */
 @Composable
-fun Papers() {
+fun Papers() = Column(Modifier.offset(x = (-12).dp)) {
     val c = LocalContext.current
-    Us.terms?.let { Link("Terms of use") { c.visit(it) } }
-    Us.policy?.let { Link("Privacy policy") { c.visit(it) } }
+    for ((name, page) in Us.papers) Link(name) { if (!c.visit(page)) Model.say("No browser here. It's at ${page.removePrefix("https://")}.") }
 }
 
 /** What everyone agrees to, once, before using it. Also under About, without `agree`. */

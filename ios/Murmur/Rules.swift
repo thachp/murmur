@@ -3,9 +3,20 @@ import SwiftUI
 /// Who makes this, and how to reach them.
 enum Us {
     static let mail = "hello@crowdhum.dev"
-    /// Once they're online. Until then the app doesn't mention them.
-    static let terms: URL? = nil
-    static let policy: URL? = nil
+    /// Pages on our website. The terms join them once they're online.
+    static let papers = [("Privacy policy", URL(string: "https://crowdhum.dev/privacy")!), ("Child safety", URL(string: "https://crowdhum.dev/child-safety")!)]
+}
+
+/// They open in the browser.
+struct Papers: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Us.papers, id: \.0) { name, page in
+                Link(destination: page) { HStack(spacing: 6) { Text(name); Image(systemName: "arrow.up.right").font(.footnote).accessibilityHidden(true) }.frame(minHeight: 44) }.accessibilityHint("Opens in your browser")
+            }
+        }
+        .foregroundStyle(Color.sky)
+    }
 }
 
 /// What everyone agrees to, once, before using it. Also under About.
@@ -23,8 +34,7 @@ struct Rules: View {
                 rule("phone.fill", "In an emergency, call for help", "Crowdhum doesn't reach police, fire or medical services.")
                 rule("person.2.fill", "You're 13 or older", "If you aren't an adult yet, ask a parent first.")
                 Text("You can hide and report anyone who breaks these rules. Messages go straight from phone to phone, so the makers of Crowdhum can't see them, check them or delete them.").font(.subheadline).foregroundStyle(Color.quiet)
-                if let t = Us.terms { Link("Terms of use", destination: t).frame(minHeight: 44) }
-                if let p = Us.policy { Link("Privacy policy", destination: p).frame(minHeight: 44) }
+                Papers()
             }
             .padding(24)
         }

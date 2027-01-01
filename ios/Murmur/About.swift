@@ -64,8 +64,7 @@ struct About: View {
                     Text("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.").foregroundStyle(Color.quiet)
                     NavigationLink { Rules().navigationTitle("Rules") } label: { HStack { Text("Rules").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)
                     Link(destination: URL(string: "mailto:" + Us.mail)!) { HStack { Text(Us.mail).fontWeight(.semibold); Spacer(); Image(systemName: "envelope").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.foregroundStyle(Color.paper)
-                    if let t = Us.terms { Link("Terms of use", destination: t).frame(minHeight: 44) }
-                    if let p = Us.policy { Link("Privacy policy", destination: p).frame(minHeight: 44) }
+                    Papers()
                     Text("Made with").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
                     Text("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR and Silero.").foregroundStyle(Color.quiet)
                     NavigationLink { Licenses() } label: { HStack { Text("Licenses").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)
