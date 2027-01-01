@@ -93,7 +93,7 @@ private struct Park: View {
         .foregroundStyle(Color.paper)
     }
     private func save() {
-        let place = position.here.map { Place(lat: $0.latitude, lon: $0.longitude) }, note = note, photo = shot?.jpeg
+        let place = position.here.map { Place(lat: $0.latitude, lon: $0.longitude) }, note = note, photo = shot?.file
         busy = true
         Task {
             if await model.act({ try $0.park(place: place, note: note, photo: photo) }) != nil { dismiss() }

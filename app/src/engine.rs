@@ -1,6 +1,6 @@
 //! Glue between the rules (`murmur::Node`) and any transport. Only sealed
 //! envelopes go in and out. Everyone carries envelopes for others, readable or not.
-use murmur::{board::{loudest, seal_post, Board}, photo::{fingerprint, Album, MAX_PIECES, PIECE}, react::{self, Reacts}, seal::{self, CARRY_FOR}, *};
+use murmur::{board::{loudest, seal_post, Board}, film, photo::{fingerprint, Album, MAX_PIECES, PIECE}, react::{self, Reacts}, seal::{self, CARRY_FOR}, *};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -325,7 +325,7 @@ impl Engine {
         let reacts: Vec<Msg> = self.reacts.all().iter().filter(|m| m.author == me && matches!(m.body, Body::React { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).cloned().collect();
         sets.extend(reacts.chunks(REACTS_AT_ONCE).map(<[Msg]>::to_vec));
         for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
-        let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Photo { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
+        let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Photo { to, at, .. } | Body::Film { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
         for p in photos { self.queue(p, Some(k), now); }
     }
     /// How many people have this message of ours.
@@ -339,7 +339,7 @@ impl Engine {
         let mut to: HashMap<Key, Vec<Id>> = HashMap::new();
         for m in chats.iter().filter(|m| m.author != me) {
             let id = m.id();
-            let whole = match m.body { Body::Photo { pieces, .. } => self.album.have(&m.author, &id) >= pieces as usize, _ => true };
+            let whole = m.body.shot().is_none_or(|(pieces, _)| self.album.have(&m.author, &id) >= pieces as usize);
             if whole && !self.thanked.contains(&id) && self.node.reachable(&m.author, now) { to.entry(m.author).or_default().push(id); }
         }
         for (k, mut ids) in to {
@@ -435,9 +435,18 @@ impl Engine {
     pub fn photo(&mut self, jpeg: &[u8], to: Option<Key>, re: Option<Id>, now: u64) -> (Option<usize>, Out) {
         let pieces = jpeg.len().div_ceil(PIECE);
         if !(1..=MAX_PIECES).contains(&pieces) { return (None, Out::default()); }
-        let (away, out) = self.tell(Body::Photo { to, at: now, re, pieces: pieces as u8, print: fingerprint(jpeg) }, to, now);
+        self.send_shot(jpeg, Body::Photo { to, at: now, re, pieces: pieces as u8, print: fingerprint(jpeg) }, to, now)
+    }
+    /// The same for a video, after `film::strip`.
+    pub fn film(&mut self, mp4: &[u8], to: Option<Key>, re: Option<Id>, now: u64) -> (Option<usize>, Out) {
+        let pieces = mp4.len().div_ceil(PIECE);
+        if !(1..=film::MAX_PIECES).contains(&pieces) { return (None, Out::default()); }
+        self.send_shot(mp4, Body::Film { to, at: now, re, pieces: pieces as u8, print: film::fingerprint(mp4) }, to, now)
+    }
+    fn send_shot(&mut self, file: &[u8], body: Body, to: Option<Key>, now: u64) -> (Option<usize>, Out) {
+        let (away, out) = self.tell(body, to, now);
         let Some(id) = away.and_then(|_| self.node.chats().last()).map(Msg::id) else { return (None, out) };
-        for (n, d) in jpeg.chunks(PIECE).enumerate() { self.album.add(self.node.key(), id, n as u8, d.to_vec(), now); }
+        for (n, d) in file.chunks(PIECE).enumerate() { self.album.add(self.node.key(), id, n as u8, d.to_vec(), now); }
         self.queue(id, to, now);
         (away, out)
     }
@@ -554,7 +563,7 @@ impl Engine {
         for _ in 0..PIECES_A_TICK { if let Some((_, env)) = self.waiting.pop_front() { self.launch_as(env, true, now, &mut out); } }
         self.node.purge(now);
         let (node, me) = (&self.node, self.node.key());
-        self.album.purge(|a, id| node.chats().iter().any(|m| m.author == *a && matches!(m.body, Body::Photo { .. }) && m.id() == *id), |a| *a == me || node.contacts().any(|k| k == a), now);
+        self.album.purge(|a, id| node.chats().iter().any(|m| m.author == *a && m.body.shot().is_some() && m.id() == *id), |a| *a == me || node.contacts().any(|k| k == a), now);
         self.reacts.purge(|a| *a == me || node.contacts().any(|k| k == a), now);
         // While locked we have no contacts, so nothing goes out.
         self.announce(now, &mut out);

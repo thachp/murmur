@@ -69,6 +69,7 @@ final class Model {
     static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], touching: [], together: nil, seeking: nil, sought: [], chat: [], posts: [], alerts: [], plans: [], unread: [], unreadCount: 0, parked: nil)
 
     init() {
+        sweepFilms()
         Model.shown = self
         #if DEBUG
         if demo() { return }
@@ -172,6 +173,7 @@ final class Model {
     /// The photo in this message, once all of it is here.
     func photo(_ id: String) async -> Data? {
         #if DEBUG
+        if phone == nil, id == "film" { return UserDefaults.standard.string(forKey: "film").flatMap { try? Data(contentsOf: URL(filePath: $0)) } }
         if phone == nil { return Model.sunset }
         #endif
         return await act { try $0.photo(id: id) } ?? nil
@@ -373,6 +375,10 @@ extension Model {
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)], unread: ["Omid"], unreadCount: 0, parked: show == "parked" ? Parked(place: Place(lat: 35.6905, lon: 51.3878), note: "Level 3, row C12", at: t - 5400, photo: true) : nil)
         tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
+        if show == "film" {
+            tab = .chat
+            now.chat = [Line(id: "1", from: "Leila", mine: false, only: nil, text: "How's the crowd by the stage?", at: t - 90, re: nil, photo: nil, got: 0), Line(id: "film", from: "", mine: true, only: nil, text: "", at: t - 60, re: nil, photo: Photo(have: 38, of: 38, sending: 0, lost: false, video: true), got: 2), Line(id: "f2", from: "Omid", mine: false, only: nil, text: "", at: t - 10, re: nil, photo: Photo(have: 14, of: 37, sending: 0, lost: false, video: true), got: 0)]
+        }
         if show == "shared" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "I parked here: Level 3, row C12", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878))) }
         running = true
         // To see things arrive.

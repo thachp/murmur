@@ -871,6 +871,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_max_photo(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_max_video(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_new_crowd_code(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_person_qr(
@@ -884,6 +886,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_func_resume(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_split_tags(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_func_video_seconds(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_map_bounds(
     ): Int
@@ -954,6 +958,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_save(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_send_photo(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_send_video(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_set_look(
     ): Int
@@ -1121,6 +1127,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_send_photo(`ptr`: Long,`jpeg`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_murmur_phone_fn_method_phone_send_video(`ptr`: Long,`mp4`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_method_phone_set_look(`ptr`: Long,`code`: RustBuffer.ByValue,`look`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_set_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1239,6 +1247,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_max_photo(uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_murmur_phone_fn_func_max_video(uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_func_new_crowd_code(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_person_qr(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1253,6 +1263,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_split_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_video_seconds(uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_func_map_bounds(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_map_place(`map`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
@@ -1402,6 +1414,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_max_photo() and 0xFFFF) != 38618) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_max_video() and 0xFFFF) != 44626) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_new_crowd_code() and 0xFFFF) != 10613) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1421,6 +1436,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_split_tags() and 0xFFFF) != 12270) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_video_seconds() and 0xFFFF) != 44232) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_map_bounds() and 0xFFFF) != 13070) {
@@ -1492,7 +1510,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_parked_photo() and 0xFFFF) != 47830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 1887) {
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_photo() and 0xFFFF) != 39196) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_plan() and 0xFFFF) != 7763) {
@@ -1526,6 +1544,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_send_photo() and 0xFFFF) != 58634) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_send_video() and 0xFFFF) != 6101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_set_look() and 0xFFFF) != 57676) {
@@ -3829,7 +3850,7 @@ public interface PhoneInterface {
     fun `parkedPhoto`(): kotlin.ByteArray?
     
     /**
-     * The photo in this message, or None while it isn't all here.
+     * The photo or video in this message, or None while it isn't all here.
      */
     fun `photo`(`id`: kotlin.String): kotlin.ByteArray?
     
@@ -3887,6 +3908,11 @@ public interface PhoneInterface {
      * where it was taken, is removed.
      */
     fun `sendPhoto`(`jpeg`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt
+    
+    /**
+     * The same for a video, as MP4 of at most `max_video()` bytes.
+     */
+    fun `sendVideo`(`mp4`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt
     
     /**
      * Show someone as one of `looks`, or as their first letter again. They aren't told.
@@ -4358,7 +4384,7 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
-     * The photo in this message, or None while it isn't all here.
+     * The photo or video in this message, or None while it isn't all here.
      */
     @Throws(Oops::class)override fun `photo`(`id`: kotlin.String): kotlin.ByteArray? {
             return FfiConverterOptionalByteArray.lift(
@@ -4554,6 +4580,26 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterByteArray.lower(`jpeg`),
+        FfiConverterOptionalString.lower(`to`),
+        FfiConverterOptionalString.lower(`re`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The same for a video, as MP4 of at most `max_video()` bytes.
+     */
+    @Throws(Oops::class)override fun `sendVideo`(`mp4`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_send_video(
+        it,
+        
+        FfiConverterByteArray.lower(`mp4`),
         FfiConverterOptionalString.lower(`to`),
         FfiConverterOptionalString.lower(`re`),_status)
 }
@@ -6342,6 +6388,11 @@ data class Photo (
      * The rest won't come any more.
      */
     var `lost`: kotlin.Boolean
+    , 
+    /**
+     * A short video with sound instead, as MP4.
+     */
+    var `video`: kotlin.Boolean = false 
     
 ){
     
@@ -6362,6 +6413,7 @@ public object FfiConverterTypePhoto: FfiConverterRustBuffer<Photo> {
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -6369,7 +6421,8 @@ public object FfiConverterTypePhoto: FfiConverterRustBuffer<Photo> {
             FfiConverterUInt.allocationSize(value.`have`) +
             FfiConverterUInt.allocationSize(value.`of`) +
             FfiConverterUInt.allocationSize(value.`sending`) +
-            FfiConverterBoolean.allocationSize(value.`lost`)
+            FfiConverterBoolean.allocationSize(value.`lost`) +
+            FfiConverterBoolean.allocationSize(value.`video`)
     )
 
     override fun write(value: Photo, buf: ByteBuffer) {
@@ -6377,6 +6430,7 @@ public object FfiConverterTypePhoto: FfiConverterRustBuffer<Photo> {
             FfiConverterUInt.write(value.`of`, buf)
             FfiConverterUInt.write(value.`sending`, buf)
             FfiConverterBoolean.write(value.`lost`, buf)
+            FfiConverterBoolean.write(value.`video`, buf)
     }
 }
 
@@ -8581,6 +8635,19 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
     )
     }
     
+
+        /**
+         * The same for a video, and how many seconds it should last.
+         */ fun `maxVideo`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_max_video(
+    
+        _status)
+}
+    )
+    }
+    
  fun `newCrowdCode`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -8670,6 +8737,16 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `videoSeconds`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_video_seconds(
+    
+        _status)
 }
     )
     }

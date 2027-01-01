@@ -725,6 +725,29 @@ fn where_we_parked_stays_here_until_shared() {
     until("found it", || v[1].see().parked.is_none() && v[0].see().parked.is_some());
 }
 #[test]
+fn a_video_reaches_only_whom_it_is_for_and_carries_no_place() {
+    let film = include_bytes!("../../src/film-test.mp4").to_vec();
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    assert!(v[0].p.send_video(film.clone(), None, None).is_err(), "nobody met yet");
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    assert!(v[0].p.send_video(b"not a video".to_vec(), None, None).is_err() && v[0].p.send_video(jpeg(3000), None, None).is_err() && v[0].p.send_photo(film.clone(), None, None).is_err());
+    v[0].p.send_video(film.clone(), Some(v[1].see().my_code), None).unwrap();
+    assert!(v[0].p.send_video(film, None, None).is_err(), "one at a time");
+    // A warning doesn't wait for it.
+    v[0].p.chat("look at this".into(), None, None).unwrap();
+    until("the words come first", || v[1].see().chat.iter().any(|l| l.text == "look at this"));
+    assert!(v[1].see().chat.iter().any(|l| l.photo.as_ref().is_some_and(|p| p.video && p.have < p.of)), "still on its way");
+    until("Ben has it", || v[1].see().chat.iter().any(|l| l.photo.as_ref().is_some_and(|p| p.video && p.have == p.of)));
+    let l = v[1].see().chat.into_iter().find(|l| l.photo.is_some()).unwrap();
+    let got = v[1].p.photo(l.id.clone()).unwrap().unwrap();
+    assert!(got[4..8] == *b"ftyp" && got.len() <= max_video() as usize && !got.windows(8).any(|w| w == b"+35.6892"));
+    assert_eq!(v[0].p.photo(l.id.clone()).unwrap(), Some(got));
+    assert!(v[2].see().chat.iter().all(|l| l.photo.is_none()) && v[2].p.photo(l.id.clone()).unwrap().is_none());
+    v[1].p.chat("nice".into(), Some(v[0].see().my_code), Some(l.id)).unwrap();
+    until("answer", || v[0].see().chat.iter().any(|l| l.re.as_ref().is_some_and(|q| q.text.as_deref() == Some("Video"))));
+}
+#[test]
 fn a_photo_reaches_someone_who_turns_up_later_and_survives_a_lock() {
     let (_rt, v) = room(2, 2);
     until("connected", || v.iter().all(|a| a.see().near == 1));

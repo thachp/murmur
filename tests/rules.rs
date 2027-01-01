@@ -527,13 +527,14 @@ fn jpeg(size: usize, side: u16, extra: &[u8]) -> Vec<u8> {
     let n = pic.chunks(PIECE).count() as u8;
     let mut al = Album::default();
     for (i, d) in pic.chunks(PIECE).enumerate().skip(1) { al.add(a, id, i as u8, d.to_vec(), T); al.add(b, id, i as u8, d.to_vec(), T); }
-    assert!(al.whole(&a, &id, n, &fingerprint(&pic)).is_none(), "one is missing");
+    let said = |print| Body::Photo { to: None, at: 0, re: None, pieces: n, print };
+    assert!(al.whole(&a, &id, &said(fingerprint(&pic))).is_none(), "one is missing");
     al.add(a, id, 0, pic[..PIECE].to_vec(), T);
     al.add(a, id, 0, vec![0; 5], T);
-    assert_eq!(al.whole(&a, &id, n, &fingerprint(&pic)), Some(pic.clone()));
-    assert!(al.whole(&b, &id, n, &fingerprint(&pic)).is_none(), "nobody can fill in someone else's photo");
-    assert!(al.whole(&a, &id, n, &[0; 32]).is_none(), "not what was announced");
-    al.add(a, [8; 32], MAX_PIECES as u8, vec![1], T);
+    assert_eq!(al.whole(&a, &id, &said(fingerprint(&pic))), Some(pic.clone()));
+    assert!(al.whole(&b, &id, &said(fingerprint(&pic))).is_none(), "nobody can fill in someone else's photo");
+    assert!(al.whole(&a, &id, &said([0; 32])).is_none(), "not what was announced");
+    al.add(a, [8; 32], murmur::film::MAX_PIECES as u8, vec![1], T);
     al.add(a, [8; 32], 0, vec![1; PIECE + 1], T);
     assert_eq!(al.have(&a, &[8; 32]), 0);
     for i in 0..200u8 { al.add(b, [i; 32], 0, vec![1], T + 1); }

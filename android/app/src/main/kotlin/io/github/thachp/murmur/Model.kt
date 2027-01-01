@@ -94,6 +94,7 @@ object Model {
     fun open(c: Context) {
         if (::app.isInitialized) return
         app = c.applicationContext
+        sweepFilms(app)
         Streets.open(app)
         highRisk = settings.getBoolean("highRisk", false)
         saveMaps = settings.getBoolean("saveMaps", true)

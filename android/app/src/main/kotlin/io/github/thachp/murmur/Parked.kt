@@ -107,7 +107,7 @@ private fun Park(close: () -> Unit) = Over("Where you parked", close) {
         Big("Save", on = !busy && (here != null || shot != null || note.isNotBlank())) {
             busy = true
             val place = here?.let { Place(it.latitude, it.longitude) }
-            val photo = shot?.jpeg
+            val photo = shot?.file
             val words = note
             Model.go { if (act { it.park(place, words, photo) } != null) close(); busy = false }
         }

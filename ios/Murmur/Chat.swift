@@ -110,17 +110,23 @@ struct Chat: View {
             }
             if let l = answered {
                 HStack(spacing: 8) {
-                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.photo == nil ? l.text : "Photo"), ink: .paper, name: .sky)
+                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.photo.map { $0.video ? "Video" : "Photo" } ?? l.text), ink: .paper, name: .sky)
                     Button { answering = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't reply to this")
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
             if let shot {
                 HStack(spacing: 12) {
-                    Image(uiImage: shot.image).resizable().scaledToFill().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 12)).accessibilityLabel("Photo to send")
-                    Text(to == .met ? "For everyone you've met" : "Only for \(person?.name ?? "")").font(.subheadline).foregroundStyle(Color.quiet)
+                    Image(uiImage: shot.image).resizable().scaledToFill().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 12))
+                        .overlay { if shot.video { Image(systemName: "play.fill").foregroundStyle(Color.paper).frame(width: 32, height: 32).background(Color.raised.opacity(0.85), in: .circle) } }
+                        .accessibilityLabel(shot.video ? "Video to send" : "Photo to send")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(to == .met ? "For everyone you've met" : "Only for \(person?.name ?? "")")
+                        if shot.cut { Text("Only the first \(videoSeconds()) seconds") }
+                    }
+                    .font(.subheadline).foregroundStyle(Color.quiet)
                     Spacer(minLength: 0)
-                    Button { self.shot = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't send this photo")
+                    Button { self.shot = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(shot.video ? "Don't send this video" : "Don't send this photo")
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
@@ -243,7 +249,7 @@ struct Chat: View {
             if let pic, whom != .anyone {
                 // Taken away first, so a second tap can't send it twice.
                 shot = nil
-                guard let n = await model.act({ try $0.sendPhoto(jpeg: pic.jpeg, to: code, re: re) }) else { if to == whom { shot = pic }; return }
+                guard let n = await model.act({ try pic.video ? $0.sendVideo(mp4: pic.file, to: code, re: re) : $0.sendPhoto(jpeg: pic.file, to: code, re: re) }) else { if to == whom { shot = pic }; return }
                 away = n
             }
             let words = !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

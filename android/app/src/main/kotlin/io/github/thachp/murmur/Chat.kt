@@ -124,7 +124,7 @@ fun Chat() {
         shot = null
         Model.go {
             var away = 0u
-            if (pic != null && whom != To.Anyone) away = act { it.sendPhoto(pic.jpeg, (whom as? To.One)?.code, re) } ?: run { if (to == whom) shot = pic; return@go }
+            if (pic != null && whom != To.Anyone) away = act { val who = (whom as? To.One)?.code; if (pic.video) it.sendVideo(pic.file, who, re) else it.sendPhoto(pic.file, who, re) } ?: run { if (to == whom) shot = pic; return@go }
             if (t.isNotBlank()) away = if (whom == To.Anyone) { act { it.post(t, re) } ?: return@go; 0u } else act { it.chat(t, (whom as? To.One)?.code, if (pic == null) re else null) } ?: return@go
             if (answering == re) answering = null
             if (to == whom) text = "" else drafts.remove(whom)
@@ -176,7 +176,7 @@ fun Chat() {
             Say(if (now.crowd == null) "Anyone nearby can read and write here" else "Anyone in your crowd can read and write here", 13, Amber, bold = true)
         }
         if (answered != null) Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Quoted(Quote(answered.from, answered.mine, if (answered.photo == null) answered.text else "Photo"), Paper, Sky, Modifier.weight(1f))
+            Quoted(Quote(answered.from, answered.mine, answered.photo?.let { if (it.video) "Video" else "Photo" } ?: answered.text), Paper, Sky, Modifier.weight(1f))
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { answering = null }.semantics { contentDescription = "Don't reply to this" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
         }
         shot?.let { Waiting(it, if (person != null) "Only for ${person.name}" else "For everyone you've met") { shot = null } }
@@ -245,6 +245,7 @@ private fun news(l: Line, said: List<Line>, all: Boolean): String? = when {
 private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: String?, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
     var asking by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Bitmap?>(null) }
+    var film by remember { mutableStateOf<ByteArray?>(null) }
     var large by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf(false) }
     if (replacing) Ask("Replace the parking spot you saved?", "Replace it" to { keep(l) }) { replacing = false }
@@ -252,7 +253,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
     if (!l.mine) Say(l.from, 13, if (hide == null) Sky else Quiet, bold = true, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
     val held = Modifier.pointerInput(l.id) { detectTapGestures(onTap = { if (image != null) large = true }, onLongPress = { asking = true }) }.semantics {
         onLongClick("React or reply") { asking = true; true }
-        if (image != null) onClick("Make it large") { large = true; true }
+        if (image != null) onClick(if (film != null) "Play" else "Make it large") { large = true; true }
     }
     Box(Modifier.background(if (l.mine) Sky else Raised, RoundedCornerShape(18.dp)).then(held).padding(horizontal = if (l.photo == null) 14.dp else 8.dp, vertical = if (l.photo == null) 10.dp else 8.dp)) {
         val words = remember(l.text, l.mine) {
@@ -267,7 +268,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             l.re?.let { Quoted(it, if (l.mine) OnSky else Paper, if (l.mine) OnSky else if (hide == null) Sky else Quiet) }
             val p = l.photo
-            if (p != null) Picture(l, p) { image = it }
+            if (p != null) Picture(l, p) { i, f -> film = f; image = i }
             else Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
             if (l.place != null && !l.mine && !Model.highRisk) Small("Save on my map", Panel) { if (Model.now.parked == null) keep(l) else replacing = true }
         }
@@ -296,7 +297,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
     }
     if (news != null) Say(news, 12, Quiet, modifier = Modifier.padding(top = 3.dp, end = 6.dp))
     val i = image
-    if (large && i != null) Large(i) { large = false }
+    if (large && i != null) Large(i, film) { large = false }
 }
 
 /** Someone else's parking spot, as ours. */

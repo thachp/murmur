@@ -45,6 +45,10 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
+    implementation("androidx.camera:camera-video:1.4.1")
+    // Makes videos small.
+    implementation("androidx.media3:media3-transformer:1.6.1")
+    implementation("androidx.media3:media3-effect:1.6.1")
     implementation("org.maplibre.gl:android-sdk:11.13.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("net.java.dev.jna:jna:5.15.0@aar")

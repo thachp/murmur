@@ -33,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Photo as PhotoIcon
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,10 +60,11 @@ import kotlinx.coroutines.withContext
 import uniffi.murmur_phone.Line
 import uniffi.murmur_phone.Photo
 import uniffi.murmur_phone.maxPhoto
+import uniffi.murmur_phone.videoSeconds
 import java.io.ByteArrayOutputStream
 
-/** A photo about to be sent, already as small as it will travel. */
-class Shot(val jpeg: ByteArray, val image: Bitmap)
+/** A photo or video about to be sent, already as small as it will travel. `image`: of a video, its first picture. `cut`: it was longer than what gets sent. */
+class Shot(val file: ByteArray, val image: Bitmap, val video: Boolean = false, val cut: Boolean = false)
 
 /** Drawn anew at a small size, so nothing else in the file comes along. The core strips it again. */
 private fun shrink(from: Bitmap, turn: Matrix): Shot? {
@@ -101,13 +104,14 @@ private fun shrink(c: Context, at: Uri): Shot? {
     return shrink(image, turn)
 }
 
-/** The button in the text box. `name`: written out, where it isn't in one. */
+/** The button in the text box. `name`: written out, where it isn't in one. Only photos there. */
 @Composable
 fun Attach(name: String? = null, took: (Shot) -> Unit) {
     val c = LocalContext.current
     val now by rememberUpdatedState(took)
     var asking by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(false) }
+    var filming by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun use(load: () -> Shot?) {
         busy = true
@@ -118,21 +122,40 @@ fun Attach(name: String? = null, took: (Shot) -> Unit) {
             if (s != null) to(s) else say("That photo can't be used. Try another.")
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { at -> if (at != null) use { shrink(c.applicationContext, at) } }
+    /** `done`: called once it isn't needed any more. */
+    fun useFilm(at: Uri, done: () -> Unit = {}) {
+        busy = true
+        val to = now
+        Model.go {
+            val s = try { squeeze(c.applicationContext, at) } catch (e: Exception) { null } finally { done(); busy = false }
+            if (s != null) to(s) else say("That video can't be used. Try another.")
+        }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { at ->
+        if (at == null) return@rememberLauncherForActivityResult
+        if (c.contentResolver.getType(at)?.startsWith("video/") == true) useFilm(at) else use { shrink(c.applicationContext, at) }
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) snapping = true else Model.say("Turn on the camera for Crowdhum in Settings.") }
+    // Without the microphone it's recorded without sound.
+    val askBoth = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (c.may(Manifest.permission.CAMERA)) filming = true else Model.say("Turn on the camera for Crowdhum in Settings.") }
     val has = remember { c.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
-    Box(if (name != null) Modifier.fillMaxWidth() else Modifier.size(width = 40.dp, height = 50.dp).clip(CircleShape).clickable(!busy, role = Role.Button) { asking = true }.semantics { contentDescription = "Send a photo" }, Alignment.Center) {
+    Box(if (name != null) Modifier.fillMaxWidth() else Modifier.size(width = 40.dp, height = 50.dp).clip(CircleShape).clickable(!busy, role = Role.Button) { asking = true }.semantics { contentDescription = "Send a photo or video" }, Alignment.Center) {
         if (name != null) Big(if (busy) "One moment..." else name, Raised, Paper, on = !busy) { asking = true }
         else if (busy) CircularProgressIndicator(Modifier.size(22.dp), Quiet) else Icon(Icons.Filled.PhotoIcon, null, Modifier.size(26.dp), Quiet)
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
             if (has) DropdownMenuItem({ Say("Take a photo", 16, Paper, bold = true) }, { asking = false; if (c.may(Manifest.permission.CAMERA)) snapping = true else ask.launch(Manifest.permission.CAMERA) })
-            DropdownMenuItem({ Say("Choose a photo", 16, Paper, bold = true) }, {
+            if (has && name == null) DropdownMenuItem({ Say("Record ${videoSeconds()} seconds", 16, Paper, bold = true) }, {
+                asking = false
+                if (c.may(Manifest.permission.CAMERA) && c.may(Manifest.permission.RECORD_AUDIO)) filming = true else askBoth.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            })
+            DropdownMenuItem({ Say(if (name == null) "Choose a photo or video" else "Choose a photo", 16, Paper, bold = true) }, {
                 asking = false
                 Model.stepping = true
-                try { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } catch (e: Exception) { Model.stepping = false; Model.say("There's no app here to choose photos with.") }
+                try { pick.launch(PickVisualMediaRequest(if (name == null) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)) } catch (e: Exception) { Model.stepping = false; Model.say("There's no app here to choose photos with.") }
             })
         }
     }
+    if (filming) Filming({ filming = false }) { f -> filming = false; useFilm(Uri.fromFile(f)) { f.delete() } }
     if (snapping) Shutter({ snapping = false }) { image, turned ->
         snapping = false
         use { shrink(image, Matrix().apply { setRotate(turned.toFloat()) }) }
@@ -183,14 +206,21 @@ private fun Shutter(close: () -> Unit, took: (Bitmap, Int) -> Unit) = Over("Take
 /** What's about to be sent, and to whom. */
 @Composable
 fun Waiting(shot: Shot, whom: String, drop: () -> Unit) = Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    Image(shot.image.asImageBitmap(), "Photo to send", Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-    Say(whom, 15, Quiet, modifier = Modifier.weight(1f))
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = drop).semantics { contentDescription = "Don't send this photo" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
+    Box(contentAlignment = Alignment.Center) {
+        Image(shot.image.asImageBitmap(), if (shot.video) "Video to send" else "Photo to send", Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+        if (shot.video) Play(32)
+    }
+    Column(Modifier.weight(1f)) { Say(whom, 15, Quiet); if (shot.cut) Say("Only the first ${videoSeconds()} seconds", 15, Quiet) }
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = drop).semantics { contentDescription = if (shot.video) "Don't send this video" else "Don't send this photo" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
 }
 
-/** A photo in the chat, or how much of it is here. `shown`: called with it, once it's here. */
 @Composable
-fun Picture(l: Line, p: Photo, shown: (Bitmap) -> Unit) {
+private fun Play(size: Int) = Box(Modifier.size(size.dp).background(Raised.copy(alpha = 0.85f), CircleShape), Alignment.Center) { Icon(Icons.Filled.PlayArrow, null, Modifier.size((size * 0.6).dp), Paper) }
+
+/** A photo or video in the chat, or how much of it is here. `shown`: called with it, once it's here, and with the video if it is one. */
+@Composable
+fun Picture(l: Line, p: Photo, shown: (Bitmap, ByteArray?) -> Unit) {
+    val what = if (p.video) "video" else "photo"
     val here = p.have == p.of
     val ink = if (l.mine) OnSky else Paper
     var image by remember(l.id) { mutableStateOf<Bitmap?>(null) }
@@ -198,28 +228,29 @@ fun Picture(l: Line, p: Photo, shown: (Bitmap) -> Unit) {
     LaunchedEffect(l.id, here) {
         if (!here || image != null) return@LaunchedEffect
         val b = Model.photo(l.id)
-        image = withContext(Dispatchers.Default) { b?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+        image = withContext(Dispatchers.Default) { b?.let { if (p.video) firstPicture(it) else BitmapFactory.decodeByteArray(it, 0, it.size) } }
         broken = image == null
-        image?.let(shown)
+        image?.let { shown(it, if (p.video) b else null) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val i = image
-        if (i != null) Image(i.asImageBitmap(), "Photo", Modifier.widthIn(max = 240.dp).heightIn(max = 300.dp).aspectRatio(i.width.toFloat() / i.height, i.height > i.width).clip(RoundedCornerShape(12.dp)))
+        if (i != null) Box(contentAlignment = Alignment.Center) { Image(i.asImageBitmap(), if (p.video) "Video" else "Photo", Modifier.widthIn(max = 240.dp).heightIn(max = 300.dp).aspectRatio(i.width.toFloat() / i.height, i.height > i.width).clip(RoundedCornerShape(12.dp))); if (p.video) Play(56) }
         else Column(Modifier.size(width = 200.dp, height = 150.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Icon(if (p.lost || broken) Icons.Filled.BrokenImage else Icons.Filled.PhotoIcon, null, Modifier.size(32.dp), ink)
-            if (broken) Say("This photo can't be shown", 15, ink)
-            else if (p.lost) Say(if (l.mine) "This photo is gone" else "This photo didn't fully arrive", 15, ink)
-            else if (!here) { Say("Photo arriving", 15, ink); LinearProgressIndicator({ p.have.toFloat() / p.of.toFloat() }, Modifier.width(130.dp)) }
+            Icon(if (p.lost || broken) Icons.Filled.BrokenImage else if (p.video) Icons.Filled.Videocam else Icons.Filled.PhotoIcon, null, Modifier.size(32.dp), ink)
+            if (broken) Say("This $what can't be shown", 15, ink)
+            else if (p.lost) Say(if (l.mine) "This $what is gone" else "This $what didn't fully arrive", 15, ink)
+            else if (!here) { Say(if (p.video) "Video arriving" else "Photo arriving", 15, ink); LinearProgressIndicator({ p.have.toFloat() / p.of.toFloat() }, Modifier.width(130.dp)) }
         }
-        if (p.sending > 0u) Say("Sending. Stay close for a few seconds.", 13, ink)
+        if (p.sending > 0u) Say(if (p.video) "Sending. Stay close for about a minute." else "Sending. Stay close for a few seconds.", 13, ink)
     }
 }
 
-/** The whole screen for one photo. */
+/** The whole screen for one photo or video. */
 @Composable
-fun Large(image: Bitmap, close: () -> Unit) = Full(close) {
+fun Large(image: Bitmap, film: ByteArray? = null, close: () -> Unit) = Full(close) {
     Box(Modifier.fillMaxSize()) {
-        Image(image.asImageBitmap(), "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        if (film != null) Reel(film, image.width.toFloat() / image.height, Modifier.fillMaxSize())
+        else Image(image.asImageBitmap(), "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (Model.highRisk) Box(Modifier.align(Alignment.TopStart).padding(16.dp)) { HoldToWipe() }
         Box(Modifier.align(Alignment.TopEnd).padding(16.dp).size(48.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White) }
     }

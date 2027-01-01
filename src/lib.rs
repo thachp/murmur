@@ -3,6 +3,7 @@
 pub mod board;
 pub mod react;
 pub mod photo;
+pub mod film;
 pub mod seal;
 use seal::Reader;
 
@@ -115,6 +116,8 @@ pub enum Body {
     Cheer { of: Id, at: u64, kind: u8 },
     /// "Where are you?", "Yes, you may find me" or "Stop", between two people who've met. Made and read by the app.
     Seek { to: Key, at: u64, what: u8, token: [u8; 16] },
+    /// `Photo`, for a short video. Its pieces are `Part`s too. See `film`.
+    Film { to: Option<Key>, at: u64, re: Option<Id>, pieces: u8, print: [u8; 32] },
 }
 
 impl Body {
@@ -123,10 +126,12 @@ impl Body {
         match self {
             Body::Chat { text, to, at } => Some((text, *to, *at, None)),
             Body::Reply { text, to, at, re } => Some((text, *to, *at, Some(*re))),
-            Body::Photo { to, at, re, .. } => Some(("", *to, *at, *re)),
+            Body::Photo { to, at, re, .. } | Body::Film { to, at, re, .. } => Some(("", *to, *at, *re)),
             _ => None,
         }
     }
+    /// In how many pieces the photo or video comes, and its fingerprint, if this is one.
+    pub fn shot(&self) -> Option<(u8, &[u8; 32])> { match self { Body::Photo { pieces, print, .. } | Body::Film { pieces, print, .. } => Some((*pieces, print)), _ => None } }
     fn texts(&self) -> Vec<&str> {
         match self {
             Body::Proposal { what, area, .. } => vec![what, area],
@@ -629,7 +634,8 @@ impl Node {
                 return Ok(Received { gone: Some(m.author), ..Received::default() });
             }
             Body::Photo { pieces, .. } if !(1..=photo::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
-            Body::Chat { to, at, .. } | Body::Reply { to, at, .. } | Body::Photo { to, at, .. } => {
+            Body::Film { pieces, .. } if !(1..=film::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
+            Body::Chat { to, at, .. } | Body::Reply { to, at, .. } | Body::Photo { to, at, .. } | Body::Film { to, at, .. } => {
                 let me = self.key();
                 if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
                 // So a private message can't be passed off as one to everybody else.

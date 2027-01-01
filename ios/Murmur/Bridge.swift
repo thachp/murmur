@@ -1826,7 +1826,7 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func parkedPhoto() throws  -> Data?
     
     /**
-     * The photo in this message, or None while it isn't all here.
+     * The photo or video in this message, or None while it isn't all here.
      */
     func photo(id: String) throws  -> Data?
     
@@ -1884,6 +1884,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * where it was taken, is removed.
      */
     func sendPhoto(jpeg: Data, to: String?, re: String?) throws  -> UInt32
+    
+    /**
+     * The same for a video, as MP4 of at most `max_video()` bytes.
+     */
+    func sendVideo(mp4: Data, to: String?, re: String?) throws  -> UInt32
     
     /**
      * Show someone as one of `looks`, or as their first letter again. They aren't told.
@@ -2231,7 +2236,7 @@ open func parkedPhoto()throws  -> Data?  {
 }
     
     /**
-     * The photo in this message, or None while it isn't all here.
+     * The photo or video in this message, or None while it isn't all here.
      */
 open func photo(id: String)throws  -> Data?  {
     return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2373,6 +2378,21 @@ open func sendPhoto(jpeg: Data, to: String?, re: String?)throws  -> UInt32  {
     uniffi_murmur_phone_fn_method_phone_send_photo(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(jpeg),
+        FfiConverterOptionString.lower(to),
+        FfiConverterOptionString.lower(re),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The same for a video, as MP4 of at most `max_video()` bytes.
+     */
+open func sendVideo(mp4: Data, to: String?, re: String?)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_send_video(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(mp4),
         FfiConverterOptionString.lower(to),
         FfiConverterOptionString.lower(re),uniffiCallStatus
     )
@@ -4108,6 +4128,10 @@ public struct Photo: Equatable, Hashable {
      * The rest won't come any more.
      */
     public var lost: Bool
+    /**
+     * A short video with sound instead, as MP4.
+     */
+    public var video: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4120,11 +4144,15 @@ public struct Photo: Equatable, Hashable {
          */sending: UInt32, 
         /**
          * The rest won't come any more.
-         */lost: Bool) {
+         */lost: Bool, 
+        /**
+         * A short video with sound instead, as MP4.
+         */video: Bool = false) {
         self.have = have
         self.of = of
         self.sending = sending
         self.lost = lost
+        self.video = video
     }
 
     
@@ -4146,7 +4174,8 @@ public struct FfiConverterTypePhoto: FfiConverterRustBuffer {
                 have: FfiConverterUInt32.read(from: &buf), 
                 of: FfiConverterUInt32.read(from: &buf), 
                 sending: FfiConverterUInt32.read(from: &buf), 
-                lost: FfiConverterBool.read(from: &buf)
+                lost: FfiConverterBool.read(from: &buf), 
+                video: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4155,6 +4184,7 @@ public struct FfiConverterTypePhoto: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.of, into: &buf)
         FfiConverterUInt32.write(value.sending, into: &buf)
         FfiConverterBool.write(value.lost, into: &buf)
+        FfiConverterBool.write(value.video, into: &buf)
     }
 }
 
@@ -6367,6 +6397,16 @@ public func maxPhoto() -> UInt32  {
     )
 })
 }
+/**
+ * The same for a video, and how many seconds it should last.
+ */
+public func maxVideo() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_max_video(uniffiCallStatus
+    )
+})
+}
 public func newCrowdCode() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -6436,6 +6476,13 @@ public func splitTags(text: String) -> [Bit]  {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_split_tags(
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func videoSeconds() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_video_seconds(uniffiCallStatus
     )
 })
 }
@@ -6552,6 +6599,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_max_photo() != 38618) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_max_video() != 44626) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_new_crowd_code() != 10613) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6571,6 +6621,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_split_tags() != 12270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_video_seconds() != 44232) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
@@ -6642,7 +6695,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_parked_photo() != 47830) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_photo() != 1887) {
+    if (uniffi_murmur_phone_checksum_method_phone_photo() != 39196) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_plan() != 7763) {
@@ -6676,6 +6729,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_send_photo() != 58634) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_send_video() != 6101) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_set_look() != 57676) {

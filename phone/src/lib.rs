@@ -81,7 +81,9 @@ pub struct Reaction { pub face: String, pub count: u32, pub mine: bool, /// The 
 pub struct Photo { /// Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
     pub have: u32, pub of: u32, /// Pieces of our own photo that still have to go out.
     pub sending: u32, /// The rest won't come any more.
-    pub lost: bool }
+    pub lost: bool, /// A short video with sound instead, as MP4.
+    #[uniffi(default = false)]
+    pub video: bool }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Quote { /// Empty if it's ours, or if we can't see it.
     pub from: String, pub mine: bool, /// The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
@@ -208,6 +210,11 @@ pub fn crowd_qr(code: String) -> String { format!("MURMUR:CROWD:{}", code.replac
 /// The most bytes a photo may have.
 #[uniffi::export]
 pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
+/// The same for a video, and how many seconds it should last.
+#[uniffi::export]
+pub fn max_video() -> u32 { film::MAX_FILM as u32 }
+#[uniffi::export]
+pub fn video_seconds() -> u32 { 5 }
 /// What one can react with. Only add at the end: the place in here is what's sent.
 const FACES: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "❓"];
 #[uniffi::export]
@@ -327,11 +334,11 @@ impl App {
             let mine = m.author == me;
             // Only from the same conversation, so nothing private can be made to turn up elsewhere.
             let between = |m: &Msg| m.body.chat().and_then(|c| c.1).map(|to| if m.author == me { to } else { m.author });
-            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else { o.body.chat()?.0 }))))).map(|mut q| { q.text = q.text.map(|t| place::split_place(&t).0); q });
-            let photo = if let Body::Photo { pieces, .. } = m.body {
+            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else if matches!(o.body, Body::Film { .. }) { "Video" } else { o.body.chat()?.0 }))))).map(|mut q| { q.text = q.text.map(|t| place::split_place(&t).0); q });
+            let photo = if let Some((pieces, _)) = m.body.shot() {
                 let (e, id) = (&self.s.engine, m.id());
                 let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
-                Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR) })
+                Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: matches!(m.body, Body::Film { .. }) })
             } else { None };
             let (e, id) = (&self.s.engine, m.id());
             // Only from people in this conversation.
@@ -491,13 +498,19 @@ impl App {
     fn photo(&self, id: &str) -> Option<Vec<u8>> {
         let id = key(id)?;
         let m = self.node().chats().iter().find(|m| m.id() == id)?;
-        let Body::Photo { pieces, print, .. } = &m.body else { return None };
-        self.s.engine.album.whole(&m.author, &id, *pieces, print)
+        self.s.engine.album.whole(&m.author, &id, &m.body)
+    }
+    fn send_video(&mut self, mp4: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
+        let Some(mp4) = film::strip(mp4) else { return oops("That video can't be used. Try another.") };
+        if mp4.len() > film::MAX_FILM { return oops("That video is too big to send."); }
+        if self.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+        let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
+        match self.s.film(&mp4, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
     fn send_photo(&mut self, jpeg: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
         let Some(jpeg) = photo::strip(jpeg) else { return oops("That photo can't be used. Try another.") };
         if jpeg.len() > photo::MAX_PHOTO { return oops("That photo is too big to send."); }
-        if self.s.engine.busy() { return oops("Your last photo is still on its way. Try again in a few seconds."); }
+        if self.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
         match self.s.photo(&jpeg, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
@@ -880,7 +893,9 @@ impl Phone {
     /// Only to people we've met. `jpeg`: at most `max_photo()` bytes. Whatever else is in the file, such as
     /// where it was taken, is removed.
     pub fn send_photo(&self, jpeg: Vec<u8>, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_photo(&jpeg, to, re.as_deref().and_then(key))) }
-    /// The photo in this message, or None while it isn't all here.
+    /// The same for a video, as MP4 of at most `max_video()` bytes.
+    pub fn send_video(&self, mp4: Vec<u8>, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_video(&mp4, to, re.as_deref().and_then(key))) }
+    /// The photo or video in this message, or None while it isn't all here.
     pub fn photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.send(move |a| Ok(a.photo(&id))) }
     /// Remember where we parked, in place of the spot before. Stays on this phone.
     pub fn park(&self, place: Option<Place>, note: String, photo: Option<Vec<u8>>) -> Result<(), Oops> {

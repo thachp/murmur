@@ -1,6 +1,6 @@
 //! Photos between people who've met. Too big for one envelope, so a photo is an ordinary
 //! chat message that says what's coming, and then pieces that look like any other envelope.
-use crate::{seal::{hash, CARRY_FOR}, Id, Key};
+use crate::{film, seal::{hash, CARRY_FOR}, Body, Id, Key};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -55,14 +55,14 @@ pub fn fingerprint(jpeg: &[u8]) -> [u8; 32] { hash("murmur/photo/v0", &[jpeg]) }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Shot { got: BTreeMap<u8, Vec<u8>>, since: u64, /// The message that goes with it has been here.
     known: bool }
-/// Pieces of photos, by who sent them and which message they belong to.
+/// Pieces of photos and videos, by who sent them and which message they belong to.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Album { shots: HashMap<(Key, Id), Shot> }
 
 impl Album {
     /// Only call this for pieces signed by someone we've met.
     pub fn add(&mut self, author: Key, photo: Id, n: u8, data: Vec<u8>, now: u64) {
-        if n as usize >= MAX_PIECES || data.is_empty() || data.len() > PIECE { return; }
+        if n as usize >= film::MAX_PIECES || data.is_empty() || data.len() > PIECE { return; }
         if !self.shots.contains_key(&(author, photo)) {
             let mut each: HashMap<Key, usize> = HashMap::new();
             for (a, _) in self.shots.keys() { *each.entry(*a).or_default() += 1; }
@@ -75,11 +75,13 @@ impl Album {
     }
     pub fn have(&self, author: &Key, photo: &Id) -> usize { self.shots.get(&(*author, *photo)).map_or(0, |s| s.got.len()) }
     pub fn pieces(&self, author: &Key, photo: &Id) -> Vec<(u8, Vec<u8>)> { self.shots.get(&(*author, *photo)).map_or(vec![], |s| s.got.iter().map(|(n, d)| (*n, d.clone())).collect()) }
-    /// The photo, if all of it is here and it's what was announced.
-    pub fn whole(&self, author: &Key, photo: &Id, pieces: u8, print: &[u8; 32]) -> Option<Vec<u8>> {
+    /// The photo or video, if all of it is here and it's what was announced in `said`.
+    pub fn whole(&self, author: &Key, photo: &Id, said: &Body) -> Option<Vec<u8>> {
+        let (pieces, print) = said.shot()?;
         let s = self.shots.get(&(*author, *photo))?;
         let all = (0..pieces).map(|n| s.got.get(&n).map(|d| &d[..])).collect::<Option<Vec<_>>>()?.concat();
         // Stripped again: the sender's app may not have.
+        if matches!(said, Body::Film { .. }) { return (film::fingerprint(&all) == *print).then(|| film::strip(&all)).flatten(); }
         (fingerprint(&all) == *print).then(|| strip(&all)).flatten()
     }
     /// `said`: is the message still there? `met`: do we still know them?

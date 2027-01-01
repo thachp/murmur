@@ -299,6 +299,12 @@ one phone can't have more than about one every two seconds passed on. Versions f
   other person can still copy one.
 - Laptops and versions from before photos pass them on without showing them.
 
+**Short videos** work the same way: 5 seconds with sound, recorded in Crowdhum or chosen on the phone, only to people
+you've met. They're small and a little blurry, at most 72 KB, which takes about 40 seconds by Bluetooth with the other
+phone next to you. Everything in the file that isn't picture or sound is removed on both ends. **The sound can give you
+away too**: voices, announcements, a passing train. They're played from memory and never saved on the phone unencrypted,
+except for the moment it takes to make a new one small.
+
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
 ## Known gaps
