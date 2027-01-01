@@ -140,12 +140,13 @@ fun Options(close: () -> Unit) {
 }
 @Composable
 fun Invite(close: () -> Unit) {
-    val crowd = Model.now.crowd ?: ""
+    // The one this was opened for: a tapped notice can switch crowds meanwhile.
+    val crowd = remember { Model.now.crowd ?: "" }
     fun made(n: String) = n.startsWith("Crowd ")
     var name by remember { mutableStateOf(Model.now.crowdName.takeUnless(::made) ?: "") }
     Over("Invite", {
         val n = name.trim()
-        if (n != Model.now.crowdName && !(n.isEmpty() && made(Model.now.crowdName))) Model.go { act { it.nameCrowd(n) } }
+        if (crowd == Model.now.crowd && n != Model.now.crowdName && !(n.isEmpty() && made(Model.now.crowdName))) Model.go { act { it.nameCrowd(n) } }
         close()
     }, leave = "Done") {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {

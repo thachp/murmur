@@ -381,8 +381,10 @@ private struct Name: View {
 struct Invite: View {
     @Environment(Model.self) private var model
     @State private var name = ""
+    /// The one this was opened for: a tapped notice can switch crowds meanwhile.
+    @State private var of: String?
     var body: some View {
-        let crowd = model.now.crowd ?? ""
+        let crowd = of ?? model.now.crowd ?? ""
         ScrollView {
             VStack(spacing: 20) {
                 TextField("Name this crowd, e.g. Family", text: $name).multilineTextAlignment(.center).font(.title3.weight(.semibold)).submitLabel(.done).onSubmit(save)
@@ -394,12 +396,12 @@ struct Invite: View {
             .padding(24).padding(.top, 16)
         }
         .scrollDismissesKeyboard(.interactively).foregroundStyle(Color.paper).background(Color.ink)
-        .onAppear { if let n = model.now.crowds.first(where: { $0.here })?.name, !n.hasPrefix("Crowd ") { name = n } }
+        .onAppear { of = model.now.crowd; if !model.now.crowdName.hasPrefix("Crowd ") { name = model.now.crowdName } }
         .onDisappear(perform: save)
     }
     private func save() {
         let n = name.trimmingCharacters(in: .whitespaces)
-        if n != model.now.crowdName, !(n.isEmpty && model.now.crowdName.hasPrefix("Crowd ")) { Task { await model.act { try $0.nameCrowd(name: n) } } }
+        if of == model.now.crowd, n != model.now.crowdName, !(n.isEmpty && model.now.crowdName.hasPrefix("Crowd ")) { Task { await model.act { try $0.nameCrowd(name: n) } } }
     }
 }
 
