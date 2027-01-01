@@ -320,6 +320,10 @@ by the river at 9, meet under the clock tower". It's worked out on the phone, in
 checked it and tapped Send. With only one place in the sentence, that's the exact one, which stays hidden. Roughly where is
 optional. Outside high-risk mode the phones that help show the place are picked for you, up to four people in reach.
 
+**Help**, in the menu, starts with everything Crowdhum may use on your phone, such as Bluetooth and location: a check when
+it's on, or a button to turn it on, and what it's for. An iPhone doesn't tell apps whether the local network is allowed, so there
+it only offers to open Settings.
+
 **Quick messages** sit above the message box while it's empty: "I'm OK" and "On my way" go out with one tap, to
 whoever's chat is open. "Meet back here" sends exactly where you are, so it asks first; the others get an arrow to the
 spot. All three only go to people you've met, never to Public, and "Meet back here" isn't offered in high-risk mode.

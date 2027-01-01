@@ -8,9 +8,10 @@ struct Help: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 10) { Text("What Crowdhum may use").font(.headline).accessibilityAddTraits(.isHeader); Permissions() }
                     tip("antenna.radiowaves.left.and.right", "Can't find each other", "Both phones need Bluetooth on, Crowdhum open on the screen, and the same crowd. Stand close together and give it up to a minute.")
                     tip("bubble.left.fill", "Messages don't arrive", "You may be out of range. A message waits for an hour, and arrives if they come near, or if phones in between can pass it on.")
-                    tip("bell.fill", "No alerts", "Allow notifications for Crowdhum in your phone's settings. While Crowdhum is locked, nothing can alert you.")
+                    tip("bell.fill", "No alerts", "Check that Notifications is on, above. While Crowdhum is locked, nothing can alert you.")
                     tip("location.north.line.fill", "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
                     tip("map.fill", "The map is empty", "Streets need the internet once. After that they're saved on your phone.")
                     tip("battery.25percent", "Battery runs down", "Looking for phones nearby uses power. Turn off Keep the screen on in Settings, or close Crowdhum when you don't need it.")

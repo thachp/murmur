@@ -139,7 +139,7 @@ private fun Place() {
     }
 }
 @Suppress("DEPRECATION")
-private fun LocationManager.isLocationEnabled2() = if (android.os.Build.VERSION.SDK_INT >= 28) isLocationEnabled else isProviderEnabled(LocationManager.GPS_PROVIDER) || isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+fun LocationManager.isLocationEnabled2() = if (android.os.Build.VERSION.SDK_INT >= 28) isLocationEnabled else isProviderEnabled(LocationManager.GPS_PROVIDER) || isProviderEnabled(LocationManager.NETWORK_PROVIDER)
 
 /** A warning, on the map screen and in the chat. */
 @Composable

@@ -15,9 +15,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun Help(close: () -> Unit) = Over("Help", close, leave = "Done") {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Say("What Crowdhum may use", 18, bold = true, modifier = Modifier.semantics { heading() }); Permissions() }
         Point(Icons.Filled.Bluetooth, "Can't find each other", "Both phones need Bluetooth on, Crowdhum open on the screen, and the same crowd. Stand close together and give it up to a minute.")
         Point(Icons.Filled.ChatBubble, "Messages don't arrive", "You may be out of range. A message waits for an hour, and arrives if they come near, or if phones in between can pass it on.")
-        Point(Icons.Filled.Notifications, "No alerts", "Allow notifications for Crowdhum in your phone's settings. While Crowdhum is locked, nothing can alert you.")
+        Point(Icons.Filled.Notifications, "No alerts", "Check that Notifications is on, above. While Crowdhum is locked, nothing can alert you.")
         Point(Icons.Filled.Navigation, "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
         Point(Icons.Filled.Map, "The map is empty", "Streets need the internet once. After that they're saved on your phone.")
         Point(Icons.Filled.BatteryAlert, "Battery runs down", "Looking for phones nearby uses power. Turn off Keep the screen on in Settings, or close Crowdhum when you don't need it.")
