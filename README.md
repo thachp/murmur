@@ -314,6 +314,11 @@ one phone can't have more than about one every two seconds passed on. Versions f
   other person can still copy one.
 - Laptops and versions from before photos pass them on without showing them.
 
+**Saying a plan**: "Say your plan" on the form fills in what, when and where from one sentence, like "watch the fireworks
+by the river at 9, meet under the clock tower". It's worked out on the phone, in English, and nothing goes out until you've
+checked it and tapped Send. With only one place in the sentence, that's the exact one, which stays hidden. Roughly where is
+optional. Outside high-risk mode the phones that help show the place are picked for you, up to four people in reach.
+
 **Quick messages** sit above the message box while it's empty: "I'm OK" and "On my way" go out with one tap, to
 whoever's chat is open. "Meet back here" sends exactly where you are, so it asks first; the others get an arrow to the
 spot. All three only go to people you've met, never to Public, and "Meet back here" isn't offered in high-risk mode.

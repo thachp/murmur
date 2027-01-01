@@ -893,6 +893,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_way_to(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_hear_plan(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_back(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_burn(
@@ -1289,6 +1291,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_way_to(`place`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_hear_plan(`said`: RustBuffer.ByValue,`weekday`: Int,`minute`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_murmur_phone_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_murmur_phone_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1475,6 +1479,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_way_to() and 0xFFFF) != 43563) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_hear_plan() and 0xFFFF) != 31295) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_back() and 0xFFFF) != 65131) {
@@ -6385,6 +6392,50 @@ public object FfiConverterTypeMapPick: FfiConverterRustBuffer<MapPick> {
 
 
 
+/**
+ * A time of day, some days from today. In the phone's own time.
+ */
+data class Moment (
+    var `day`: kotlin.UInt
+    , 
+    /**
+     * Since midnight.
+     */
+    var `minute`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMoment: FfiConverterRustBuffer<Moment> {
+    override fun read(buf: ByteBuffer): Moment {
+        return Moment(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Moment) = (
+            FfiConverterUInt.allocationSize(value.`day`) +
+            FfiConverterUInt.allocationSize(value.`minute`)
+    )
+
+    override fun write(value: Moment, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`day`, buf)
+            FfiConverterUInt.write(value.`minute`, buf)
+    }
+}
+
+
+
 data class Names (
     /**
      * What to advertise and look for.
@@ -6440,6 +6491,9 @@ public object FfiConverterTypeNames: FfiConverterRustBuffer<Names> {
 data class NewPlan (
     var `what`: kotlin.String
     , 
+    /**
+     * May be empty.
+     */
     var `area`: kotlin.String
     , 
     var `spot`: kotlin.String
@@ -7222,6 +7276,63 @@ public object FfiConverterTypeSought: FfiConverterRustBuffer<Sought> {
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`agreed`, buf)
+    }
+}
+
+
+
+/**
+ * Empty or none where nothing was said about it.
+ */
+data class SpokenPlan (
+    var `what`: kotlin.String
+    , 
+    /**
+     * Roughly where. Everyone can read this, so only if they named two places.
+     */
+    var `area`: kotlin.String
+    , 
+    /**
+     * The exact place.
+     */
+    var `spot`: kotlin.String
+    , 
+    var `starts`: Moment?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSpokenPlan: FfiConverterRustBuffer<SpokenPlan> {
+    override fun read(buf: ByteBuffer): SpokenPlan {
+        return SpokenPlan(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeMoment.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SpokenPlan) = (
+            FfiConverterString.allocationSize(value.`what`) +
+            FfiConverterString.allocationSize(value.`area`) +
+            FfiConverterString.allocationSize(value.`spot`) +
+            FfiConverterOptionalTypeMoment.allocationSize(value.`starts`)
+    )
+
+    override fun write(value: SpokenPlan, buf: ByteBuffer) {
+            FfiConverterString.write(value.`what`, buf)
+            FfiConverterString.write(value.`area`, buf)
+            FfiConverterString.write(value.`spot`, buf)
+            FfiConverterOptionalTypeMoment.write(value.`starts`, buf)
     }
 }
 
@@ -8313,6 +8424,38 @@ public object FfiConverterOptionalTypeMapPick: FfiConverterRustBuffer<MapPick?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMoment: FfiConverterRustBuffer<Moment?> {
+    override fun read(buf: ByteBuffer): Moment? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMoment.read(buf)
+    }
+
+    override fun allocationSize(value: Moment?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMoment.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Moment?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMoment.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeParked: FfiConverterRustBuffer<Parked?> {
     override fun read(buf: ByteBuffer): Parked? {
         if (buf.get().toInt() == 0) {
@@ -9268,6 +9411,22 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
         FfiConverterTypePlace.lower(`place`),
         FfiConverterDouble.lower(`lat`),
         FfiConverterDouble.lower(`lon`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `weekday`: today's, 0 is Monday. `minute`: now, since midnight, in the phone's own time.
+         */ fun `hearPlan`(`said`: kotlin.String, `weekday`: kotlin.UInt, `minute`: kotlin.UInt): SpokenPlan {
+            return FfiConverterTypeSpokenPlan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_hear_plan(
+    
+        
+        FfiConverterString.lower(`said`),
+        FfiConverterUInt.lower(`weekday`),
+        FfiConverterUInt.lower(`minute`),_status)
 }
     )
     }

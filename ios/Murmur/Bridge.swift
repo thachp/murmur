@@ -4010,6 +4010,69 @@ public func FfiConverterTypeMapPick_lift(_ buf: RustBuffer) throws -> MapPick {
 }
 
 
+/**
+ * A time of day, some days from today. In the phone's own time.
+ */
+public struct Moment: Equatable, Hashable {
+    public var day: UInt32
+    /**
+     * Since midnight.
+     */
+    public var minute: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(day: UInt32, 
+        /**
+         * Since midnight.
+         */minute: UInt32) {
+        self.day = day
+        self.minute = minute
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Moment: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMoment: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Moment {
+        return
+            try Moment(
+                day: FfiConverterUInt32.read(from: &buf), 
+                minute: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Moment, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.day, into: &buf)
+        FfiConverterUInt32.write(value.minute, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoment_lift(_ buf: RustBuffer) throws -> Moment {
+    return try FfiConverterTypeMoment.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMoment_lower(_ value: Moment) -> RustBuffer {
+    return FfiConverterTypeMoment.lower(value)
+}
+
+
 public struct Names: Equatable, Hashable {
     /**
      * What to advertise and look for.
@@ -4088,6 +4151,9 @@ public func FfiConverterTypeNames_lift(_ buf: RustBuffer) throws -> Names {
 
 public struct NewPlan: Equatable, Hashable {
     public var what: String
+    /**
+     * May be empty.
+     */
     public var area: String
     public var spot: String
     public var starts: UInt64
@@ -4103,7 +4169,10 @@ public struct NewPlan: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(what: String, area: String, spot: String, starts: UInt64, 
+    public init(what: String, 
+        /**
+         * May be empty.
+         */area: String, spot: String, starts: UInt64, 
         /**
          * When the exact place appears.
          */opens: UInt64, 
@@ -5081,6 +5150,83 @@ public func FfiConverterTypeSought_lift(_ buf: RustBuffer) throws -> Sought {
 #endif
 @Sendable public func FfiConverterTypeSought_lower(_ value: Sought) -> RustBuffer {
     return FfiConverterTypeSought.lower(value)
+}
+
+
+/**
+ * Empty or none where nothing was said about it.
+ */
+public struct SpokenPlan: Equatable, Hashable {
+    public var what: String
+    /**
+     * Roughly where. Everyone can read this, so only if they named two places.
+     */
+    public var area: String
+    /**
+     * The exact place.
+     */
+    public var spot: String
+    public var starts: Moment?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(what: String, 
+        /**
+         * Roughly where. Everyone can read this, so only if they named two places.
+         */area: String, 
+        /**
+         * The exact place.
+         */spot: String, starts: Moment?) {
+        self.what = what
+        self.area = area
+        self.spot = spot
+        self.starts = starts
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SpokenPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSpokenPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpokenPlan {
+        return
+            try SpokenPlan(
+                what: FfiConverterString.read(from: &buf), 
+                area: FfiConverterString.read(from: &buf), 
+                spot: FfiConverterString.read(from: &buf), 
+                starts: FfiConverterOptionTypeMoment.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SpokenPlan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.what, into: &buf)
+        FfiConverterString.write(value.area, into: &buf)
+        FfiConverterString.write(value.spot, into: &buf)
+        FfiConverterOptionTypeMoment.write(value.starts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpokenPlan_lift(_ buf: RustBuffer) throws -> SpokenPlan {
+    return try FfiConverterTypeSpokenPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSpokenPlan_lower(_ value: SpokenPlan) -> RustBuffer {
+    return FfiConverterTypeSpokenPlan.lower(value)
 }
 
 
@@ -6139,6 +6285,30 @@ fileprivate struct FfiConverterOptionTypeMapPick: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMoment: FfiConverterRustBuffer {
+    typealias SwiftType = Moment?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMoment.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMoment.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeParked: FfiConverterRustBuffer {
     typealias SwiftType = Parked?
 
@@ -6927,6 +7097,19 @@ public func wayTo(place: Place, lat: Double, lon: Double) -> String?  {
     )
 })
 }
+/**
+ * `weekday`: today's, 0 is Monday. `minute`: now, since midnight, in the phone's own time.
+ */
+public func hearPlan(said: String, weekday: UInt32, minute: UInt32) -> SpokenPlan  {
+    return try!  FfiConverterTypeSpokenPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_hear_plan(
+        FfiConverterString.lower(said),
+        FfiConverterUInt32.lower(weekday),
+        FfiConverterUInt32.lower(minute),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -7010,6 +7193,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_way_to() != 43563) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_hear_plan() != 31295) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_back() != 65131) {

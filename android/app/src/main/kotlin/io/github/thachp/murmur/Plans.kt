@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
@@ -87,44 +89,88 @@ private fun Fact(icon: ImageVector, text: String) = Row(horizontalArrangement = 
 fun NewPlanScreen(close: () -> Unit) {
     val c = LocalContext.current
     val contacts = Model.now.contacts
+    val ear = remember { Ear(c.applicationContext) }
+    DisposableEffect(Unit) { onDispose { ear.cancel() } }
+    // What we made of it, so they can see what was misheard.
+    var heard by remember { mutableStateOf("") }
     var what by remember { mutableStateOf("") }
     var area by remember { mutableStateOf("") }
     var spot by remember { mutableStateOf("") }
     var starts by remember { mutableLongStateOf(System.currentTimeMillis() + 2 * 3_600_000) }
     var before by remember { mutableIntStateOf(30) }
-    var holders by remember { mutableStateOf(setOf<String>()) }
+    // Who helps, once someone picked them. Until then a few people in reach.
+    // Who holds a piece matters more in high-risk mode, so there they're always picked by hand.
+    var chosen by remember { mutableStateOf<Set<String>?>(null) }
+    val holders = chosen ?: if (Model.highRisk) setOf() else contacts.filter { it.reachable }.take(4).map { it.code }.toSet()
     var me by remember { mutableStateOf(true) }
+    var more by remember { mutableStateOf(false) }
     val count = holders.size + if (me) 1 else 0
     fun change(f: Calendar.() -> Unit) { starts = Calendar.getInstance().apply { timeInMillis = starts; f() }.timeInMillis }
+    fun at(day: Int, hour: Int, minute: Int) = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, day); set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0) }.timeInMillis
+    /** Only what was said. The rest stays as it was. */
+    fun fill(said: String) {
+        val now = Calendar.getInstance()
+        val p = hearPlan(said, ((now[Calendar.DAY_OF_WEEK] + 5) % 7).toUInt(), (now[Calendar.HOUR_OF_DAY] * 60 + now[Calendar.MINUTE]).toUInt())
+        heard = said
+        if (p.what.isNotEmpty()) what = p.what
+        if (p.area.isNotEmpty()) area = p.area
+        if (p.spot.isNotEmpty()) spot = p.spot
+        p.starts?.let { starts = at(it.day.toInt(), it.minute.toInt() / 60, it.minute.toInt() % 60).coerceIn(now.timeInMillis + 120_000, now.timeInMillis + 14 * 86_400_000L - 60_000) }
+    }
+    fun stop() { Model.go { ear.finish()?.let(::fill) } }
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) ear.start(::stop) else Model.say("Turn on the microphone for Crowdhum in Settings to type by speaking.") }
     fun send() {
         val s = (starts / 1000).toULong()
         val p = NewPlan(what, area, spot, s, s - (before * 60).toULong(), holders.toList(), me)
-        Model.go { if (act { it.plan(p) } != null) { spot = ""; close() } }
+        Model.go { if (act { it.plan(p) } != null) { spot = ""; heard = ""; close() } }
     }
-    Over("Propose a plan", close, { if (what.isNotBlank() && area.isNotBlank() && spot.isNotBlank() && count in 2..10) Link("Send") { send() } }) {
+    val enough = if (count < 2) "Pick at least 2, you included." else if (count == 2) "Both phones are needed. If one is ${if (Model.highRisk) "arrested" else "off"} or away, the place never appears. 3 or more is safer." else "Any ${count / 2 + 1} of $count phones are enough to show it."
+    fun early(m: Int) = when (m) { 120 -> "2 hours before"; 60 -> "1 hour before"; else -> "$m min before" }
+    Over("Propose a plan", close, { if (what.isNotBlank() && spot.isNotBlank() && count in 2..10 && ear.doing == Ear.Doing.NOTHING) Link("Send") { send() } }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             GoesTo()
-            Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks") { what = it }
-            Field(area, if (Model.highRisk) "Roughly where, e.g. old bazaar" else "Roughly where, e.g. by the river") { area = it }
-            Say("Everyone who gets the plan can read this, so keep the place vague.", 14, Quiet)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val on = ear.doing == Ear.Doing.LISTENING
+            val writing = ear.doing == Ear.Doing.WRITING
+            Big(if (writing) "Writing it down" else if (on) "Listening. Tap when done" else "Say your plan", if (on) Coral else Sky, if (on) OnCoral else OnSky, on = !writing, icon = if (on) Icons.Filled.Stop else Icons.Filled.Mic) {
+                if (on) stop() else { heard = ""; if (c.may(android.Manifest.permission.RECORD_AUDIO)) ear.start(::stop) else askMic.launch(android.Manifest.permission.RECORD_AUDIO) }
+            }
+            Say(if (heard.isNotEmpty()) "Heard: \"$heard\" Check it below." else if (Model.highRisk) "Like \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" else "Like \"Watch the fireworks by the river at 9, meet under the clock tower\"", 15, Quiet)
+            Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks", Modifier.padding(top = 8.dp)) { what = it }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+                Small("In 30 min") { starts = System.currentTimeMillis() + 1_800_000 }
+                Small("1 hour") { starts = System.currentTimeMillis() + 3_600_000 }
+                if (at(0, 20, 0) - System.currentTimeMillis() > 3_600_000) Small("Tonight") { starts = at(0, 20, 0) }
+                Small("Tomorrow") { starts = at(1, 12, 0) }
+            }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Say("Starts ${clock((starts / 1000).toULong())}", 16, bold = true, modifier = Modifier.weight(1f))
                 val t = Calendar.getInstance().apply { timeInMillis = starts }
                 Small("Day") { DatePickerDialog(c, android.R.style.Theme_Material_Dialog, { _, y, m, d -> change { set(y, m, d) } }, t[Calendar.YEAR], t[Calendar.MONTH], t[Calendar.DAY_OF_MONTH]).show() }
                 Small("Time") { TimePickerDialog(c, android.R.style.Theme_Material_Dialog, { _, h, m -> change { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) } }, t[Calendar.HOUR_OF_DAY], t[Calendar.MINUTE], DateFormat.is24HourFormat(c)).show() }
             }
-            Say("Show the exact place", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (m in listOf(1, 10, 20, 30, 60, 120)) Small(when (m) { 120 -> "2 hours before"; 60 -> "1 hour before"; else -> "$m min before" }, if (before == m) Paper else Raised, if (before == m) Ink else Paper) { before = m }
-            }
             Field(spot, if (Model.highRisk) "Exact place, e.g. courtyard steps" else "Exact place, e.g. under the clock tower", Modifier.padding(top = 8.dp)) { spot = it }
-            Say("Locked as soon as you send it. Nobody can see it early, not even you.", 14, Quiet)
-            Say(if (Model.highRisk) "Who holds a piece of the key?" else "Whose phones help show the place?", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) {
-                Toggle("Me", me) { me = it }
-                contacts.forEach { k -> Toggle(if (k.reachable) k.name else "${k.name} (${if (k.elsewhere == null) "can't be reached now" else Model.away(k)})", k.code in holders, k.reachable) { on -> holders = if (on) holders + k.code else holders - k.code } }
+            Say("Hidden until shortly before it starts. Nobody can see it early, not even you.", 14, Quiet)
+            Field(area, "Roughly where, if you like", Modifier.padding(top = 8.dp)) { area = it }
+            Say("Everyone who gets the plan can read this right away.", 14, Quiet)
+            if (!Model.highRisk) {
+                Link(if (more) "Fewer options" else "More options") { more = !more }
+                if (!more) {
+                    if (count < 2) Say("Nobody you've met is in reach right now. A plan needs at least one of them.", 14, Coral)
+                    else Say((if (starts - before * 60_000L <= System.currentTimeMillis()) "The exact place appears as soon as enough people back the plan. " else "The exact place appears ${early(before)}. ") + enough, 14, Quiet)
+                }
             }
-            Say(if (count < 2) "Pick at least 2, you included." else if (count == 2) "Both are needed. If one is ${if (Model.highRisk) "arrested" else "off"} or away, the place never appears. 3 or more is safer." else "Any ${count / 2 + 1} of these $count are enough to show the place.", 14, Quiet)
+            if (more || Model.highRisk) {
+                Say("Show the exact place", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (m in listOf(1, 10, 20, 30, 60, 120)) Small(early(m), if (before == m) Paper else Raised, if (before == m) Ink else Paper) { before = m }
+                }
+                Say(if (Model.highRisk) "Who holds a piece of the key?" else "Whose phones help show the place?", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
+                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) {
+                    Toggle("Me", me) { me = it }
+                    contacts.forEach { k -> Toggle(if (k.reachable) k.name else "${k.name} (${if (k.elsewhere == null) "can't be reached now" else Model.away(k)})", k.code in holders, k.reachable || k.code in holders) { on -> chosen = if (on) holders + k.code else holders - k.code } }
+                }
+                Say(enough, 14, if (count < 2) Coral else Quiet)
+            }
         }
     }
 }

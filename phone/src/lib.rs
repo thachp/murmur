@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 pub mod air;
 pub mod map;
 pub mod place;
+pub mod said;
 pub mod voice;
 use air::Antenna;
 use place::{Place, Square};
@@ -694,7 +695,8 @@ impl App {
     fn plan(&mut self, p: NewPlan) -> Result<(), Oops> {
         let t = now();
         let (what, area, spot) = (p.what.trim(), p.area.trim(), p.spot.trim());
-        if what.is_empty() || area.is_empty() || spot.is_empty() { return oops("Fill in what, roughly where, and the exact place."); }
+        if what.is_empty() || spot.is_empty() { return oops("Fill in what and the exact place."); }
+        let area = if area.is_empty() { "place shown later" } else { area };
         if what.len() > MAX_TEXT || area.len() > MAX_TEXT { return oops("What or where is too long."); }
         if spot.len() > 128 { return oops("The exact place is too long."); }
         if p.starts < t + MIN { return oops("That time is already over."); }
@@ -822,7 +824,8 @@ impl App {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct NewPlan { pub what: String, pub area: String, pub spot: String, pub starts: u64, /// When the exact place appears.
+pub struct NewPlan { pub what: String, /// May be empty.
+    pub area: String, pub spot: String, pub starts: u64, /// When the exact place appears.
     pub opens: u64, /// Codes of people who hold a piece.
     pub holders: Vec<String>, pub me_too: bool }
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]

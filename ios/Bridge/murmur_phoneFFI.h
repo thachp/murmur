@@ -926,6 +926,11 @@ RustBuffer uniffi_murmur_phone_fn_func_square_at(double lat, double lon, int32_t
 RustBuffer uniffi_murmur_phone_fn_func_way_to(RustBuffer place, double lat, double lon, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_HEAR_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_HEAR_PLAN
+RustBuffer uniffi_murmur_phone_fn_func_hear_plan(RustBuffer said, uint32_t weekday, uint32_t minute, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_MURMUR_PHONE_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_MURMUR_PHONE_RUSTBUFFER_ALLOC
 RustBuffer ffi_murmur_phone_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -1321,6 +1326,12 @@ uint16_t uniffi_murmur_phone_checksum_func_square_at(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_WAY_TO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_WAY_TO
 uint16_t uniffi_murmur_phone_checksum_func_way_to(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_HEAR_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_HEAR_PLAN
+uint16_t uniffi_murmur_phone_checksum_func_hear_plan(void
     
 );
 #endif

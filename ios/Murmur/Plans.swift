@@ -87,45 +87,109 @@ struct Plans: View {
 struct NewPlanSheet: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var ear = Ear()
+    /// What we made of it, so they can see what was misheard.
+    @State private var heard = ""
     @State private var what = ""
     @State private var area = ""
     @State private var spot = ""
     @State private var starts = Date.now.addingTimeInterval(2 * 3600)
     @State private var before = 30
-    @State private var holders: Set<String> = []
+    /// Who helps, once someone picked them. Until then a few people in reach.
+    @State private var chosen: Set<String>?
     @State private var me = true
+    @State private var more = false
 
+    private var holders: Set<String> {
+        // Who holds a piece matters more in high-risk mode, so there they're always picked by hand.
+        chosen ?? (model.highRisk ? [] : Set(model.now.contacts.filter(\.reachable).prefix(4).map(\.code)))
+    }
     private var count: Int { holders.count + (me ? 1 : 0) }
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField(model.highRisk ? "What, e.g. silent vigil" : "What, e.g. watch the fireworks", text: $what); TextField(model.highRisk ? "Roughly where, e.g. old bazaar" : "Roughly where, e.g. by the river", text: $area) } footer: { Text("Everyone who gets the plan can read this, so keep the place vague.") }
+                Section { speak }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                Section { TextField(model.highRisk ? "What, e.g. silent vigil" : "What, e.g. watch the fireworks", text: $what) }
                 Section {
-                    DatePicker("Starts", selection: $starts, in: Date.now.addingTimeInterval(120)...Date.now.addingTimeInterval(14 * 86400))
-                    Picker("Show the exact place", selection: $before) { ForEach([1, 10, 20, 30, 60, 120], id: \.self) { Text($0 == 120 ? "2 hours before" : $0 == 60 ? "1 hour before" : "\($0) min before").tag($0) } }
+                    ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(quick, id: \.0) { q in Button { starts = q.1 } label: { Text(q.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 11).frame(minHeight: 44).background(Color.raised, in: .rect(cornerRadius: 12)) }.buttonStyle(.plain) } } }.scrollIndicators(.hidden)
+                    DatePicker("Starts", selection: $starts, in: Date.now.addingTimeInterval(60)...Date.now.addingTimeInterval(14 * 86400))
                 }
-                Section { TextField(model.highRisk ? "Exact place, e.g. courtyard steps" : "Exact place, e.g. under the clock tower", text: $spot) } footer: { Text("Locked as soon as you send it. Nobody can see it early, not even you.") }
-                Section {
-                    Toggle("Me", isOn: $me)
-                    ForEach(model.now.contacts) { c in
-                        Toggle(c.reachable ? c.name : "\(c.name) (\(c.elsewhere == nil ? "can't be reached now" : model.away(c)))", isOn: .init(get: { holders.contains(c.code) }, set: { if $0 { holders.insert(c.code) } else { holders.remove(c.code) } })).disabled(!c.reachable)
+                Section { TextField(model.highRisk ? "Exact place, e.g. courtyard steps" : "Exact place, e.g. under the clock tower", text: $spot) } footer: { Text("Hidden until shortly before it starts. Nobody can see it early, not even you.") }
+                Section { TextField(model.highRisk ? "Roughly where, if you like, e.g. old bazaar" : "Roughly where, if you like, e.g. by the river", text: $area) } footer: { Text("Everyone who gets the plan can read this right away.") }
+                if model.highRisk { Section { reveal }; Section { who } header: { Text("Who holds a piece of the key?") } footer: { Text(enough) } }
+                else {
+                    Section { DisclosureGroup("More options", isExpanded: $more) { reveal; Text("Whose phones help show the place?").font(.subheadline).foregroundStyle(Color.quiet); who }.tint(Color.sky) } footer: {
+                        if count < 2 { Text(more ? enough : "Nobody you've met is in reach right now. A plan needs at least one of them.").foregroundStyle(Color.coral) } else { Text("\(shows) \(enough)") }
                     }
-                } header: { Text(model.highRisk ? "Who holds a piece of the key?" : "Whose phones help show the place?") } footer: {
-                    Text(count < 2 ? "Pick at least 2, you included." : count == 2 ? "Both are needed. If one is \(model.highRisk ? "arrested" : "off") or away, the place never appears. 3 or more is safer." : "Any \(count / 2 + 1) of these \(count) are enough to show the place.")
                 }
             }
-            .autocorrectionDisabled().scrollContentBackground(.hidden).background(Color.ink)
+            .autocorrectionDisabled().scrollDismissesKeyboard(.interactively).scrollContentBackground(.hidden).background(Color.ink)
             .safeAreaInset(edge: .top) { GoesTo().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).background(Color.ink) }
+            // The usual place for it is behind this sheet.
+            .safeAreaInset(edge: .bottom) {
+                if let note = model.note { Text(note).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.raised, in: .rect(cornerRadius: 14)).padding(12).onTapGesture { model.note = nil } }
+            }
             .navigationTitle("Propose a plan").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Send", action: send).disabled(what.isEmpty || area.isEmpty || spot.isEmpty || !(2...10).contains(count)) }
+                ToolbarItem(placement: .confirmationAction) { Button("Send", action: send).disabled(what.isEmpty || spot.isEmpty || !(2...10).contains(count) || ear.doing != .nothing) }
             }
+        }
+        .onDisappear { ear.cancel() }
+        #if DEBUG
+        .onAppear { if let s = UserDefaults.standard.string(forKey: "said") { fill(s) } }
+        #endif
+    }
+    private var speak: some View {
+        let on = ear.doing == .listening
+        return VStack(spacing: 10) {
+            Button { if on { stop() } else { heard = ""; ear.start(model, full: stop) } } label: {
+                HStack(spacing: 10) {
+                    if ear.doing == .writing { ProgressView().tint(Color.onSky); Text("Writing it down") }
+                    else { Image(systemName: on ? "stop.fill" : "mic.fill").accessibilityHidden(true); Text(on ? "Listening. Tap when done" : "Say your plan") }
+                }
+            }
+            .buttonStyle(Big(fill: on ? .coral : .sky, text: on ? .onCoral : .onSky)).disabled(ear.doing == .writing)
+            Text(heard.isEmpty ? (model.highRisk ? "Like \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" : "Like \"Watch the fireworks by the river at 9, meet under the clock tower\"") : "Heard: \"\(heard)\" Check it below.")
+                .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.bottom, 4)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    private func stop() { Task { if let t = await ear.finish(model) { fill(t) } } }
+    /// Only what was said. The rest stays as it was.
+    private func fill(_ said: String) {
+        let cal = Calendar.current, now = Date.now, c = cal.dateComponents([.weekday, .hour, .minute], from: now)
+        let p = hearPlan(said: said, weekday: UInt32(((c.weekday ?? 2) + 5) % 7), minute: UInt32((c.hour ?? 0) * 60 + (c.minute ?? 0)))
+        heard = said
+        if !p.what.isEmpty { what = p.what }
+        if !p.area.isEmpty { area = p.area }
+        if !p.spot.isEmpty { spot = p.spot }
+        if let m = p.starts, let day = cal.date(byAdding: .day, value: Int(m.day), to: cal.startOfDay(for: now)), let t = cal.date(bySettingHour: Int(m.minute / 60), minute: Int(m.minute % 60), second: 0, of: day) {
+            starts = min(max(t, now.addingTimeInterval(120)), now.addingTimeInterval(14 * 86400 - 60))
+        }
+    }
+    private var quick: [(String, Date)] {
+        let cal = Calendar.current, now = Date.now
+        var q = [("In 30 min", now.addingTimeInterval(1800)), ("1 hour", now.addingTimeInterval(3600))]
+        if let t = cal.date(bySettingHour: 20, minute: 0, second: 0, of: now), t.timeIntervalSince(now) > 3600 { q.append(("Tonight", t)) }
+        if let d = cal.date(byAdding: .day, value: 1, to: now), let t = cal.date(bySettingHour: 12, minute: 0, second: 0, of: d) { q.append(("Tomorrow", t)) }
+        return q
+    }
+    private func early(_ m: Int) -> String { m == 120 ? "2 hours before" : m == 60 ? "1 hour before" : "\(m) min before" }
+    private var shows: String { starts.addingTimeInterval(Double(-before * 60)) <= .now ? "The exact place appears as soon as enough people back the plan." : "The exact place appears \(early(before))." }
+    private var enough: String {
+        count < 2 ? "Pick at least 2, you included." : count == 2 ? "Both phones are needed. If one is \(model.highRisk ? "arrested" : "off") or away, the place never appears. 3 or more is safer." : "Any \(count / 2 + 1) of \(count) phones are enough to show it."
+    }
+    private var reveal: some View { Picker("Show the exact place", selection: $before) { ForEach([1, 10, 20, 30, 60, 120], id: \.self) { Text(early($0)).tag($0) } } }
+    @ViewBuilder private var who: some View {
+        Toggle("Me", isOn: $me)
+        ForEach(model.now.contacts) { c in
+            Toggle(c.reachable ? c.name : "\(c.name) (\(c.elsewhere == nil ? "can't be reached now" : model.away(c)))", isOn: .init(get: { holders.contains(c.code) }, set: { chosen = $0 ? holders.union([c.code]) : holders.subtracting([c.code]) })).disabled(!c.reachable && !holders.contains(c.code))
         }
     }
     private func send() {
         let s = UInt64(starts.timeIntervalSince1970)
         let p = NewPlan(what: what, area: area, spot: spot, starts: s, opens: s - UInt64(before * 60), holders: Array(holders), meToo: me)
-        Task { if await model.act({ try $0.plan(p: p) }) != nil { spot = ""; dismiss() } }
+        Task { if await model.act({ try $0.plan(p: p) }) != nil { spot = ""; heard = ""; dismiss() } }
     }
 }
