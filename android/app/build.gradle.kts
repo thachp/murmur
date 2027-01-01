@@ -30,7 +30,7 @@ android {
         }
     }
     // The map's look and lettering, and the voice files, shared with the iPhone app.
-    sourceSets["main"].assets.srcDirs("../../ios/Murmur/Map", "../../ios/Murmur/Voice")
+    sourceSets["main"].assets.srcDirs("../../ios/Murmur/Map", "../../ios/Murmur/Voice", "../../ios/Murmur/Licenses")
     // Packed, as the file gets passed from phone to phone.
     packaging { jniLibs { useLegacyPackaging = true } }
     // Google's encrypted list of libraries; nothing we want to add to a file people pass around.

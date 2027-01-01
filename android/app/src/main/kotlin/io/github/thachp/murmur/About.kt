@@ -6,6 +6,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.*
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +31,13 @@ fun Help(close: () -> Unit) = Over("Help", close, leave = "Done") {
 }
 
 @Composable
-fun About(close: () -> Unit) = Over("About", close, leave = "Done") {
+fun About(close: () -> Unit) {
+    var terms by remember { mutableStateOf(false) }
+    About(close) { terms = true }
+    if (terms) Licenses { terms = false }
+}
+@Composable
+private fun About(close: () -> Unit, terms: () -> Unit) = Over("About", close, leave = "Done") {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Flock(100); Say("Crowdhum", 32, bold = true); Say("Version ${BuildConfig.VERSION_NAME}", 16, Quiet) }
         Say("Still being tested. Don't rely on it in an emergency.", 16, Amber, bold = true)
@@ -37,7 +47,8 @@ fun About(close: () -> Unit) = Over("About", close, leave = "Done") {
         Say("Public chat and warnings can be read by anyone in the crowd.", 16, Quiet)
         Say("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.", 16, Quiet)
         Say("Made with", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
-        Say("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR.", 16, Quiet)
+        Say("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR and Silero.", 16, Quiet)
+        Big("Licenses", Raised, Paper, tap = terms)
         Box(Modifier.fillMaxWidth().padding(top = 20.dp), Alignment.Center) { Say("© ${java.time.Year.now()}, A Patrick Project", 13, Quiet) }
     }
 }

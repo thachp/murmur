@@ -350,6 +350,13 @@ except for the moment it takes to make a new one small.
 
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
+## Licenses
+
+About has a Licenses page on both phones, with the license of everything the apps are made from. Run
+`python3 licenses/make.py` after adding or updating a part. It collects the texts into
+`ios/Murmur/Licenses/licenses.json`, which both apps read, and stops if one has no license. Map, voice and font
+licenses are listed by hand in that script, as are the few texts in `licenses/texts` that don't come with their part.
+
 ## Known gaps
 
 - **Hiding has limits.** Anyone with the crowd code, including a plant, can see the

@@ -38,6 +38,9 @@ struct Help: View {
 }
 
 struct About: View {
+    #if DEBUG
+    @State private var terms = UserDefaults.standard.string(forKey: "terms") != nil
+    #endif
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
@@ -56,13 +59,17 @@ struct About: View {
                     Text("Public chat and warnings can be read by anyone in the crowd.").foregroundStyle(Color.quiet)
                     Text("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.").foregroundStyle(Color.quiet)
                     Text("Made with").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
-                    Text("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR.").foregroundStyle(Color.quiet)
+                    Text("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR and Silero.").foregroundStyle(Color.quiet)
+                    NavigationLink { Licenses() } label: { HStack { Text("Licenses").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)
                     Text(verbatim: "© \(Calendar(identifier: .gregorian).component(.year, from: .now)), A Patrick Project").font(.footnote).foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.top, 20)
                 }
                 .padding(24)
             }
             .foregroundStyle(Color.paper).background(Color.ink)
             .navigationTitle("About").navigationBarTitleDisplayMode(.inline)
+            #if DEBUG
+            .navigationDestination(isPresented: $terms) { Licenses() }
+            #endif
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
         }
     }
