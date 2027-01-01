@@ -1771,6 +1771,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func find(code: String) throws 
     
     /**
+     * Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
+     * It's sealed for them alone, and never kept or sent otherwise.
+     */
+    func here(place: Place, off: Double) throws 
+    
+    /**
      * Stop showing public messages from whoever wrote this one.
      */
     func hide(id: String) throws 
@@ -2090,6 +2096,20 @@ open func find(code: String)throws   {try rustCallWithError(FfiConverterTypeOops
     uniffi_murmur_phone_fn_method_phone_find(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
+     * It's sealed for them alone, and never kept or sent otherwise.
+     */
+open func here(place: Place, off: Double)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_here(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePlace_lower(place),
+        FfiConverterDouble.lower(off),uniffiCallStatus
     )
 }
 }
@@ -3361,6 +3381,63 @@ public func FfiConverterTypeAway_lift(_ buf: RustBuffer) throws -> Away {
 
 
 /**
+ * How far a place is, in meters, and which way: 0 is north, 90 is east.
+ */
+public struct Bearing: Equatable, Hashable {
+    public var meters: Double
+    public var degrees: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(meters: Double, degrees: Double) {
+        self.meters = meters
+        self.degrees = degrees
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Bearing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBearing: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bearing {
+        return
+            try Bearing(
+                meters: FfiConverterDouble.read(from: &buf), 
+                degrees: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Bearing, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.meters, into: &buf)
+        FfiConverterDouble.write(value.degrees, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBearing_lift(_ buf: RustBuffer) throws -> Bearing {
+    return try FfiConverterTypeBearing.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBearing_lower(_ value: Bearing) -> RustBuffer {
+    return FfiConverterTypeBearing.lower(value)
+}
+
+
+/**
  * A stretch of a message. `tag` is set if it's a hashtag, in small letters and without the #.
  */
 public struct Bit: Equatable, Hashable {
@@ -4518,15 +4595,27 @@ public struct Seeking: Equatable, Hashable {
     public var agreed: Bool
     public var level: UInt8?
     public var trend: Int8
+    /**
+     * Where they said they are, when, and by how many meters that may be off.
+     */
+    public var place: Place?
+    public var placed: UInt64
+    public var off: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(code: String, name: String, agreed: Bool, level: UInt8?, trend: Int8) {
+    public init(code: String, name: String, agreed: Bool, level: UInt8?, trend: Int8, 
+        /**
+         * Where they said they are, when, and by how many meters that may be off.
+         */place: Place? = nil, placed: UInt64 = UInt64(0), off: UInt32 = UInt32(0)) {
         self.code = code
         self.name = name
         self.agreed = agreed
         self.level = level
         self.trend = trend
+        self.place = place
+        self.placed = placed
+        self.off = off
     }
 
     
@@ -4549,7 +4638,10 @@ public struct FfiConverterTypeSeeking: FfiConverterRustBuffer {
                 name: FfiConverterString.read(from: &buf), 
                 agreed: FfiConverterBool.read(from: &buf), 
                 level: FfiConverterOptionUInt8.read(from: &buf), 
-                trend: FfiConverterInt8.read(from: &buf)
+                trend: FfiConverterInt8.read(from: &buf), 
+                place: FfiConverterOptionTypePlace.read(from: &buf), 
+                placed: FfiConverterUInt64.read(from: &buf), 
+                off: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -4559,6 +4651,9 @@ public struct FfiConverterTypeSeeking: FfiConverterRustBuffer {
         FfiConverterBool.write(value.agreed, into: &buf)
         FfiConverterOptionUInt8.write(value.level, into: &buf)
         FfiConverterInt8.write(value.trend, into: &buf)
+        FfiConverterOptionTypePlace.write(value.place, into: &buf)
+        FfiConverterUInt64.write(value.placed, into: &buf)
+        FfiConverterUInt32.write(value.off, into: &buf)
     }
 }
 
@@ -5809,6 +5904,30 @@ fileprivate struct FfiConverterOptionTypeAway: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeBearing: FfiConverterRustBuffer {
+    typealias SwiftType = Bearing?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBearing.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBearing.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeBounds: FfiConverterRustBuffer {
     typealias SwiftType = Bounds?
 
@@ -6539,6 +6658,19 @@ public func away(square: Square, lat: Double, lon: Double) -> Away?  {
 })
 }
 /**
+ * For an arrow. None if that makes no sense.
+ */
+public func bearing(place: Place, lat: Double, lon: Double) -> Bearing?  {
+    return try!  FfiConverterOptionTypeBearing.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_bearing(
+        FfiConverterTypePlace_lower(place),
+        FfiConverterDouble.lower(lat),
+        FfiConverterDouble.lower(lon),uniffiCallStatus
+    )
+})
+}
+/**
  * The square `east` and `north` squares away from this position.
  */
 public func squareAt(lat: Double, lon: Double, east: Int32, north: Int32) -> Square?  {
@@ -6638,6 +6770,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_away() != 48205) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_bearing() != 38253) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_square_at() != 43031) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6660,6 +6795,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_find() != 31679) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_here() != 3658) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {

@@ -93,6 +93,13 @@ struct Tabs: View {
     @State private var inviting = false
     @State private var moving = false
     @State private var leaving = false
+    @State private var choosing = false
+    @State private var chosen: String?
+    @State private var parking = false
+    @State private var toCar = UserDefaults.standard.string(forKey: "demo") == "car"
+    @Environment(\.scenePhase) private var phase
+    /// Someone may follow our position now.
+    private var followed: Bool { !model.highRisk && model.now.sought.contains { $0.agreed } }
     @Environment(\.accessibilityReduceMotion) private var reduce
     /// The center button has turned into the one that closes its menu.
     @State private var turned = false
@@ -120,7 +127,20 @@ struct Tabs: View {
         .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
         .sheet(isPresented: $moving) { OwnCrowd() }
         .confirmationDialog("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.", isPresented: $leaving, titleVisibility: .visible) { Button("Back to people nearby") { Task { await model.goNearby() } } }
+        // Asked only once this sheet is gone, as the next screen can't come up over it.
+        .sheet(isPresented: $choosing, onDismiss: { if let c = chosen { chosen = nil; Task { await model.act { try $0.find(code: c) } } } }) { FindWho { chosen = $0 } }
+        .sheet(isPresented: $parking) { Park(position: position) }
+        .fullScreenCover(isPresented: $toCar) { ToCar(position: position) { toCar = false } }
         .onAppear { model.position = position }
+        .onChange(of: followed) { _, on in position.guiding += on ? 1 : -1 }
+        // Not from the background, where the phone no longer says when we move.
+        .task(id: followed && phase == .active) {
+            guard followed, phase == .active else { return }
+            while !Task.isCancelled {
+                if let h = position.here { let o = position.off; await model.act { try $0.here(place: Place(lat: h.latitude, lon: h.longitude), off: o) } }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         // Again now and then, as the internet comes and goes.
         .task(id: Looking(cell: position.cell, on: model.savesMaps)) {
             #if DEBUG
@@ -173,6 +193,14 @@ struct Tabs: View {
                     else { choice("Invite to crowd", "person.badge.plus") { inviting = true } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                // In high-risk mode neither people nor places can be followed.
+                if !model.highRisk {
+                    HStack(spacing: 10) {
+                        row("Find someone", "location.north.fill", on: !model.now.contacts.isEmpty) { choosing = true }
+                        if model.now.parked == nil { row("Save where I parked", "car.fill") { parking = true } } else { row("Find my car", "car.fill") { toCar = true } }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 // There's no public chat to go back to in high-risk mode.
                 if model.now.crowd != nil && !model.highRisk {
                     Button { menu = false; leaving = true } label: { Label("Back to people nearby", systemImage: "globe").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 52).background(Color.raised, in: .rect(cornerRadius: 18)) }
@@ -197,6 +225,10 @@ struct Tabs: View {
         }
         // Outside the button, or it fades too and what's underneath shows through.
         .disabled(!on).background(Color.raised, in: .rect(cornerRadius: 18))
+    }
+    private func row(_ name: String, _ icon: String, on: Bool = true, _ go: @escaping () -> Void) -> some View {
+        Button { menu = false; go() } label: { Label(name, systemImage: icon).font(.subheadline.weight(.semibold)).padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity).opacity(on ? 1 : 0.6).contentShape(.rect) }
+            .disabled(!on).background(Color.raised, in: .rect(cornerRadius: 18))
     }
     private func item(_ t: Tab, _ name: String, _ icon: String) -> some View {
         let on = model.tab == t, new = t == .chat && !model.now.unread.isEmpty

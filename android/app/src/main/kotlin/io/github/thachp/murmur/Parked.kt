@@ -44,6 +44,7 @@ private fun Car(p: Parked) {
     var large by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var going by remember { mutableStateOf(false) }
     val people = Model.now.contacts
     LaunchedEffect(p) {
         val b = if (p.photo) Model.parkedPhoto() else null
@@ -71,6 +72,7 @@ private fun Car(p: Parked) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (p.place != null) Small("Find it", Paper, Ink) { going = true }
             if (people.isNotEmpty()) Box {
                 Small("Share with...") { sharing = true }
                 DropdownMenu(sharing, { sharing = false }, containerColor = Raised) {
@@ -83,12 +85,13 @@ private fun Car(p: Parked) {
     }
     val i = image
     if (large && i != null) Large(i) { large = false }
+    if (going) ToCar { going = false }
     if (leaving) Ask("Erase this parking spot?", "Erase it" to { Model.go { act { it.unpark() } } }) { leaving = false }
 }
 
 /** Just before walking away from the car. */
 @Composable
-private fun Park(close: () -> Unit) = Over("Where you parked", close) {
+fun Park(close: () -> Unit) = Over("Where you parked", close) {
     var note by remember { mutableStateOf("") }
     var shot by remember { mutableStateOf<Shot?>(null) }
     var busy by remember { mutableStateOf(false) }

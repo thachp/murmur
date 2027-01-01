@@ -7,12 +7,20 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.*
@@ -27,7 +35,7 @@ fun Plans() {
         Header("Plans")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
             if (now.plans.isEmpty()) Say((if (now.contacts.isEmpty()) "Meet someone first, then tap + to propose a plan. " else "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.", color = Quiet)
-            now.plans.forEachIndexed { i, p -> if (i > 0) HorizontalDivider(); key(p.id) { Card(p) } }
+            now.plans.forEach { p -> key(p.id) { Card(p) } }
             // The same for every plan, so only once. At a party or a conference there's nothing to explain.
             if (Model.highRisk && now.plans.isNotEmpty()) {
                 var how by remember { mutableStateOf(false) }
@@ -40,20 +48,28 @@ fun Plans() {
 }
 
 @Composable
-private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(16.dp), Arrangement.spacedBy(14.dp)) {
     var wiping by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Say(p.what, 20, bold = true, modifier = Modifier.weight(1f))
         Box(Modifier.background(if (p.sure) Amber else Raised, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp)) { Say(if (p.sure) "Confirmed" else "Unconfirmed", 13, if (p.sure) OnAmber else Quiet, bold = true) }
     }
-    Say("${p.area}, ${clock(p.starts)}. From ${sender(p.from)}", color = Quiet)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Fact(Icons.Outlined.Schedule, clock(p.starts))
+        Fact(Icons.Outlined.Place, p.area)
+        Fact(Icons.Outlined.Person, "From ${sender(p.from)}")
+    }
     p.trouble?.let { Say(it, 16, Coral, bold = true) }
     val spot = p.spot
-    if (spot != null) Column { Say("Meet here", 15, Quiet); Say(spot, 20, Amber, bold = true) }
-    else if (!p.sure) Say("The place stays hidden until enough people you've met back this.")
-    else if (p.opens.toLong() > System.currentTimeMillis() / 1000) Say("Place appears ${clock(p.opens)}", bold = true)
-    else Say("Waiting for more phones to unlock the place.")
-    if (!p.backed && p.trouble == null) Small("Back this plan", Paper, Ink) { Model.go { act { it.back(p.id) } } }
+    // The one thing everybody waits for, so it has a box of its own.
+    Row(Modifier.fillMaxWidth().background(Raised, RoundedCornerShape(10.dp)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Icon(if (spot == null) Icons.Filled.Lock else Icons.Filled.Flag, null, Modifier.size(20.dp), if (spot == null) Quiet else Amber)
+        if (spot != null) Column { Say("Meet here", 15, Quiet); Say(spot, 20, Amber, bold = true) }
+        else if (!p.sure) Say("The exact place stays hidden until enough people you've met back this.", 15)
+        else if (p.opens.toLong() > System.currentTimeMillis() / 1000) Column { Say("Exact place", 15, Quiet); Say("Appears ${clock(p.opens)}", 16, bold = true) }
+        else Say("Waiting for more phones to unlock the exact place.", 15)
+    }
+    if (!p.backed && p.trouble == null) Big("Back this plan", Paper, Ink) { Model.go { act { it.back(p.id) } } }
     if (p.holding && !Model.highRisk) {
         if (spot == null) Say("Your phone helps show the place when it's time, so keep Crowdhum open.", 15, Quiet)
     } else if (p.holding) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -62,6 +78,9 @@ private fun Card(p: Plan) = Column(Modifier.fillMaxWidth().padding(vertical = 6.
     }
     if (wiping) Ask("Wipe your piece of the key? It can't be undone. If too few pieces are left, the place never appears.", "Wipe my piece" to { Model.go { act { it.refuse(p.id) } } }) { wiping = false }
 }
+
+@Composable
+private fun Fact(icon: ImageVector, text: String) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Icon(icon, null, Modifier.padding(top = 1.dp).size(20.dp), Quiet); Say(text.replaceFirstChar(Char::uppercase), 16) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

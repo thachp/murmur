@@ -118,6 +118,8 @@ pub enum Body {
     Seek { to: Key, at: u64, what: u8, token: [u8; 16] },
     /// `Photo`, for a short video. Its pieces are `Part`s too. See `film`.
     Film { to: Option<Key>, at: u64, re: Option<Id>, pieces: u8, print: [u8; 32] },
+    /// "I'm here", to someone we said may find us, for as long as they look. In 100,000ths of a degree. `off`: by how many meters it may be wrong.
+    Here { to: Key, at: u64, token: [u8; 16], lat: i32, lon: i32, off: u16 },
 }
 
 impl Body {
@@ -652,7 +654,7 @@ impl Node {
                 return Ok(Received { chat: true, ..Received::default() });
             }
             // Kept in the album, and by the engine.
-            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } | Body::Seek { .. } => return Err(Reject::NotForUs),
+            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } | Body::Seek { .. } | Body::Here { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
             Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {

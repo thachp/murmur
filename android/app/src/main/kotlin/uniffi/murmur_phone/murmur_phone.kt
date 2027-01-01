@@ -897,6 +897,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_away(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_bearing(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_square_at(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_way_to(
@@ -912,6 +914,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_come_back(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_find(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_here(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide(
     ): Int
@@ -1080,6 +1084,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_phone_come_back(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_find(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_here(`ptr`: Long,`place`: RustBuffer.ByValue,`off`: Double,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1273,6 +1279,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_away(`square`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_bearing(`place`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_square_at(`lat`: Double,`lon`: Double,`east`: Int,`north`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_way_to(`place`: RustBuffer.ByValue,`lat`: Double,`lon`: Double,uniffi_out_err: Pointer, 
@@ -1453,6 +1461,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_away() and 0xFFFF) != 48205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_bearing() and 0xFFFF) != 38253) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_square_at() and 0xFFFF) != 43031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1475,6 +1486,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_find() and 0xFFFF) != 31679) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_here() and 0xFFFF) != 3658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide() and 0xFFFF) != 20933) {
@@ -3795,6 +3809,12 @@ public interface PhoneInterface {
     fun `find`(`code`: kotlin.String)
     
     /**
+     * Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
+     * It's sealed for them alone, and never kept or sent otherwise.
+     */
+    fun `here`(`place`: Place, `off`: kotlin.Double)
+    
+    /**
      * Stop showing public messages from whoever wrote this one.
      */
     fun `hide`(`id`: kotlin.String)
@@ -4181,6 +4201,25 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterString.lower(`code`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
+     * It's sealed for them alone, and never kept or sent otherwise.
+     */
+    @Throws(Oops::class)override fun `here`(`place`: Place, `off`: kotlin.Double)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_here(
+        it,
+        
+        FfiConverterTypePlace.lower(`place`),
+        FfiConverterDouble.lower(`off`),_status)
 }
     }
     
@@ -5813,6 +5852,47 @@ public object FfiConverterTypeAway: FfiConverterRustBuffer<Away> {
 
 
 /**
+ * How far a place is, in meters, and which way: 0 is north, 90 is east.
+ */
+data class Bearing (
+    var `meters`: kotlin.Double
+    , 
+    var `degrees`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBearing: FfiConverterRustBuffer<Bearing> {
+    override fun read(buf: ByteBuffer): Bearing {
+        return Bearing(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Bearing) = (
+            FfiConverterDouble.allocationSize(value.`meters`) +
+            FfiConverterDouble.allocationSize(value.`degrees`)
+    )
+
+    override fun write(value: Bearing, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`meters`, buf)
+            FfiConverterDouble.write(value.`degrees`, buf)
+    }
+}
+
+
+
+/**
  * A stretch of a message. `tag` is set if it's a hashtag, in small letters and without the #.
  */
 data class Bit (
@@ -6688,6 +6768,15 @@ data class Seeking (
     var `level`: kotlin.UByte?
     , 
     var `trend`: kotlin.Byte
+    , 
+    /**
+     * Where they said they are, when, and by how many meters that may be off.
+     */
+    var `place`: Place? = null 
+    , 
+    var `placed`: kotlin.ULong = 0uL 
+    , 
+    var `off`: kotlin.UInt = 0u 
     
 ){
     
@@ -6709,6 +6798,9 @@ public object FfiConverterTypeSeeking: FfiConverterRustBuffer<Seeking> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalUByte.read(buf),
             FfiConverterByte.read(buf),
+            FfiConverterOptionalTypePlace.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -6717,7 +6809,10 @@ public object FfiConverterTypeSeeking: FfiConverterRustBuffer<Seeking> {
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`agreed`) +
             FfiConverterOptionalUByte.allocationSize(value.`level`) +
-            FfiConverterByte.allocationSize(value.`trend`)
+            FfiConverterByte.allocationSize(value.`trend`) +
+            FfiConverterOptionalTypePlace.allocationSize(value.`place`) +
+            FfiConverterULong.allocationSize(value.`placed`) +
+            FfiConverterUInt.allocationSize(value.`off`)
     )
 
     override fun write(value: Seeking, buf: ByteBuffer) {
@@ -6726,6 +6821,9 @@ public object FfiConverterTypeSeeking: FfiConverterRustBuffer<Seeking> {
             FfiConverterBoolean.write(value.`agreed`, buf)
             FfiConverterOptionalUByte.write(value.`level`, buf)
             FfiConverterByte.write(value.`trend`, buf)
+            FfiConverterOptionalTypePlace.write(value.`place`, buf)
+            FfiConverterULong.write(value.`placed`, buf)
+            FfiConverterUInt.write(value.`off`, buf)
     }
 }
 
@@ -7912,6 +8010,38 @@ public object FfiConverterOptionalTypeAway: FfiConverterRustBuffer<Away?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeBearing: FfiConverterRustBuffer<Bearing?> {
+    override fun read(buf: ByteBuffer): Bearing? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeBearing.read(buf)
+    }
+
+    override fun allocationSize(value: Bearing?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeBearing.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Bearing?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeBearing.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeBounds: FfiConverterRustBuffer<Bounds?> {
     override fun read(buf: ByteBuffer): Bounds? {
         if (buf.get().toInt() == 0) {
@@ -8809,6 +8939,22 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
     
         
         FfiConverterTypeSquare.lower(`square`),
+        FfiConverterDouble.lower(`lat`),
+        FfiConverterDouble.lower(`lon`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * For an arrow. None if that makes no sense.
+         */ fun `bearing`(`place`: Place, `lat`: kotlin.Double, `lon`: kotlin.Double): Bearing? {
+            return FfiConverterOptionalTypeBearing.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_bearing(
+    
+        
+        FfiConverterTypePlace.lower(`place`),
         FfiConverterDouble.lower(`lat`),
         FfiConverterDouble.lower(`lon`),_status)
 }

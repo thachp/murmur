@@ -416,6 +416,11 @@ void uniffi_murmur_phone_fn_method_phone_come_back(uint64_t ptr, RustCallStatus 
 void uniffi_murmur_phone_fn_method_phone_find(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HERE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HERE
+void uniffi_murmur_phone_fn_method_phone_here(uint64_t ptr, RustBuffer place, double off, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
 void uniffi_murmur_phone_fn_method_phone_hide(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -902,6 +907,11 @@ RustBuffer uniffi_murmur_phone_fn_func_pick_map(RustBuffer maps, RustBuffer show
 RustBuffer uniffi_murmur_phone_fn_func_away(RustBuffer square, double lat, double lon, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_BEARING
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_BEARING
+RustBuffer uniffi_murmur_phone_fn_func_bearing(RustBuffer place, double lat, double lon, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_SQUARE_AT
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_SQUARE_AT
 RustBuffer uniffi_murmur_phone_fn_func_square_at(double lat, double lon, int32_t east, int32_t north, RustCallStatus *_Nonnull out_status
@@ -1286,6 +1296,12 @@ uint16_t uniffi_murmur_phone_checksum_func_away(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_BEARING
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_BEARING
+uint16_t uniffi_murmur_phone_checksum_func_bearing(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_SQUARE_AT
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_SQUARE_AT
 uint16_t uniffi_murmur_phone_checksum_func_square_at(void
@@ -1331,6 +1347,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_come_back(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_FIND
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_FIND
 uint16_t uniffi_murmur_phone_checksum_method_phone_find(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HERE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HERE
+uint16_t uniffi_murmur_phone_checksum_method_phone_here(void
     
 );
 #endif

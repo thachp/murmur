@@ -562,7 +562,14 @@ fn finding_someone_who_agrees() {
     let s = v[0].see().seeking.unwrap();
     assert!(!s.agreed && s.level.is_none(), "nothing before a yes");
     let me = v[1].see().sought[0].code.clone();
+    let (spot, off) = (murmur_phone::place::Place { lat: 35.68921, lon: 51.38903 }, 12.4);
+    v[1].p.here(spot, off).unwrap();
     v[1].p.let_find(me.clone(), true).unwrap();
+    until("yes", || v[0].see().seeking.is_some_and(|s| s.agreed));
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(v[0].see().seeking.unwrap().place.is_none(), "nothing from before the yes");
+    v[1].p.here(spot, off).unwrap();
+    until("where", || v[0].see().seeking.is_some_and(|s| s.place == Some(spot) && s.off == 12 && s.placed > 0));
     until("far", || v[0].see().seeking.is_some_and(|s| s.agreed && s.name == "Liz" && s.level == Some(0)));
     r.strength(-50);
     until("warmer", || v[0].see().seeking.is_some_and(|s| s.trend == 1));

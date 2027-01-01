@@ -5,7 +5,7 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::News, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::{Fix, News}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
@@ -130,7 +130,14 @@ pub struct Touching { pub id: u32, pub pictures: Vec<String>, /// We said they'r
 /// `agreed`: they said yes. `level`: 0 is barely in reach, 4 is right here; None while there's no signal.
 /// `trend`: 1 for warmer, -1 for colder.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Seeking { pub code: String, pub name: String, pub agreed: bool, pub level: Option<u8>, pub trend: i8 }
+pub struct Seeking { pub code: String, pub name: String, pub agreed: bool, pub level: Option<u8>, pub trend: i8,
+    /// Where they said they are, when, and by how many meters that may be off.
+    #[uniffi(default = None)]
+    pub place: Option<Place>,
+    #[uniffi(default = 0)]
+    pub placed: u64,
+    #[uniffi(default = 0)]
+    pub off: u32 }
 /// `agreed`: we said yes, so they can see how close we are.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Sought { pub code: String, pub name: String, pub agreed: bool }
@@ -323,7 +330,8 @@ impl App {
         st.asking = self.asking.iter().map(|(k, n, _, touched)| Asking { code: letters(k), name: n.clone(), touched: *touched }).collect();
         st.touching = self.s.touched().into_iter().take(MAX_TOUCHING).map(|f| Touching { id: f.link, pictures: f.pictures.iter().map(|p| PICTURES[*p as usize % PICTURES.len()].into()).collect(), waiting: f.waiting }).collect();
         st.together = self.together.clone();
-        st.seeking = self.s.seeking().map(|v| Seeking { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, level: v.level, trend: v.trend });
+        st.seeking = self.s.seeking().map(|v| Seeking { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, level: v.level, trend: v.trend,
+            place: v.place.map(|f| Place { lat: f.lat as f64 / 1e5, lon: f.lon as f64 / 1e5 }), placed: v.place.map_or(0, |f| f.at), off: v.place.map_or(0, |f| f.off as u32) });
         st.sought = self.s.sought().into_iter().map(|(k, agreed)| Sought { code: letters(&k), name: self.who(&k), agreed }).collect();
         st.crowd = self.crowd.clone();
         st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t), colour: colour(n), look: self.looks.get(k).cloned().unwrap_or_default() }).collect();
@@ -879,6 +887,14 @@ impl Phone {
         })
     }
     pub fn stop_finding(&self) -> Result<(), Oops> { self.act(|a| { a.s.seek_stop(); Ok(()) }) }
+    /// Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
+    /// It's sealed for them alone, and never kept or sent otherwise.
+    pub fn here(&self, place: Place, off: f64) -> Result<(), Oops> {
+        self.act(move |a| {
+            if place.lat.abs() <= 90.0 && place.lon.abs() <= 180.0 { a.s.seek_here(Fix { lat: (place.lat * 1e5).round() as i32, lon: (place.lon * 1e5).round() as i32, off: off.clamp(0.0, 9999.0) as u16, at: now() }); }
+            Ok(())
+        })
+    }
     /// May they find us? Also to stop it later.
     pub fn let_find(&self, code: String, yes: bool) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.s.seek_answer(&k, yes); } Ok(()) }) }
     /// Stop trusting someone, and erase the messages between us. They aren't told.

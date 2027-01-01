@@ -235,8 +235,10 @@ you have to say so. High-risk mode only scans codes.
 
 ## Finding each other
 
-In everyday mode, **Find** next to someone you've met asks whether you may find them. If they say yes, your screen shows
-warmer or colder as you walk, for at most 20 minutes, and either of you can stop it at any time. It goes by how strong their
+In everyday mode, **Find someone** in the + menu, or **Find** next to their name, asks whether you may find them. If they say yes, an arrow shows
+which way to walk, for at most 20 minutes, and either of you can stop it at any time. For that their phone sends where it is,
+sealed for you alone, while they have Crowdhum open. It's as exact as the phones' GPS, so often 5 to 20 meters off, and more
+indoors. Close by, the screen shows warmer or colder instead. That goes by how strong their
 Bluetooth comes in, so it only works within its reach, and walls and metal shelves get in the way. The question
 and the answer travel like private messages and carry a one-time secret. With that, the two phones recognise each other on their
 own direct connection, in a way that someone in between can't repeat. Nobody else learns that one of you is looking
@@ -244,10 +246,10 @@ for the other. In high-risk mode it's off, and questions aren't shown.
 
 ## Where you parked
 
-In everyday mode, **Save where I parked** on the map screen keeps your place, a note such as the level, and a photo of
+In everyday mode, **Save where I parked** in the + menu or on the map screen keeps your place, a note such as the level, and a photo of
 the sign. They're encrypted with everything else on the phone and go nowhere until you share them. Sharing sends the photo
 and a private message that ends in `geo:` and the place, which older versions show as it is. Whoever gets it can save it on their own map.
-In high-risk mode none of this shows.
+**Find my car** then points the way back with an arrow. In high-risk mode none of this shows.
 
 ## Chat
 

@@ -2,21 +2,36 @@ import CoreLocation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where this phone is. Worked out by the phone itself; never sent anywhere from here.
+/// Where this phone is. Worked out by the phone itself. Only sent to someone you let find you, by `Tabs`.
 @MainActor @Observable
 final class Position: NSObject, CLLocationManagerDelegate {
     var here: CLLocationCoordinate2D?
+    /// By how many meters that may be wrong.
+    var off = 0.0
+    /// Which way the phone points: 0 is north, 90 east. Only known while `guiding`.
+    var heading: Double?
+    /// How many screens need to know exactly, or let someone else know.
+    var guiding = 0 { didSet { if (guiding > 0) != (oldValue > 0) { settle() } } }
     var refused = false
     var asked = false
     @ObservationIgnored private let gps = CLLocationManager()
     override init() {
         super.init()
         #if DEBUG
-        if UserDefaults.standard.string(forKey: "demo") != nil { here = .init(latitude: 35.6892, longitude: 51.389); asked = true; return }
+        if UserDefaults.standard.string(forKey: "demo") != nil { here = .init(latitude: 35.6892, longitude: 51.389); heading = 20; asked = true; return }
         #endif
         gps.delegate = self
-        gps.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-        gps.distanceFilter = 20
+        gps.headingFilter = 3
+        settle()
+    }
+    private func settle() {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "demo") != nil { return }
+        #endif
+        // Costs more battery, so only while someone is walking toward something.
+        gps.desiredAccuracy = guiding > 0 ? kCLLocationAccuracyBest : kCLLocationAccuracyNearestTenMeters
+        gps.distanceFilter = guiding > 0 ? 3 : 20
+        if guiding > 0 { gps.startUpdatingHeading() } else { gps.stopUpdatingHeading(); heading = nil }
     }
     func ask() { asked = true; gps.requestWhenInUseAuthorization() }
     nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
@@ -27,8 +42,13 @@ final class Position: NSObject, CLLocationManagerDelegate {
         }
     }
     nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations all: [CLLocation]) {
-        guard let c = all.last?.coordinate else { return }
-        Task { @MainActor in here = c }
+        guard let l = all.last else { return }
+        let c = l.coordinate, o = l.horizontalAccuracy
+        Task { @MainActor in (here, off) = (c, max(0, o)) }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateHeading h: CLHeading) {
+        let d: Double? = h.headingAccuracy < 0 ? nil : h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
+        Task { @MainActor in if guiding > 0 { heading = d } }
     }
     nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
     func away(_ s: Square) -> Away? { here.flatMap { murmur_away(s, $0) } }

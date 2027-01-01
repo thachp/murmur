@@ -5,6 +5,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.location.Location
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
@@ -31,10 +36,35 @@ import androidx.compose.ui.zIndex
 import uniffi.murmur_phone.*
 import kotlin.math.abs
 
-/** Where this phone is. Worked out by the phone itself; never sent anywhere from here. */
+/** Where this phone is. Worked out by the phone itself. Only sent to someone you let find you, by `Tabs`. */
 @SuppressLint("MissingPermission")
 object Where {
     private var from: LocationManager? = null
+    /** Which way the phone points: 0 is north, 90 east. Only known while guiding. */
+    var heading by mutableStateOf<Double?>(null)
+        private set
+    /** How many screens need to know exactly, or let someone else know. */
+    private var guiding = 0
+    private val compass = object : SensorEventListener {
+        private val turn = FloatArray(9)
+        private val way = FloatArray(3)
+        override fun onSensorChanged(e: SensorEvent) {
+            SensorManager.getRotationMatrixFromVector(turn, e.values.copyOf(minOf(4, e.values.size)))
+            SensorManager.getOrientation(turn, way)
+            // A compass points at magnetic north, which is a little beside the real one.
+            val beside = Model.here?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), it.altitude.toFloat(), System.currentTimeMillis()).declination } ?: 0f
+            val d = (Math.toDegrees(way[0].toDouble()) + beside + 360) % 360
+            val h = heading
+            if (h == null || abs((d - h + 540) % 360 - 180) >= 3) heading = d
+        }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
+    fun guide(c: Context, by: Int) {
+        val was = guiding
+        guiding += by
+        // Costs more battery, so only while someone is walking toward something.
+        if ((was > 0) != (guiding > 0) && Model.onScreen) { stop(); watch(c) }
+    }
     private val heard = object : LocationListener {
         override fun onLocationChanged(l: Location) { Model.here = l }
         // Missing in older versions of Android, which then crash.
@@ -43,14 +73,17 @@ object Where {
         @Deprecated("Before Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
     }
     fun watch(c: Context) {
-        if (!c.may(Manifest.permission.ACCESS_FINE_LOCATION) || Main.demo != null) return
+        if (Main.demo != null) { heading = 20.0; return }
+        if (guiding > 0) c.getSystemService(SensorManager::class.java)?.let { m -> m.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { m.registerListener(compass, it, SensorManager.SENSOR_DELAY_UI) }; turning = m }
+        if (!c.may(Manifest.permission.ACCESS_FINE_LOCATION)) return
         val m = c.getSystemService(LocationManager::class.java) ?: return
         from = m
         val all = m.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
         if (Model.here == null) Model.here = all.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < 120_000 }.maxByOrNull { it.time }
-        for (p in if ("fused" in all) listOf("fused") else all) runCatching { m.requestLocationUpdates(p, 5000, 20f, heard) }
+        for (p in if ("fused" in all) listOf("fused") else all) runCatching { m.requestLocationUpdates(p, if (guiding > 0) 1000 else 5000, if (guiding > 0) 3f else 20f, heard) }
     }
-    fun stop() { from?.removeUpdates(heard) }
+    private var turning: SensorManager? = null
+    fun stop() { from?.removeUpdates(heard); turning?.unregisterListener(compass); heading = null }
     fun away(s: Square) = Model.here?.let { away(s, it.latitude, it.longitude) }
 }
 

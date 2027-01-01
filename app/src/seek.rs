@@ -4,6 +4,7 @@
 //! the two of them know. With it, they recognise each other among the phones they're directly linked to. What they
 //! say there is tied to that one connection, so nobody in between can repeat it and pass for the other.
 //! Whoever made the connection can measure it, and tells the other side.
+//! Whoever is being found also sends their position, sealed for the other one alone, for an arrow to follow.
 use crate::bt::LinkId;
 use murmur::{seal::hash, Key};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,25 @@ const BUZZ_AGAIN: u64 = 60;
 /// A reading older than this says nothing any more.
 const STALE: Duration = Duration::from_secs(8);
 
+/// A position is passed on once they've moved this far, in meters, but at most this often, and now and then
+/// even if they haven't, in seconds.
+const MOVED: f64 = 8.0;
+const TELL_EVERY: u64 = 10;
+const TELL_ANYWAY: u64 = 45;
+/// Anything older says too little about where someone is.
+const PLACE_OLD: u64 = 3 * 60;
+
+/// Where someone is, in 100,000ths of a degree, by how many meters that may be off, and since when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fix { pub lat: i32, pub lon: i32, pub off: u16, pub at: u64 }
+impl Fix {
+    fn sound(&self) -> bool { self.lat.unsigned_abs() <= 9_000_000 && self.lon.unsigned_abs() <= 18_000_000 }
+    fn from(&self, o: &Fix) -> f64 {
+        let m = 1.1132;
+        ((self.lat as f64 - o.lat as f64) * m).hypot((self.lon as f64 - o.lon as f64) * m * (self.lat as f64 / 1e5).to_radians().cos())
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub enum Say {
     /// "It's me at the other end of this connection."
@@ -41,9 +61,10 @@ impl Say {
 }
 fn mark(token: &Token, bound: &[u8; 32], who: &Key) -> [u8; 32] { hash("murmur/seek-me/v0", &[token, bound, who]) }
 
-struct Hunt { who: Key, token: Token, until: u64, yes: bool, link: Option<LinkId>, signal: Signal }
+struct Hunt { who: Key, token: Token, until: u64, yes: bool, link: Option<LinkId>, signal: Signal, /// Where they are, or what we last told them about us.
+    place: Option<Fix> }
 impl Hunt {
-    fn new(who: Key, token: Token, now: u64) -> Self { Hunt { who, token, until: now + ASK_FOR, yes: false, link: None, signal: Signal::default() } }
+    fn new(who: Key, token: Token, now: u64) -> Self { Hunt { who, token, until: now + ASK_FOR, yes: false, link: None, signal: Signal::default(), place: None } }
     fn start(&mut self, now: u64) { (self.yes, self.until) = (true, now + YES_FOR); }
 }
 
@@ -71,7 +92,7 @@ impl Signal {
 
 /// How our search is going. `level`: None while there's no direct connection.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct View { pub who: Key, pub yes: bool, pub level: Option<u8>, pub trend: i8 }
+pub struct View { pub who: Key, pub yes: bool, pub level: Option<u8>, pub trend: i8, pub place: Option<Fix> }
 
 /// Something to tell the user.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,7 +103,9 @@ pub enum News { /// They're looking for us. `again`: and asked a moment ago too.
 #[derive(Default)]
 pub struct Seek { mine: Option<Hunt>, theirs: Vec<Hunt>, bound: HashMap<LinkId, [u8; 32]>,
     /// Stopped already. Messages can overtake each other.
-    ended: Vec<Token>, buzzed: Vec<(Key, u64)> }
+    ended: Vec<Token>, buzzed: Vec<(Key, u64)>,
+    /// Where we are, while someone may find us.
+    here: Option<Fix> }
 
 impl Seek {
     pub fn up(&mut self, l: LinkId, bound: [u8; 32]) { self.bound.insert(l, bound); }
@@ -147,6 +170,21 @@ impl Seek {
         }
     }
 
+    /// Where we are now. Forgotten at once if nobody may know.
+    pub fn here(&mut self, f: Fix) { self.here = Some(f).filter(|f| f.sound() && self.theirs.iter().any(|h| h.yes)); }
+    /// Whom to tell where we are.
+    pub fn tell(&mut self, now: u64) -> Vec<(Key, Token, Fix)> {
+        if !self.theirs.iter().any(|h| h.yes) { self.here = None; }
+        let Some(f) = self.here.filter(|f| now < f.at + TELL_ANYWAY) else { return vec![] };
+        let due = |p: &Option<Fix>| p.map_or(true, |p| now >= p.at + TELL_ANYWAY || now >= p.at + TELL_EVERY && f.from(&p) >= MOVED);
+        self.theirs.iter_mut().filter(|h| h.yes && due(&h.place)).map(|h| { h.place = Some(Fix { at: now, ..f }); (h.who, h.token, f) }).collect()
+    }
+    /// The one we look for says where they are. They can overtake each other, so only the newest counts.
+    pub fn placed(&mut self, who: &Key, token: &Token, f: Fix, now: u64) {
+        if !f.sound() || now > f.at + PLACE_OLD { return; }
+        if let Some(h) = self.mine.as_mut().filter(|h| h.who == *who && h.token == *token && h.yes && h.place.map_or(true, |p| p.at <= f.at)) { h.place = Some(f); }
+    }
+
     /// Call every few seconds. Returns what to say on which connection.
     pub fn tick(&mut self, me: &Key, now: u64) -> (Vec<(LinkId, Say)>, Option<News>) {
         self.theirs.retain(|h| now < h.until);
@@ -178,10 +216,10 @@ impl Seek {
     pub fn on(&self) -> bool { self.mine.iter().chain(&self.theirs).any(|h| h.yes) }
     /// And we aren't connected to them yet.
     pub fn apart(&self) -> bool { self.mine.iter().chain(&self.theirs).any(|h| h.yes && h.link.is_none()) }
-    pub fn mine(&self) -> Option<View> {
+    pub fn mine(&self, now: u64) -> Option<View> {
         let h = self.mine.as_ref()?;
         let s = h.signal.read();
-        Some(View { who: h.who, yes: h.yes, level: s.map(|s| s.0), trend: s.map_or(0, |s| s.1) })
+        Some(View { who: h.who, yes: h.yes, level: s.map(|s| s.0), trend: s.map_or(0, |s| s.1), place: h.place.filter(|p| now <= p.at + PLACE_OLD) })
     }
     /// Who looks for us, and whether we said yes.
     pub fn theirs(&self) -> Vec<(Key, bool)> { self.theirs.iter().map(|h| (h.who, h.yes)).collect() }
@@ -224,13 +262,50 @@ mod tests {
         assert!(!b.apart());
         // B made the connection, so B measures.
         assert!(b.measured(5, -60) && !b.measured(6, -60));
-        assert_eq!(a.mine().unwrap().level, None);
+        assert_eq!(a.mine(0).unwrap().level, None);
         a.take(8, Say::Strength(-30), &A);
-        assert_eq!(a.mine().unwrap().level, None, "not from others");
+        assert_eq!(a.mine(0).unwrap().level, None, "not from others");
         a.take(7, Say::Strength(-60), &A);
-        assert_eq!(a.mine().unwrap().level, Some(3));
+        assert_eq!(a.mine(0).unwrap().level, Some(3));
         a.down(7);
-        assert!(a.mine().unwrap().level.is_none() && a.apart());
+        assert!(a.mine(0).unwrap().level.is_none() && a.apart());
+    }
+    #[test]
+    fn whoever_is_found_says_where_they_are_and_nobody_else() {
+        let f = |lat, at| Fix { lat, lon: 5_138_900, off: 10, at };
+        let (mut a, mut b) = (Seek::default(), Seek::default());
+        let (_, _, t) = a.ask(B, 100)[0];
+        b.heard(A, ASK, t, 100, 101);
+        // Not before saying yes.
+        b.here(f(3_568_920, 101));
+        assert!(b.here.is_none() && b.tell(101).is_empty());
+        let (_, what, _) = b.answer(&A, true, 102).unwrap();
+        a.placed(&B, &t, f(3_568_920, 102), 102);
+        assert_eq!(a.mine(102).unwrap().place, None, "they haven't said yes, as far as we know");
+        a.heard(B, what, t, 102, 103);
+        b.here(f(3_568_920, 103));
+        assert_eq!(b.tell(103), [(A, t, f(3_568_920, 103))]);
+        // A few steps aren't news, and even a long way has to wait a little.
+        b.here(f(3_568_923, 114));
+        assert!(b.tell(114).is_empty());
+        b.here(f(3_568_940, 115));
+        assert_eq!(b.tell(115).len(), 1);
+        b.here(f(3_568_990, 117));
+        assert!(b.tell(117).is_empty());
+        assert_eq!(b.tell(126).len(), 1);
+        // Standing still, now and then. But nothing about where they were long ago.
+        b.here(f(3_568_990, 165));
+        assert_eq!(b.tell(171).len(), 1);
+        assert!(b.tell(300).is_empty());
+        // Only from them, for this search, in order, and while it's new.
+        a.placed(&B, &t, f(1, 110), 110);
+        for (k, t, f) in [(A, t, f(2, 111)), (B, [0; 16], f(2, 111)), (B, t, f(2, 109)), (B, t, f(9_000_001, 112))] { a.placed(&k, &t, f, 112); }
+        assert_eq!(a.mine(112).unwrap().place, Some(f(1, 110)));
+        assert_eq!(a.mine(111 + PLACE_OLD).unwrap().place, None);
+        // Over: forgotten at once.
+        b.here(f(5, 310));
+        b.answer(&A, false, 310);
+        assert!(b.tell(310).is_empty() && b.here.is_none());
     }
     #[test]
     fn warmer_and_colder() {

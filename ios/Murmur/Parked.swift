@@ -9,6 +9,7 @@ struct ParkedCard: View {
     @State private var image: UIImage?
     @State private var large = false
     @State private var leaving = false
+    @State private var going = false
 
     var body: some View {
         Group {
@@ -31,6 +32,7 @@ struct ParkedCard: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
+                if p.place != nil { Button("Find it") { going = true }.buttonStyle(Small(fill: .paper, text: .ink)) }
                 if !model.now.contacts.isEmpty {
                     Menu {
                         ForEach(model.now.contacts) { c in Button(c.name) { share(c.code, c.name) } }
@@ -42,6 +44,7 @@ struct ParkedCard: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.panel, in: .rect(cornerRadius: 14))
         .task(id: p) { image = p.photo ? await model.parkedPhoto().flatMap(UIImage.init(data:)) : nil }
+        .fullScreenCover(isPresented: $going) { ToCar(position: position) { going = false } }
         .fullScreenCover(isPresented: $large) { if let image { Whole(image: image) { large = false } } }
         .confirmationDialog("Erase this parking spot?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Erase it", role: .destructive) { Task { await model.act { try $0.unpark() } } }
@@ -60,7 +63,7 @@ struct ParkedCard: View {
 }
 
 /// Just before walking away from the car.
-private struct Park: View {
+struct Park: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
     let position: Position

@@ -8,7 +8,7 @@ struct Plans: View {
             ScrollView {
                 VStack(spacing: 14) {
                     if model.now.plans.isEmpty { Text((model.now.contacts.isEmpty ? "Meet someone first, then tap + to propose a plan. " : "Tap + to propose one. ") + "Everyone sees what and when. The exact place appears shortly before it starts.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
-                    ForEach(model.now.plans) { p in Card(p: p); if p.id != model.now.plans.last?.id { Divider() } }
+                    ForEach(model.now.plans) { p in Card(p: p) }
                     // The same for every plan, so only once. At a party or a conference there's nothing to explain.
                     if model.highRisk && !model.now.plans.isEmpty {
                         Divider()
@@ -30,22 +30,23 @@ struct Plans: View {
         let p: Plan
         @State private var wiping = false
         var body: some View {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(p.what).font(.title3.bold())
                     Spacer()
                     Text(p.sure ? "Confirmed" : "Unconfirmed").font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 4)
                         .foregroundStyle(p.sure ? Color.onAmber : Color.quiet).background(p.sure ? Color.amber : .raised, in: .capsule)
                 }
-                Text("\(p.area), \(clock(p.starts)). From \(sender(p.from))").foregroundStyle(Color.quiet)
-                if let t = p.trouble { Label(t, systemImage: "exclamationmark.triangle.fill").bold().foregroundStyle(Color.coral) }
-                VStack(alignment: .leading, spacing: 4) {
-                    if let spot = p.spot { Text("Meet here").font(.subheadline).foregroundStyle(Color.quiet); Text(spot).font(.title3.bold()).foregroundStyle(Color.amber) }
-                    else if !p.sure { Text("The place stays hidden until enough people you've met back this.") }
-                    else if time(p.opens) > .now { Text("Place appears \(clock(p.opens))").bold() }
-                    else { Text("Waiting for more phones to unlock the place.") }
+                VStack(alignment: .leading, spacing: 8) {
+                    fact("clock", sentence(clock(p.starts)))
+                    fact("mappin.and.ellipse", sentence(p.area))
+                    fact("person", "From \(sender(p.from))")
                 }
-                if !p.backed && p.trouble == nil { Button("Back this plan") { Task { await model.act { try $0.back(id: p.id) } } }.buttonStyle(Small(fill: .paper, text: .ink)) }
+                if let t = p.trouble { Label(t, systemImage: "exclamationmark.triangle.fill").bold().foregroundStyle(Color.coral) }
+                place
+                if !p.backed && p.trouble == nil {
+                    Button { Task { await model.act { try $0.back(id: p.id) } } } label: { Text("Back this plan").frame(maxWidth: .infinity) }.buttonStyle(Small(fill: .paper, text: .ink))
+                }
                 if p.holding && !model.highRisk {
                     if p.spot == nil { Text("Your phone helps show the place when it's time, so keep Crowdhum open.").font(.subheadline).foregroundStyle(Color.quiet) }
                 } else if p.holding {
@@ -60,8 +61,26 @@ struct Plans: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Color.panel, in: .rect(cornerRadius: 14))
         }
+        /// The one thing everybody waits for, so it has a box of its own.
+        private var place: some View {
+            HStack(spacing: 12) {
+                Image(systemName: p.spot == nil ? "lock.fill" : "flag.fill").foregroundStyle(p.spot == nil ? Color.quiet : .amber).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let spot = p.spot { Text("Meet here").font(.subheadline).foregroundStyle(Color.quiet); Text(spot).font(.title3.bold()).foregroundStyle(Color.amber) }
+                    else if !p.sure { Text("The exact place stays hidden until enough people you've met back this.").font(.subheadline) }
+                    else if time(p.opens) > .now { Text("Exact place").font(.subheadline).foregroundStyle(Color.quiet); Text("Appears \(clock(p.opens))").bold() }
+                    else { Text("Waiting for more phones to unlock the exact place.").font(.subheadline) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12).background(Color.raised, in: .rect(cornerRadius: 10))
+        }
+        private func fact(_ icon: String, _ text: String) -> some View {
+            HStack(alignment: .firstTextBaseline, spacing: 10) { Image(systemName: icon).foregroundStyle(Color.quiet).frame(width: 22).accessibilityHidden(true); Text(text) }
+        }
+        private func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
     }
 }
 

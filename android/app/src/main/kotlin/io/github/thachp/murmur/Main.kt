@@ -102,12 +102,24 @@ fun Tabs() {
     var inviting by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
+    var parking by remember { mutableStateOf(false) }
+    var toCar by remember { mutableStateOf(Main.demo == "car") }
     // Asked for once Crowdhum is running, when it's clear what for.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
     val c = LocalContext.current
     LaunchedEffect(Unit) {
         val missing = (bluetoothPermissions + if (Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS) else listOf()).filterNot(c::may)
         if (missing.isNotEmpty() && Main.demo == null) ask.launch(missing.toTypedArray())
+    }
+    // Someone may follow our position now. Not from the background, where the phone no longer says when we move.
+    val followed = !m.highRisk && m.now.sought.any { it.agreed }
+    Guiding(followed)
+    LaunchedEffect(followed) {
+        while (followed) {
+            m.here?.takeIf { m.onScreen }?.let { l -> m.act { it.here(uniffi.murmur_phone.Place(l.latitude, l.longitude), if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0) } }
+            kotlinx.coroutines.delay(5000)
+        }
     }
     // Again now and then, as the internet comes and goes.
     LaunchedEffect(m.savesMaps, m.here == null) { if (Main.demo == null) while (true) { Streets.auto(); kotlinx.coroutines.delay(20_000) } }
@@ -125,10 +137,13 @@ fun Tabs() {
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }, { leaving = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }, { leaving = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (m.now.seeking != null) Finding()
+    if (choosing) FindWho { choosing = false }
+    if (parking) Park { parking = false }
+    if (toCar) ToCar { toCar = false }
     if (planning) NewPlanScreen { planning = false }
     if (meeting) Meet { meeting = false }
     if (inviting) Invite { inviting = false }
@@ -181,9 +196,14 @@ private fun RowScope.Item(t: Tab, name: String, on: ImageVector, off: ImageVecto
 fun Dot(size: Int, modifier: Modifier, fill: Color = Paper) = Box(modifier.size(size.dp).background(fill, CircleShape).border(2.dp, Ink, CircleShape))
 private fun Modifier.selectable(on: Boolean, role: Role, tap: () -> Unit) = clickable(role = role, onClick = tap).semantics { selected = on }
 
+@Composable
+private fun RowScope.Wide(name: String, icon: ImageVector, on: Boolean, tap: () -> Unit) = Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(on, role = Role.Button, onClick = tap).padding(horizontal = 8.dp), Arrangement.Center, Alignment.CenterVertically) {
+    val ink = if (on) Paper else Quiet
+    Icon(icon, null, Modifier.size(20.dp), ink); Spacer(Modifier.width(8.dp)); Say(name, 15, ink, bold = true)
+}
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit, leave: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit, leave: () -> Unit, find: () -> Unit, car: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
@@ -201,6 +221,11 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
                 // An open crowd has no code to pass on, but it's a place to start one from.
                 if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); move() }
                 else Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }
+            }
+            // In high-risk mode neither people nor places can be followed.
+            if (!Model.highRisk) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+                Wide("Find someone", Icons.Filled.Navigation, !lonely) { close(); find() }
+                Wide(if (Model.now.parked == null) "Save where I parked" else "Find my car", Icons.Filled.DirectionsCar, true) { close(); car() }
             }
             // There's no public chat to go back to in high-risk mode.
             if (Model.now.crowd != null && !Model.highRisk) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(role = Role.Button) { close(); leave() }, Arrangement.Center, Alignment.CenterVertically) {

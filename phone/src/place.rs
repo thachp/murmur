@@ -54,13 +54,27 @@ pub struct Place { pub lat: f64, pub lon: f64 }
 #[uniffi::export]
 pub fn way_to(place: Place, lat: f64, lon: f64) -> Option<String> {
     if !usable(lat, lon) || !usable(place.lat, place.lon) { return None; }
-    // The short way around the date line.
-    let turn = (place.lon - lon + 540.0).rem_euclid(360.0) - 180.0;
-    let (e, n) = (turn * METERS * lat.to_radians().cos(), (place.lat - lat) * METERS);
+    let (e, n) = steps(place, lat, lon);
     let far = e.hypot(n);
     // No phone knows better than this where it is.
     if far < 15.0 { return Some("right here".into()); }
     Some(if far < 995.0 { format!("{} m {}", (far / 10.0).round() as u32 * 10, way(e, n)) } else { format!("{:.1} km {}", far / 1000.0, way(e, n)) })
+}
+/// How far a place is, in meters, and which way: 0 is north, 90 is east.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct Bearing { pub meters: f64, pub degrees: f64 }
+/// For an arrow. None if that makes no sense.
+#[uniffi::export]
+pub fn bearing(place: Place, lat: f64, lon: f64) -> Option<Bearing> {
+    if !usable(lat, lon) || !usable(place.lat, place.lon) { return None; }
+    let (e, n) = steps(place, lat, lon);
+    Some(Bearing { meters: e.hypot(n), degrees: (e.atan2(n).to_degrees() + 360.0) % 360.0 })
+}
+/// Meters east and north.
+fn steps(place: Place, lat: f64, lon: f64) -> (f64, f64) {
+    // The short way around the date line.
+    let turn = (place.lon - lon + 540.0).rem_euclid(360.0) - 180.0;
+    (turn * METERS * lat.to_radians().cos(), (place.lat - lat) * METERS)
 }
 /// A place at the end of a message, as `geo:35.68920,51.38900`. Older versions show it as it is.
 pub(crate) fn with_place(text: &str, p: Place) -> String { format!("{} geo:{:.5},{:.5}", text.trim(), p.lat, p.lon).trim().to_string() }
@@ -89,6 +103,8 @@ mod tests {
         assert_eq!(way_to(p, -17.00051, 179.9995).unwrap(), "right here");
         assert_eq!(way_to(Place { lat: 1.0, lon: 0.0 }, 0.0, 0.0).unwrap(), "111.3 km north");
         assert!(way_to(Place { lat: f64::NAN, lon: 0.0 }, 0.0, 0.0).is_none());
+        let b = bearing(p, -17.0005, -179.9995).unwrap();
+        assert!((b.degrees - 270.0).abs() < 0.01 && (b.meters - 106.0).abs() < 2.0, "{b:?}");
     }
     #[test]
     fn neighbours_agree_on_where_a_square_is() {

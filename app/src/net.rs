@@ -399,7 +399,9 @@ impl Session {
     /// May they find us? Also to stop it later.
     pub fn seek_answer(&mut self, k: &Key, yes: bool) { let m = self.seek.answer(k, yes, now()); self.seek_send(m); self.seek_tick(); }
     pub fn seek_forget(&mut self, k: &Key) { self.seek.forget(k); self.radio_settle(); }
-    pub fn seeking(&self) -> Option<seek::View> { self.seek.mine() }
+    /// Where we are. Only kept, and only sent, while someone may find us.
+    pub fn seek_here(&mut self, f: seek::Fix) { self.seek.here(f); self.seek_tick(); }
+    pub fn seeking(&self) -> Option<seek::View> { self.seek.mine(now()) }
     pub fn sought(&self) -> Vec<(Key, bool)> { self.seek.theirs() }
     fn seek_send(&mut self, all: impl IntoIterator<Item = (Key, u8, seek::Token)>) {
         for (k, what, token) in all { let out = self.engine.seek(k, what, token, now()); self.done(out); }
@@ -409,6 +411,7 @@ impl Session {
         let me = self.engine.node.key();
         let (say, news) = self.seek.tick(&me, now());
         for (l, s) in say { self.small(l, &Small::Item(s.pack())); }
+        for (k, token, f) in self.seek.tell(now()) { let out = self.engine.here(k, token, f, now()); self.done(out); }
         self.radio_settle();
         news.map(Update::Seek)
     }
@@ -488,6 +491,7 @@ impl Session {
                 self.seek_tick();
                 news.map(Update::Seek)
             }
+            Event::Here { who, token, fix } => { self.seek.placed(&who, &token, fix, now()); None }
             e => Some(Update::Engine(e)),
         }).collect()
     }

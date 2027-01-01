@@ -56,6 +56,8 @@ pub enum Event {
     Gone(Key),
     /// Someone we've met wants to find us, or answers that. See `seek`.
     Seek { who: Key, what: u8, token: [u8; 16], at: u64 },
+    /// Someone who lets us find them says where they are. See `seek`.
+    Here { who: Key, token: [u8; 16], fix: crate::seek::Fix },
 }
 
 /// Why a public reaction can't be made.
@@ -276,6 +278,10 @@ impl Engine {
         if let Body::React { to, .. } = m.body {
             let me = self.node.key();
             if m.author == me || self.node.contacts().any(|k| *k == m.author) && to.map_or(true, |t| t == me) { self.reacts.keep(&m, None, react::MET, now); }
+            return;
+        }
+        if let Body::Here { to, at, token, lat, lon, off } = m.body {
+            if to == self.node.key() && at <= now + CLOCK_SKEW && self.node.contacts().any(|k| *k == m.author) && m.valid() { out.events.push(Event::Here { who: m.author, token, fix: crate::seek::Fix { lat, lon, off, at } }); }
             return;
         }
         if let Body::Seek { to, at, what, token } = m.body {
@@ -514,6 +520,13 @@ impl Engine {
     pub fn seek(&mut self, to: Key, what: u8, token: [u8; 16], now: u64) -> Out {
         let mut out = Out::default();
         let m = self.node.sign(Body::Seek { to, at: now, what, token });
+        if let Some(env) = self.node.seal_for_one(&to, &[m], now) { self.launch(env, now, &mut out); }
+        out
+    }
+    /// Where we are, for someone we let find us.
+    pub fn here(&mut self, to: Key, token: [u8; 16], f: crate::seek::Fix, now: u64) -> Out {
+        let mut out = Out::default();
+        let m = self.node.sign(Body::Here { to, at: now, token, lat: f.lat, lon: f.lon, off: f.off });
         if let Some(env) = self.node.seal_for_one(&to, &[m], now) { self.launch(env, now, &mut out); }
         out
     }
