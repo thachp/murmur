@@ -410,6 +410,7 @@ extension Model {
             tab = .chat
             now.chat = [Line(id: "1", from: "Leila", mine: false, only: nil, text: "How's the crowd by the stage?", at: t - 90, re: nil, photo: nil, got: 0), Line(id: "film", from: "", mine: true, only: nil, text: "", at: t - 60, re: nil, photo: Photo(have: 38, of: 38, sending: 0, lost: false, video: true), got: 2), Line(id: "f2", from: "Omid", mine: false, only: nil, text: "", at: t - 10, re: nil, photo: Photo(have: 14, of: 37, sending: 0, lost: false, video: true), got: 0)]
         }
+        if show == "meet" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "Meet back here.", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878), meet: true)) }
         if show == "shared" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "I parked here: Level 3, row C12", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878))) }
         running = true
         // To see things arrive.

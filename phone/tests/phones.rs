@@ -711,6 +711,20 @@ fn photos_reach_only_whom_they_are_for_and_carry_no_place() {
     assert!(v[1].p.photo(id).unwrap().is_none());
 }
 #[test]
+fn meet_back_here_carries_the_place() {
+    let (_rt, v) = room(3, 2);
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let spot = murmur_phone::place::Place { lat: 35.6892, lon: 51.389 };
+    assert!(v[0].p.meet_here(murmur_phone::place::Place { lat: f64::NAN, lon: 0.0 }, None).is_err());
+    v[0].p.meet_here(spot, Some(v[1].see().my_code)).unwrap();
+    until("Ben has it", || v[1].see().chat.iter().any(|l| l.meet && l.place == Some(spot) && l.text == "Meet back here."));
+    assert!(v[2].see().chat.is_empty() && v[0].see().chat[0].meet);
+    // A parking spot is something else.
+    v[0].p.park(Some(spot), "C12".into(), None).unwrap();
+    v[0].p.share_parked(None).unwrap();
+    until("Cy has the car", || v[2].see().chat.iter().any(|l| l.place.is_some() && !l.meet));
+}
+#[test]
 fn where_we_parked_stays_here_until_shared() {
     let (_rt, v) = room(3, 2);
     all_meet(&v, &["Ana", "Ben", "Cy"]);

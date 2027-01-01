@@ -18,6 +18,12 @@ struct Chat: View {
     @State private var drafts: [To: String] = [:]
     @FocusState private var typing: Bool
     @State private var ear = Ear()
+    /// Asking first, as it gives away exactly where we are.
+    @State private var meeting = false
+    /// One quick message is on its way, so a second tap doesn't send it twice.
+    @State private var quick = false
+    /// Where a message says to meet, with the arrow on screen.
+    @State private var going: Place?
 
     let position: Position
 
@@ -88,7 +94,7 @@ struct Chat: View {
                     ForEach(lines) { e in
                         Group {
                             switch e {
-                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil, answer: { answering = l.id; typing = true }, news: news(l)) { tag = $0 }
+                            case .line(let l): Bubble(line: l, hide: to == .anyone && !l.mine ? { Task { await model.act { try $0.hide(id: l.id) } } } : nil, answer: { answering = l.id; typing = true }, news: news(l), way: { going = l.place }) { tag = $0 }
                             case .alert(let a): AlertRow(a: a, away: a.square.flatMap(position.away)).contentShape(.rect).onTapGesture { model.tab = .around }
                             case .plan(let p): PlanLine(p: p).contentShape(.rect).onTapGesture { model.tab = .plans }
                             }
@@ -145,6 +151,18 @@ struct Chat: View {
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
+            if to != .anyone, heard, !typing, text.isEmpty, shot == nil, ear.doing == .nothing {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        say("I'm OK", "checkmark") { quickly("I'm OK.") }
+                        say("On my way", "figure.walk") { quickly("On my way.") }
+                        // In high-risk mode a place never leaves the phone this easily.
+                        if !model.highRisk { say("Meet back here", "mappin.and.ellipse") { meet() } }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                .scrollIndicators(.hidden).disabled(quick).padding(.top, 8)
+            }
             // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
             HStack(alignment: .bottom, spacing: 0) {
                 if ear.doing == .nothing {
@@ -178,6 +196,12 @@ struct Chat: View {
         .onChange(of: looking, initial: true) { _, l in if let l { Task { await model.read(l) } } }
         .onChange(of: typing) { _, on in model.typing = on }
         .onDisappear { model.typing = false; ear.cancel() }
+        // Exactly, and as of now, by the time it's sent.
+        .onChange(of: meeting) { _, on in position.guiding += on ? 1 : -1 }
+        .confirmationDialog(to == .met ? "Send exactly where you are to everyone you've met here?" : "Send exactly where you are to \(person?.name ?? "")?", isPresented: $meeting, titleVisibility: .visible) {
+            Button("Send it") { if let h = position.here { quickly(nil, at: Place(lat: h.latitude, lon: h.longitude)) } }
+        }
+        .fullScreenCover(isPresented: Binding { going != nil } set: { if !$0 { going = nil } }) { if let going { ToSpot(place: going, position: position) { self.going = nil } } }
         .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
         .onChange(of: model.highRisk) { _, on in if on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
         .onChange(of: model.publicOn) { _, on in if !on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
@@ -265,6 +289,36 @@ struct Chat: View {
         }
         .accessibilityLabel("Hashtag \(t)").accessibilityAddTraits(on ? .isSelected : [])
     }
+    private func say(_ t: String, _ icon: String, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) { HStack(spacing: 5) { Image(systemName: icon).accessibilityHidden(true); Text(t) }.font(.subheadline.weight(.semibold)).padding(.horizontal, 11).frame(minHeight: 44).foregroundStyle(Color.paper).background(Color.raised, in: .capsule).contentShape(.capsule) }
+            .buttonStyle(.plain)
+    }
+    private func meet() {
+        if position.here != nil { meeting = true }
+        else if position.refused { model.say("Location is off for Crowdhum. Turn it on in Settings.") }
+        else if position.asked { model.say("Your phone doesn't know where you are yet. Try again in a moment.") }
+        else { position.ask() }
+    }
+    /// Sent at once, whatever's being written stays. With a place: meet there.
+    private func quickly(_ t: String?, at place: Place? = nil) {
+        let (whom, code, re) = (to, person?.code, answered?.id)
+        if case .one = whom, code == nil { return }
+        guard whom != .anyone, !quick else { return }
+        quick = true
+        Task {
+            let away = await model.act { p in if let place { try p.meetHere(place: place, to: code) } else { try p.chat(text: t ?? "", to: code, re: re) } }
+            if let away {
+                if place == nil, answering == re { answering = nil }
+                tag = nil
+                reached(away)
+                try? await Task.sleep(for: .seconds(1))
+            }
+            quick = false
+        }
+    }
+    private func reached(_ away: UInt32) {
+        if away > 0 { model.say(away == 1 ? "One person is out of reach. They'll get it if they come near within the hour." : "\(away) people are out of reach. They'll get it if they come near within the hour.") }
+    }
     private func send() {
         let (t, whom, code, re, pic) = (text, to, person?.code, answered?.id, shot)
         // Whoever it was for just left.
@@ -284,7 +338,7 @@ struct Chat: View {
             if to == whom { text = "" } else { drafts[whom] = nil }
             // Or it would look as if it wasn't sent.
             if let tag, !tags(in: t).contains(tag) { self.tag = nil }
-            if away > 0 { model.say(away == 1 ? "One person is out of reach. They'll get it if they come near within the hour." : "\(away) people are out of reach. They'll get it if they come near within the hour.") }
+            reached(away)
         }
     }
 }
@@ -332,6 +386,8 @@ private struct Bubble: View {
     let hide: (() -> Void)?, answer: () -> Void
     /// Whether ours got there.
     let news: String?
+    /// Show how to get to the place in it.
+    let way: () -> Void
     let tag: (String) -> Void
     @Environment(Model.self) private var model
     /// Held down: reactions, and what else can be done with it.
@@ -343,7 +399,8 @@ private struct Bubble: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let q = line.re { Quoted(q: q, ink: line.mine ? .onSky : .paper, name: line.mine ? .onSky : hide == nil ? .sky : .quiet) }
                 if let p = line.photo { Picture(line: line, photo: p) } else { Text(words) }
-                if line.place != nil, !line.mine, !model.highRisk {
+                if line.meet, !model.highRisk { Button("Show the way", action: way).buttonStyle(Small(fill: line.mine ? .onSky : .panel)) }
+                else if line.place != nil, !line.mine, !model.highRisk {
                     Button("Save on my map") { if model.now.parked == nil { keep() } else { replacing = true } }.buttonStyle(Small(fill: .panel))
                         .confirmationDialog("Replace the parking spot you saved?", isPresented: $replacing, titleVisibility: .visible) { Button("Replace it", action: keep) }
                 }

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -100,6 +101,25 @@ fun ToCar(close: () -> Unit) = Full(close) {
     val i = image
     if (large && i != null) Large(i) { large = false }
     if (leaving) Ask("Erase this parking spot?", "Erase it" to { Model.go { act { it.unpark() } } }) { leaving = false }
+}
+
+/** The way to where someone said to meet. */
+@Composable
+fun ToSpot(place: Place, close: () -> Unit) = Full(close) {
+    Guiding()
+    val way = course(place)
+    LaunchedEffect(Model.highRisk, Model.now.locked) { if (Model.highRisk || Model.now.locked) close() }
+    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.height(190.dp), Alignment.Center) { val a = way?.angle; if (a != null) Arrow(a, Sky) else Icon(Icons.Filled.Place, null, Modifier.size(90.dp), Sky) }
+        if (way != null) { Middle(way.far, 32, bold = true); Middle(way.said, 20, Quiet) }
+        else {
+            Middle(if (Model.here == null) "Finding where you are" else "It's right around here", 32, bold = true)
+            if (Model.here == null) Middle("If this takes long, check that location is on for Crowdhum.", 17, Quiet)
+        }
+        Spacer(Modifier.weight(1f))
+        Big("Done", tap = close)
+    }
 }
 
 /** Whom to look for. */

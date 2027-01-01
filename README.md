@@ -314,6 +314,11 @@ one phone can't have more than about one every two seconds passed on. Versions f
   other person can still copy one.
 - Laptops and versions from before photos pass them on without showing them.
 
+**Quick messages** sit above the message box while it's empty: "I'm OK" and "On my way" go out with one tap, to
+whoever's chat is open. "Meet back here" sends exactly where you are, so it asks first; the others get an arrow to the
+spot. All three only go to people you've met, never to Public, and "Meet back here" isn't offered in high-risk mode.
+Older versions show the message with the place as a parking spot, and laptops as plain numbers.
+
 **Short videos** work the same way: 5 seconds with sound, recorded in Crowdhum or chosen on the phone, only to people
 you've met. They're small and a little blurry, at most 72 KB, which takes about 40 seconds by Bluetooth with the other
 phone next to you. Everything in the file that isn't picture or sound is removed on both ends. **The sound can give you

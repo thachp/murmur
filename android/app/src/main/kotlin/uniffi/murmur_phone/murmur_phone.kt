@@ -923,6 +923,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet_again(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_meet_here(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet_scanned(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_move_to(
@@ -1097,6 +1099,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet_again(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_meet_here(`ptr`: Long,`place`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_method_phone_meet_scanned(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`again`: Byte,`ticket`: RustBuffer.ByValue,`back`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_phone_move_to(`ptr`: Long,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1516,6 +1520,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_again() and 0xFFFF) != 28422) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_here() and 0xFFFF) != 2606) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_scanned() and 0xFFFF) != 27830) {
@@ -3773,6 +3780,11 @@ public interface PhoneInterface {
     fun `meetAgain`(`code`: kotlin.String, `name`: kotlin.String)
     
     /**
+     * Ask one person, or everyone we've met, to come back to where we are. Returns how many are out of reach.
+     */
+    fun `meetHere`(`place`: Place, `to`: kotlin.String?): kotlin.UInt
+    
+    /**
      * `meet` or, with `again`, `meet_again`, for a code just scanned. `back`: also ask them to add us,
      * which tells them our name. Not in high-risk mode.
      */
@@ -4306,6 +4318,25 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 }
     }
     
+    
+
+    
+    /**
+     * Ask one person, or everyone we've met, to come back to where we are. Returns how many are out of reach.
+     */
+    @Throws(Oops::class)override fun `meetHere`(`place`: Place, `to`: kotlin.String?): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_meet_here(
+        it,
+        
+        FfiConverterTypePlace.lower(`place`),
+        FfiConverterOptionalString.lower(`to`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -6247,9 +6278,11 @@ data class Line (
     var `reacts`: List<Reaction> = listOf() 
     , 
     /**
-     * Where they parked, or we did. See `Phone::keep_parked`.
+     * Where they parked, or we did. See `Phone::keep_parked`. Or where to meet, if `meet`.
      */
     var `place`: Place? = null 
+    , 
+    var `meet`: kotlin.Boolean = false 
     
 ){
     
@@ -6277,6 +6310,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterUInt.read(buf),
             FfiConverterSequenceTypeReaction.read(buf),
             FfiConverterOptionalTypePlace.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -6291,7 +6325,8 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalTypePhoto.allocationSize(value.`photo`) +
             FfiConverterUInt.allocationSize(value.`got`) +
             FfiConverterSequenceTypeReaction.allocationSize(value.`reacts`) +
-            FfiConverterOptionalTypePlace.allocationSize(value.`place`)
+            FfiConverterOptionalTypePlace.allocationSize(value.`place`) +
+            FfiConverterBoolean.allocationSize(value.`meet`)
     )
 
     override fun write(value: Line, buf: ByteBuffer) {
@@ -6306,6 +6341,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterUInt.write(value.`got`, buf)
             FfiConverterSequenceTypeReaction.write(value.`reacts`, buf)
             FfiConverterOptionalTypePlace.write(value.`place`, buf)
+            FfiConverterBoolean.write(value.`meet`, buf)
     }
 }
 

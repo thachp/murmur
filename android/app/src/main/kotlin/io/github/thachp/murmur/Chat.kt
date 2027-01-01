@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
@@ -115,6 +118,43 @@ fun Chat() {
     // Is there anyone it could go to?
     val heard = to == To.Anyone || now.contacts.isNotEmpty()
     val ready = (text.isNotBlank() || shot != null) && heard
+    // Asking first, as it gives away exactly where we are.
+    var meeting by remember { mutableStateOf(false) }
+    // One quick message is on its way, so a second tap doesn't send it twice.
+    var quick by remember { mutableStateOf(false) }
+    // Where a message says to meet, with the arrow on screen.
+    var going by remember { mutableStateOf<uniffi.murmur_phone.Place?>(null) }
+    fun reached(away: UInt) { if (away > 0u) Model.say(if (away == 1u) "One person is out of reach. They'll get it if they come near within the hour." else "$away people are out of reach. They'll get it if they come near within the hour.") }
+    /** Sent at once, whatever's being written stays. With a place: meet there. */
+    fun quickly(t: String, place: uniffi.murmur_phone.Place? = null) {
+        val whom = to
+        if (whom == To.Anyone || quick) return
+        quick = true
+        val who = (whom as? To.One)?.code
+        val re = answered?.id
+        Model.go {
+            val away = act { if (place != null) it.meetHere(place, who) else it.chat(t, who, re) }
+            if (away != null) {
+                if (place == null && answering == re) answering = null
+                tag = null
+                reached(away)
+                kotlinx.coroutines.delay(1000)
+            }
+            quick = false
+        }
+    }
+    val askWhere = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        if (c.may(android.Manifest.permission.ACCESS_FINE_LOCATION)) Where.watch(c) else Model.say("Location is off for Crowdhum. Turn it on in the phone's settings.")
+    }
+    fun meet() {
+        if (!c.may(android.Manifest.permission.ACCESS_FINE_LOCATION) && Main.demo == null) askWhere.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+        else if (Model.here != null) meeting = true
+        else { Where.watch(c); Model.say("Your phone doesn't know where you are yet. Try again in a moment.") }
+    }
+    // Exactly, and as of now, by the time it's sent.
+    Guiding(meeting)
+    if (meeting) Ask(if (person == null) "Send exactly where you are to everyone you've met here?" else "Send exactly where you are to ${person.name}?", "Send it" to { Model.here?.let { quickly("", uniffi.murmur_phone.Place(it.latitude, it.longitude)) } }) { meeting = false }
+    going?.let { ToSpot(it) { going = null } }
     fun send() {
         if (!ready) return
         val (t, whom) = text to to
@@ -130,7 +170,7 @@ fun Chat() {
             if (to == whom) text = "" else drafts.remove(whom)
             // Or it would look as if it wasn't sent.
             if (tag != null && tag !in tags(t)) tag = null
-            if (away > 0u) say(if (away == 1u) "One person is out of reach. They'll get it if they come near within the hour." else "$away people are out of reach. They'll get it if they come near within the hour.")
+            reached(away)
         }
     }
     Column {
@@ -165,7 +205,7 @@ fun Chat() {
                 items(lines, { it.id }) { e ->
                     Box(if (still) Modifier else Modifier.animateItem()) {
                         when (val w = e.what) {
-                            is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null, { answering = w.id; runCatching { typing.requestFocus() } }, if (to == To.Anyone) null else news(w, said, to == To.Met)) { tag = it }
+                            is Line -> Bubble(w, if (to == To.Anyone && !w.mine) ({ Model.go { act { it.hide(w.id) } } }) else null, { answering = w.id; runCatching { typing.requestFocus() } }, if (to == To.Anyone) null else news(w, said, to == To.Met), { going = w.place }) { tag = it }
                             is Alert -> AlertRow(w) { Model.tab = Tab.AROUND }
                             is Plan -> PlanLine(w)
                         }
@@ -192,6 +232,12 @@ fun Chat() {
         // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
         val shape = RoundedCornerShape(24.dp)
         val quiet = ear.doing == Ear.Doing.NOTHING
+        if (to != To.Anyone && heard && !keyboardUp() && text.isEmpty() && shot == null && quiet) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
+            Quick("I'm OK", Icons.Filled.Check, !quick) { quickly("I'm OK.") }
+            Quick("On my way", Icons.AutoMirrored.Filled.DirectionsWalk, !quick) { quickly("On my way.") }
+            // In high-risk mode a place never leaves the phone this easily.
+            if (!still) Quick("Meet back here", Icons.Filled.Place, !quick) { meet() }
+        }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (keyboardUp()) 8.dp else 26.dp).fillMaxWidth().background(Panel, shape).border(1.dp, if (to == To.Anyone && quiet) Amber else Edge, shape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
             if (quiet) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, bare = true) { text = it }
             else Row(Modifier.weight(1f).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -210,6 +256,11 @@ fun Chat() {
     }
 }
 
+@Composable
+private fun Quick(text: String, icon: ImageVector, on: Boolean, tap: () -> Unit) = Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).background(Raised).alpha(if (on) 1f else 0.5f).clickable(on, role = Role.Button, onClick = tap).padding(horizontal = 11.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+    Icon(icon, null, Modifier.size(18.dp), Paper)
+    Say(text, 15, Paper, bold = true, lines = 1)
+}
 @Composable
 private fun TurnOn(modifier: Modifier, tap: () -> Unit) = Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 60.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
     @Composable fun Middle(t: String) = androidx.compose.material3.Text(t, color = Quiet, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -259,7 +310,7 @@ private fun news(l: Line, said: List<Line>, all: Boolean): String? = when {
 
 /** Held down, it offers to react and to answer. `hide`: for messages from strangers, not to show them any more. */
 @Composable
-private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: String?, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
+private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: String?, way: () -> Unit, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
     var asking by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Bitmap?>(null) }
     var film by remember { mutableStateOf<ByteArray?>(null) }
@@ -287,7 +338,8 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
             val p = l.photo
             if (p != null) Picture(l, p) { i, f -> film = f; image = i }
             else Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
-            if (l.place != null && !l.mine && !Model.highRisk) Small("Save on my map", Panel) { if (Model.now.parked == null) keep(l) else replacing = true }
+            if (l.meet && !Model.highRisk) Small("Show the way", if (l.mine) OnSky else Panel, tap = way)
+            else if (l.place != null && !l.mine && !Model.highRisk) Small("Save on my map", Panel) { if (Model.now.parked == null) keep(l) else replacing = true }
         }
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
             Row(Modifier.padding(horizontal = 8.dp)) {

@@ -68,9 +68,11 @@ pub struct Line { pub id: String, /// Empty if it's ours.
     pub photo: Option<Photo>, /// How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
     pub got: u32, /// In the order of `faces`.
     #[uniffi(default = [])]
-    pub reacts: Vec<Reaction>, /// Where they parked, or we did. See `Phone::keep_parked`.
+    pub reacts: Vec<Reaction>, /// Where they parked, or we did. See `Phone::keep_parked`. Or where to meet, if `meet`.
     #[uniffi(default = None)]
-    pub place: Option<Place> }
+    pub place: Option<Place>,
+    #[uniffi(default = false)]
+    pub meet: bool }
 /// Where we parked. `photo`: whether there's one, for `Phone::parked_photo`.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Parked { /// None if the phone didn't know where it was.
@@ -250,6 +252,8 @@ const FACES: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "❓"];
 pub fn faces() -> Vec<String> { FACES.map(String::from).to_vec() }
 /// The most letters in the note with a parking spot.
 const MAX_SPOT: usize = 80;
+/// How a message with a parking spot begins. Other places are somewhere to meet.
+const PARKED: &str = "I parked here";
 /// What one can pick for someone instead of their first letter.
 const LOOKS: [&str; 24] = ["🦊", "🐼", "🦁", "🐸", "🐵", "🐨", "🐯", "🐰", "🦄", "🐙", "🐝", "🦋", "🌻", "🌵", "🍕", "🍉", "🎸", "⚽", "🚲", "⭐", "🔥", "🌈", "👑", "💜"];
 #[uniffi::export]
@@ -443,7 +447,8 @@ impl App {
             let reacts = tally(e.reacts.to(&id).filter(|(r, _)| e.between(r) == e.between(m) && (r.author == me || self.names.contains_key(&r.author)))
                 .map(|(r, kind)| (kind, (r.author != me).then(|| self.who(&r.author)))).collect());
             let (text, place) = place::split_place(text);
-            Some(Line { id: letters(&id), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(&text), at, re, photo, got: if mine { e.delivered(&id) as u32 } else { 0 }, reacts, place })
+            let meet = place.is_some() && !text.starts_with(PARKED);
+            Some(Line { id: letters(&id), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(&text), at, re, photo, got: if mine { e.delivered(&id) as u32 } else { 0 }, reacts, place, meet })
         }).collect();
         st.parked = self.parked.as_ref().map(|s| Parked { place: s.place.map(|(lat, lon)| Place { lat, lon }), note: s.note.clone(), at: s.at, photo: s.photo.is_some() });
         st.chat.sort_by_key(|l| l.at);
@@ -459,7 +464,7 @@ impl App {
             let mine = board.is_mine(m);
             let reacts = tally(self.here.s.engine.cheers.to(&m.id()).filter(|(r, _)| !board.is_hidden(&r.author)).map(|(r, kind)| (kind, (!board.is_mine(r)).then(String::new))).collect());
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts, place: None })
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts, place: None, meet: false })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let gone = &mut self.here.cleared;
         gone.retain(|(id, _)| self.here.s.engine.node.item(id).is_some());
@@ -621,7 +626,7 @@ impl App {
     fn share_parked(&mut self, to: Option<String>) -> Result<u32, Oops> {
         let Some(s) = self.parked.clone() else { return oops("There's no parking spot saved.") };
         if let Some(p) = &s.photo { self.send_photo(p, to.clone(), None)?; }
-        let text = if s.note.is_empty() { "I parked here.".to_string() } else { format!("I parked here: {}", s.note) };
+        let text = if s.note.is_empty() { format!("{PARKED}.") } else { format!("{PARKED}: {}", s.note) };
         self.chat(&match s.place { Some((lat, lon)) => place::with_place(&text, Place { lat, lon }), None => text }, to, None)
     }
     /// Someone's parking spot becomes ours, with the photo that came just before it, if it's here.
@@ -631,7 +636,7 @@ impl App {
         let (text, Some(p)) = place::split_place(text) else { return oops("There's no place in that message.") };
         let photo = self.node().chats().iter().filter(|o| o.author == m.author && matches!(o.body, Body::Photo { .. }) && o.body.chat().is_some_and(|c| c.1 == to && c.2 <= at && at < c.2 + 30))
             .max_by_key(|o| o.body.chat().map(|c| c.2)).and_then(|o| self.photo(&letters(&o.id())));
-        let note = clean(text.strip_prefix("I parked here").unwrap_or(&text).trim_start_matches([':', '.', ' ']));
+        let note = clean(text.strip_prefix(PARKED).unwrap_or(&text).trim_start_matches([':', '.', ' ']));
         self.parked = Some(Spot { place: Some((p.lat, p.lon)), note: note.chars().take(MAX_SPOT).collect(), at, photo });
         Ok(())
     }
@@ -1101,6 +1106,13 @@ impl Phone {
     pub fn unpark(&self) -> Result<(), Oops> { self.act(|a| { a.parked = None; a.changed = true; a.save(); Ok(()) }) }
     /// Send it to one person, or everyone we've met. Returns how many are out of reach.
     pub fn share_parked(&self, to: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.share_parked(to)) }
+    /// Ask one person, or everyone we've met, to come back to where we are. Returns how many are out of reach.
+    pub fn meet_here(&self, place: Place, to: Option<String>) -> Result<u32, Oops> {
+        self.send(move |a| {
+            if place::way_to(place, 0.0, 0.0).is_none() { return oops("Your phone doesn't know where you are."); }
+            a.chat(&place::with_place("Meet back here.", place), to, None)
+        })
+    }
     /// Keep the spot in this message as ours.
     pub fn keep_parked(&self, id: String) -> Result<(), Oops> { self.act(move |a| { a.keep_parked(&id)?; a.changed = true; a.save(); Ok(()) }) }
     /// To anyone in the crowd, met or not. Not signed by us.

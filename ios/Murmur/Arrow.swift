@@ -76,6 +76,34 @@ struct ToCar: View {
     }
 }
 
+/// The way to where someone said to meet.
+struct ToSpot: View {
+    @Environment(Model.self) private var model
+    let place: Place, position: Position, close: () -> Void
+    var body: some View {
+        let way = Course(to: place, from: position)
+        VStack(spacing: 16) {
+            Spacer(minLength: 0)
+            if let way {
+                if let a = way.angle { Arrow(angle: a).foregroundStyle(Color.sky).frame(height: 190) }
+                Text(way.far).font(.largeTitle.bold())
+                Text(way.said).font(.title3).foregroundStyle(Color.quiet)
+            } else {
+                Image(systemName: "mappin.and.ellipse").font(.system(size: 72)).foregroundStyle(Color.sky).frame(height: 190).accessibilityHidden(true)
+                Text(position.here == nil ? "Finding where you are" : "It's right around here").font(.largeTitle.bold())
+                if position.refused { Text("Location is off for Crowdhum. Turn it on in Settings.").foregroundStyle(Color.amber) }
+                else if position.here == nil && !position.asked { Button("Use my location") { position.ask() }.buttonStyle(Small()) }
+            }
+            Spacer(minLength: 0)
+            Button("Done", action: close).buttonStyle(Big())
+        }
+        .multilineTextAlignment(.center).padding(24).padding(.top, 30).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink)
+        .onAppear { position.guiding += 1 }.onDisappear { position.guiding -= 1 }
+        .onChange(of: model.highRisk) { _, on in if on { close() } }
+        .onChange(of: model.now.locked) { _, on in if on { close() } }
+    }
+}
+
 /// Whom to look for.
 struct FindWho: View {
     @Environment(Model.self) private var model

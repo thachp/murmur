@@ -445,6 +445,11 @@ void uniffi_murmur_phone_fn_method_phone_meet(uint64_t ptr, RustBuffer code, Rus
 void uniffi_murmur_phone_fn_method_phone_meet_again(uint64_t ptr, RustBuffer code, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_HERE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_HERE
+uint32_t uniffi_murmur_phone_fn_method_phone_meet_here(uint64_t ptr, RustBuffer place, RustBuffer to, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_SCANNED
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_MEET_SCANNED
 RustBuffer uniffi_murmur_phone_fn_method_phone_meet_scanned(uint64_t ptr, RustBuffer code, RustBuffer name, int8_t again, RustBuffer ticket, int8_t back, RustCallStatus *_Nonnull out_status
@@ -1406,6 +1411,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_meet(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_AGAIN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_AGAIN
 uint16_t uniffi_murmur_phone_checksum_method_phone_meet_again(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_HERE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_MEET_HERE
+uint16_t uniffi_murmur_phone_checksum_method_phone_meet_here(void
     
 );
 #endif

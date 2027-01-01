@@ -1715,6 +1715,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func meetAgain(code: String, name: String) throws 
     
     /**
+     * Ask one person, or everyone we've met, to come back to where we are. Returns how many are out of reach.
+     */
+    func meetHere(place: Place, to: String?) throws  -> UInt32
+    
+    /**
      * `meet` or, with `again`, `meet_again`, for a code just scanned. `back`: also ask them to add us,
      * which tells them our name. Not in high-risk mode.
      */
@@ -2135,6 +2140,20 @@ open func meetAgain(code: String, name: String)throws   {try rustCallWithError(F
         FfiConverterString.lower(name),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Ask one person, or everyone we've met, to come back to where we are. Returns how many are out of reach.
+     */
+open func meetHere(place: Place, to: String?)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_meet_here(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePlace_lower(place),
+        FfiConverterOptionString.lower(to),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3831,9 +3850,10 @@ public struct Line: Equatable, Hashable {
      */
     public var reacts: [Reaction]
     /**
-     * Where they parked, or we did. See `Phone::keep_parked`.
+     * Where they parked, or we did. See `Phone::keep_parked`. Or where to meet, if `meet`.
      */
     public var place: Place?
+    public var meet: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3857,8 +3877,8 @@ public struct Line: Equatable, Hashable {
          * In the order of `faces`.
          */reacts: [Reaction] = [], 
         /**
-         * Where they parked, or we did. See `Phone::keep_parked`.
-         */place: Place? = nil) {
+         * Where they parked, or we did. See `Phone::keep_parked`. Or where to meet, if `meet`.
+         */place: Place? = nil, meet: Bool = false) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -3870,6 +3890,7 @@ public struct Line: Equatable, Hashable {
         self.got = got
         self.reacts = reacts
         self.place = place
+        self.meet = meet
     }
 
     
@@ -3898,7 +3919,8 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
                 photo: FfiConverterOptionTypePhoto.read(from: &buf), 
                 got: FfiConverterUInt32.read(from: &buf), 
                 reacts: FfiConverterSequenceTypeReaction.read(from: &buf), 
-                place: FfiConverterOptionTypePlace.read(from: &buf)
+                place: FfiConverterOptionTypePlace.read(from: &buf), 
+                meet: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -3914,6 +3936,7 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.got, into: &buf)
         FfiConverterSequenceTypeReaction.write(value.reacts, into: &buf)
         FfiConverterOptionTypePlace.write(value.place, into: &buf)
+        FfiConverterBool.write(value.meet, into: &buf)
     }
 }
 
@@ -7032,6 +7055,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_meet_again() != 28422) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_meet_here() != 2606) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_meet_scanned() != 27830) {
