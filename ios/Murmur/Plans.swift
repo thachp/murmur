@@ -108,8 +108,13 @@ struct NewPlanSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { speak }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                Section { TextField(model.highRisk ? "What, e.g. silent vigil" : "What, e.g. watch the fireworks", text: $what) }
+                Section {
+                    HStack(spacing: 4) {
+                        TextField(model.highRisk ? "What, e.g. silent vigil" : "What, e.g. watch the fireworks", text: $what)
+                        Mic(ear: ear, on: ear.doing != .writing, words: fill).accessibilityHint("Say the whole plan: what, when and where")
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 8))
+                } footer: { Text(hint) }
                 Section {
                     ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(quick, id: \.0) { q in Button { starts = q.1 } label: { Text(q.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 11).frame(minHeight: 44).background(Color.raised, in: .rect(cornerRadius: 12)) }.buttonStyle(.plain) } } }.scrollIndicators(.hidden)
                     DatePicker("Starts", selection: $starts, in: Date.now.addingTimeInterval(60)...Date.now.addingTimeInterval(14 * 86400))
@@ -140,22 +145,13 @@ struct NewPlanSheet: View {
         .onAppear { if let s = UserDefaults.standard.string(forKey: "said") { fill(s) } }
         #endif
     }
-    private var speak: some View {
-        let on = ear.doing == .listening
-        return VStack(spacing: 10) {
-            Button { if on { stop() } else { heard = ""; ear.start(model, full: stop) } } label: {
-                HStack(spacing: 10) {
-                    if ear.doing == .writing { ProgressView().tint(Color.onSky); Text("Writing it down") }
-                    else { Image(systemName: on ? "stop.fill" : "mic.fill").accessibilityHidden(true); Text(on ? "Listening. Tap when done" : "Say your plan") }
-                }
-            }
-            .buttonStyle(Big(fill: on ? .coral : .sky, text: on ? .onCoral : .onSky)).disabled(ear.doing == .writing)
-            Text(heard.isEmpty ? (model.highRisk ? "Like \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" : "Like \"Watch the fireworks by the river at 9, meet under the clock tower\"") : "Heard: \"\(heard)\" Check it below.")
-                .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.bottom, 4)
+    private var hint: String {
+        switch ear.doing {
+        case .listening: "Listening. Tap again when you're done."
+        case .writing: "Writing it down."
+        case .nothing: !heard.isEmpty ? "Heard: \"\(heard)\" Check it below." : model.highRisk ? "Or tap the mic and say it all: \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" : "Or tap the mic and say it all: \"Watch the fireworks by the river at 9, meet under the clock tower\""
         }
-        .frame(maxWidth: .infinity)
     }
-    private func stop() { Task { if let t = await ear.finish(model) { fill(t) } } }
     /// Only what was said. The rest stays as it was.
     private func fill(_ said: String) {
         let cal = Calendar.current, now = Date.now, c = cal.dateComponents([.weekday, .hour, .minute], from: now)

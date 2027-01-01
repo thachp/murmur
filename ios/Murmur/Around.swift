@@ -167,10 +167,11 @@ struct AlertRow: View {
                 Text(title).font(.headline)
                 Text(under).font(.subheadline)
                     .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
+                // Under the text, so that gets the full width. Always in sight, as it's what confirms a warning.
+                if !a.sure && !a.backed { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()).padding(.top, 8) }
             }
             Spacer(minLength: 0)
             if a.sure || a.backed { Text(ago(a.at)).font(.subheadline.weight(.semibold)) }
-            else { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()) }
         }
         .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
         .background(a.sure ? (a.danger?.fill ?? .amber) : .clear, in: .rect(cornerRadius: 14))

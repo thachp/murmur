@@ -55,24 +55,41 @@ struct Header: View {
         }
         .frame(minHeight: 48)
         .animation(.snappy, value: model.highRisk)
-        // The cog stays in the same place as in Chat.
+        // The menu stays in the same place as in Chat.
         .padding(.leading, 20).padding(.trailing, model.highRisk ? 20 : 8).padding(.top, 10).padding(.bottom, 6)
     }
 }
 
-/// The cog.
+/// Everything that isn't needed every day.
 struct Modes: View {
+    @Environment(Model.self) private var model
     /// Without the circle, where it's next to other circles.
     var plain = false
-    @State private var open = false
+    private enum Page: String, Identifiable { case invite, how, settings, help, about; var id: Self { self } }
+    @State private var open: Page?
     var body: some View {
-        Button { open = true } label: {
-            Image(systemName: "gearshape.fill").font(.system(size: 20)).foregroundStyle(plain ? Color.quiet : .paper).frame(width: 44, height: 44).background(plain ? Color.clear : .raised, in: .circle).contentShape(.circle)
+        Menu {
+            // An open crowd has no code to pass on.
+            if model.now.crowd != nil { Button("Invite to crowd", systemImage: "person.badge.plus") { open = .invite } }
+            Button("How it works", systemImage: "sparkles") { open = .how }
+            Button("Settings", systemImage: "gearshape") { open = .settings }
+            Button("Help", systemImage: "questionmark.circle") { open = .help }
+            Button("About", systemImage: "info.circle") { open = .about }
+        } label: {
+            Image(systemName: "line.3.horizontal").font(.system(size: 27, weight: .semibold)).foregroundStyle(Color.paper).frame(width: 44, height: 44).background(plain ? Color.clear : .raised, in: .circle).contentShape(.circle)
         }
-        .accessibilityLabel("Settings")
-        .sheet(isPresented: $open) { Options() }
+        .menuOrder(.fixed).accessibilityLabel("Menu")
+        .sheet(item: $open) { p in
+            switch p {
+            case .invite: Invite()
+            case .how: Intro(last: "Done") { open = nil }.foregroundStyle(Color.paper).background(Color.ink)
+            case .settings: Options()
+            case .help: Help()
+            case .about: About()
+            }
+        }
         #if DEBUG
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "settings" { open = true } }
+        .onAppear { if let p = Page(rawValue: UserDefaults.standard.string(forKey: "demo") ?? "") { open = p } }
         #endif
     }
 }

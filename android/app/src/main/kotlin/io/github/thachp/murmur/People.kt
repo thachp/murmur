@@ -100,7 +100,7 @@ private fun Dress(p: Contact, close: () -> Unit) = Over(p.name, close, leave = "
     }
 }
 
-/** Behind the cog: everything about the app itself. */
+/** Settings, from the menu. */
 @Composable
 fun Options(close: () -> Unit) {
     val m = Model
@@ -399,7 +399,7 @@ private fun Name(who: Someone, asking: Boolean, done: (Added) -> Unit, cancel: (
 @Composable
 fun Welcome() {
     val m = Model
-    if (!m.introduced) { Intro(); return }
+    if (!m.introduced) { Intro("Get started") { m.gotIt() }; return }
     var joining by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
@@ -430,7 +430,7 @@ fun Welcome() {
                     Small("+", on = need < 6) { need++ }
                 }
             }
-            Say("Still being tested. Don't rely on it in danger.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Say("Still being tested. Don't rely on it in an emergency.", 14, Quiet, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         // Not above the keyboard.
         if (!joining) Text("© ${java.time.Year.now()}, A Patrick Project", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Quiet, fontSize = 12.sp, textAlign = TextAlign.Center)
@@ -442,15 +442,15 @@ fun Welcome() {
     }
 }
 
-/** Once, before anything else: what it's for, in four slides. */
+/** Once, before anything else, and again from the menu: what it's for, in four slides. `end`: on the button that ends it. */
 @Composable
-private fun Intro() = Column(Modifier.fillMaxSize()) {
+fun Intro(end: String, done: () -> Unit) = Column(Modifier.fillMaxSize()) {
     val last = 3
     val pages = androidx.compose.foundation.pager.rememberPagerState(Main.slide) { last + 1 }
     val page = pages.currentPage
     val move = rememberCoroutineScope()
     androidx.activity.compose.BackHandler(page > 0) { move.launch { pages.animateScrollToPage(page - 1) } }
-    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), Arrangement.End) { if (page < last) Link("Skip", Quiet) { Model.gotIt() } }
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), Arrangement.End) { if (page < last) Link("Skip", Quiet, done) }
     androidx.compose.foundation.pager.HorizontalPager(pages, Modifier.weight(1f)) { n ->
         when (n) {
             0 -> Slide("Together, even without a network", "Crowdhum links phones directly, over Bluetooth and Wi-Fi. No internet, no account.", { Flock(132) }) {
@@ -479,7 +479,7 @@ private fun Intro() = Column(Modifier.fillMaxSize()) {
     }
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
         Row(Modifier.clearAndSetSemantics { contentDescription = "Slide ${page + 1} of ${last + 1}" }, Arrangement.spacedBy(8.dp)) { for (i in 0..last) Box(Modifier.size(if (i == page) 24.dp else 8.dp, 8.dp).background(if (i == page) Sky else Edge, CircleShape)) }
-        Big(if (page < last) "Next" else "Get started", Sky, OnSky) { if (page < last) move.launch { pages.animateScrollToPage(page + 1) } else Model.gotIt() }
+        Big(if (page < last) "Next" else end, Sky, OnSky) { if (page < last) move.launch { pages.animateScrollToPage(page + 1) } else done() }
     }
 }
 @Composable
@@ -491,7 +491,7 @@ private fun Slide(title: String, text: String, picture: @Composable () -> Unit, 
 @Composable
 private fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, ink: androidx.compose.ui.graphics.Color) = Box(Modifier.size(132.dp).background(Raised, CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(64.dp), ink) }
 @Composable
-private fun Point(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) = Row(Modifier.fillMaxWidth().semantics(true) {}, Arrangement.spacedBy(16.dp)) {
+fun Point(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) = Row(Modifier.fillMaxWidth().semantics(true) {}, Arrangement.spacedBy(16.dp)) {
     Icon(icon, null, Modifier.size(28.dp), Sky)
     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { Say(title, 18, bold = true); Say(text, 16, Quiet) }
 }

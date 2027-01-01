@@ -165,8 +165,10 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
             val help = d == Danger.HELP
             Say(if (d == null) "Go: ${a.text}" else if (help && a.from.isEmpty()) "You asked for help" else if (help) "Someone needs help, $place" else "${d.title}, $place", 17, ink, bold = true)
             Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else if (help && a.from.isEmpty()) "This doesn't call emergency services." else if (help) "From ${sender(a.from)}. Not confirmed, so be careful." else "Unconfirmed, may be false. From ${sender(a.from)}", 15, if (a.sure) OnAmber else Quiet)
+            // Under the text, so that gets the full width. Always in sight, as it's what confirms a warning.
+            if (!a.sure && !a.backed) Box(Modifier.padding(top = 8.dp)) { Small("I see it") { Model.go { act { it.back(a.id) } } } }
         }
-        if (a.sure || a.backed) Say(ago(a.at), 15, ink, bold = true) else Small("I see it") { Model.go { act { it.back(a.id) } } }
+        if (a.sure || a.backed) Say(ago(a.at), 15, ink, bold = true)
     }
 }
 

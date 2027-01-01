@@ -16,6 +16,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.*
@@ -101,19 +106,33 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Bo
 /** Title, a quiet line under it, and the way out. */
 @Composable
 fun Header(title: String, under: String? = null) = Row(
-    // The cog stays in the same place as in Chat.
+    // The menu stays in the same place as in Chat.
     Modifier.fillMaxWidth().padding(start = 20.dp, end = if (Model.highRisk) 20.dp else 8.dp, top = 10.dp, bottom = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Say(title, 22, bold = true, modifier = Modifier.semantics { heading() }); if (under != null) Say(under, 13, Quiet) }
     Modes(plain = !Model.highRisk)
     if (Model.highRisk) { Spacer(Modifier.width(8.dp)); HoldToWipe() }
 }
 
-/** The cog. `plain`: without the circle, where it's next to other circles. */
+/** Everything that isn't needed every day. `plain`: without the circle, where it's next to other circles. */
 @Composable
 fun Modes(plain: Boolean = false) {
-    var open by remember { mutableStateOf(Main.demo == "settings") }
-    Box(Modifier.size(46.dp).clip(CircleShape).background(if (plain) Color.Transparent else Raised).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Settings" }, Alignment.Center) { Icon(Icons.Filled.Settings, null, tint = if (plain) Quiet else Paper) }
-    if (open) Options { open = false }
+    var menu by remember { mutableStateOf(Main.demo == "menu3") }
+    var open by remember { mutableStateOf(Main.demo?.takeIf { it in listOf("how", "settings", "help", "about") }) }
+    Box {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(if (plain) Color.Transparent else Raised).clickable(role = Role.Button) { menu = true }.semantics { contentDescription = "Menu" }, Alignment.Center) { Icon(Icons.Filled.Menu, null, Modifier.size(32.dp), Paper) }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Raised) {
+            @Composable fun Pick(what: String, icon: ImageVector, page: String) =
+                androidx.compose.material3.DropdownMenuItem({ Say(what, 16, bold = true) }, { menu = false; open = page }, leadingIcon = { Icon(icon, null, Modifier.size(22.dp), Paper) })
+            // An open crowd has no code to pass on.
+            if (Model.now.crowd != null) Pick("Invite to crowd", Icons.Filled.PersonAdd, "invite")
+            Pick("How it works", Icons.Filled.Lightbulb, "how")
+            Pick("Settings", Icons.Filled.Settings, "settings")
+            Pick("Help", Icons.Filled.QuestionMark, "help")
+            Pick("About", Icons.Filled.Info, "about")
+        }
+    }
+    val close = { open = null }
+    when (open) { "invite" -> Invite(close); "how" -> Full(close) { Intro("Done", close) }; "settings" -> Options(close); "help" -> Help(close); "about" -> About(close) }
 }
 
 /** Needs a full second, so a pocket can't do it. */

@@ -1,0 +1,42 @@
+package io.github.thachp.murmur
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.*
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/** What can go wrong, and what to do about it. */
+@Composable
+fun Help(close: () -> Unit) = Over("Help", close, leave = "Done") {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(24.dp)) {
+        Point(Icons.Filled.Bluetooth, "Can't find each other", "Both phones need Bluetooth on, Crowdhum open on the screen, and the same crowd. Stand close together and give it up to a minute.")
+        Point(Icons.Filled.ChatBubble, "Messages don't arrive", "You may be out of range. A message waits for an hour, and arrives if they come near, or if phones in between can pass it on.")
+        Point(Icons.Filled.Notifications, "No alerts", "Allow notifications for Crowdhum in your phone's settings. While Crowdhum is locked, nothing can alert you.")
+        Point(Icons.Filled.Navigation, "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
+        Point(Icons.Filled.Map, "The map is empty", "Streets need the internet once. After that they're saved on your phone.")
+        Point(Icons.Filled.BatteryAlert, "Battery runs down", "Looking for phones nearby uses power. Turn off Keep the screen on in Settings, or close Crowdhum when you don't need it.")
+        Big("Check Bluetooth", Raised, Paper) { Model.go { act { it.status() } } }
+    }
+}
+
+@Composable
+fun About(close: () -> Unit) = Over("About", close, leave = "Done") {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Flock(100); Say("Crowdhum", 32, bold = true); Say("Version ${BuildConfig.VERSION_NAME}", 16, Quiet) }
+        Say("Still being tested. Don't rely on it in an emergency.", 16, Amber, bold = true)
+        Say("Your privacy", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
+        Say("No account, no phone number, and no company in the middle. Phones talk to each other directly.", 16, Quiet)
+        Say("What you write to people you've met is locked so that only they can read it, even when other phones pass it on.", 16, Quiet)
+        Say("Public chat and warnings can be read by anyone in the crowd.", 16, Quiet)
+        Say("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.", 16, Quiet)
+        Say("Made with", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
+        Say("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR.", 16, Quiet)
+        Box(Modifier.fillMaxWidth().padding(top = 20.dp), Alignment.Center) { Say("© ${java.time.Year.now()}, A Patrick Project", 13, Quiet) }
+    }
+}

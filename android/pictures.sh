@@ -25,7 +25,7 @@ shot intro
 tap "Got it"
 sleep 2
 shot welcome
-for s in around menu warn chat public plans newplan people scan mycode lock quiet risk settings; do shot $s --es demo $s; done
+for s in around menu warn chat public plans newplan people scan mycode lock quiet risk settings help about; do shot $s --es demo $s; done
 # Downloads a real map, so it needs a while.
 crashed; adb shell am force-stop $id; adb shell am start -W -n $id/.Main --es demo streets >/dev/null
 sleep 75

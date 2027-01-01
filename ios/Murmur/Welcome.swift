@@ -7,7 +7,7 @@ struct Welcome: View {
     @State private var code = ""
     @State private var need = 3
 
-    var body: some View { if model.introduced { choices } else { Intro() } }
+    var body: some View { if model.introduced { choices } else { Intro(last: "Get started") { withAnimation { model.introduced = true } } } }
     private var choices: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -33,7 +33,7 @@ struct Welcome: View {
                     }
                     .padding(.top, 20)
                 }
-                Text("Still being tested. Don't rely on it in danger.").font(.footnote).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                Text("Still being tested. Don't rely on it in an emergency.").font(.footnote).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }
             .padding(24)
         }
@@ -50,12 +50,14 @@ struct Welcome: View {
     private func go(_ crowd: String?, _ name: String = "") { Task { await model.start(crowd: crowd, name: name, need: need) } }
 }
 
-/// Once, before anything else: what it's for, in four slides.
+/// Once, before anything else, and again from the menu: what it's for, in four slides.
 struct Intro: View {
-    @Environment(Model.self) private var model
+    /// On the button that ends it.
+    let last: String
+    let done: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var page = UserDefaults.standard.integer(forKey: "slide")
-    private let last = 3
+    private let end = 3
     var body: some View {
         TabView(selection: $page) {
             slide("Together, even without a network", "Crowdhum links phones directly, over Bluetooth and Wi-Fi. No internet, no account.") {
@@ -82,17 +84,16 @@ struct Intro: View {
             }.tag(3)
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .safeAreaInset(edge: .top) { HStack { Spacer(); if page < last { Button("Skip", action: done).foregroundStyle(Color.quiet).frame(minWidth: 60, minHeight: 44) } }.frame(height: 44).padding(.horizontal, 16) }
+        .safeAreaInset(edge: .top) { HStack { Spacer(); if page < end { Button("Skip", action: done).foregroundStyle(Color.quiet).frame(minWidth: 60, minHeight: 44) } }.frame(height: 44).padding(.horizontal, 16) }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 18) {
-                HStack(spacing: 8) { ForEach(0...last, id: \.self) { i in Capsule().fill(i == page ? Color.sky : .edge).frame(width: i == page ? 24 : 8, height: 8) } }
-                    .animation(still ? nil : .snappy, value: page).accessibilityElement().accessibilityLabel("Slide \(page + 1) of \(last + 1)")
-                Button(page < last ? "Next" : "Get started") { if page < last { withAnimation(still ? nil : .default) { page += 1 } } else { done() } }.buttonStyle(Big(fill: .sky, text: .onSky))
+                HStack(spacing: 8) { ForEach(0...end, id: \.self) { i in Capsule().fill(i == page ? Color.sky : .edge).frame(width: i == page ? 24 : 8, height: 8) } }
+                    .animation(still ? nil : .snappy, value: page).accessibilityElement().accessibilityLabel("Slide \(page + 1) of \(end + 1)")
+                Button(page < end ? "Next" : last) { if page < end { withAnimation(still ? nil : .default) { page += 1 } } else { done() } }.buttonStyle(Big(fill: .sky, text: .onSky))
             }
             .padding(.horizontal, 24).padding(.bottom, 16).padding(.top, 8).background(Color.ink)
         }
     }
-    private func done() { withAnimation { model.introduced = true } }
     private func slide(_ title: String, _ text: String, @ViewBuilder picture: () -> some View, @ViewBuilder below: () -> some View) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {

@@ -356,19 +356,21 @@ fn a_phone_whose_app_runs_the_bluetooth() {
     let code = new_crowd_code();
     let chips = [Arc::new(Chip::default()), Arc::new(Chip::default())];
     let v: Vec<One> = chips.iter().map(|c| { let e = Arc::new(Eyes::default()); One { p: Phone::start(Some(code.clone()), 2, e.clone(), None, Some(c.clone())).unwrap(), e } }).collect();
-    let name = |i: usize| chips[i].airs.lock().unwrap()[0].names();
-    assert!(name(0).service == name(1).service && name(0).service.len() == 36 && name(0).service != name(0).inbox);
+    // Nothing for a moment while it starts or moves.
+    let name = |i: usize| chips[i].airs.lock().unwrap().first().map(|a| a.names().service).unwrap_or_default();
+    until("started", || !name(0).is_empty() && !name(1).is_empty());
+    assert!(name(0) == name(1) && name(0).len() == 36 && name(0) != chips[0].airs.lock().unwrap()[0].names().inbox);
     dial_each_other(&chips);
     all_meet(&v, &["Ana", "Ben"]);
     v[0].p.chat("hello".into(), None, None).unwrap();
     until("chat", || v[1].see().chat.len() == 1);
     // Off to a crowd of their own, one after the other.
-    let (old, next) = (name(0).service, new_crowd_code());
+    let (old, next) = (name(0), new_crowd_code());
     v[0].p.move_to(Some(next.clone())).unwrap();
-    until("another name", || name(0).service != old && name(1).service == old);
+    until("another name", || !name(0).is_empty() && name(0) != old && name(1) == old);
     until("apart", || v.iter().all(|a| a.see().near == 0));
     v[1].p.move_to(Some(next.clone())).unwrap();
-    until("the same name", || name(0).service == name(1).service);
+    until("the same name", || !name(0).is_empty() && name(0) == name(1));
     v[1].p.chat("here too".into(), None, None).unwrap();
     until("chat in the new crowd", || v[0].see().chat.len() == 2);
     v[0].p.burn_for(Some(Duration::from_secs(3600))).unwrap();
@@ -971,19 +973,20 @@ fn all_crowds_come_back_after_closing() {
         let Resumed::Open { phone } = got else { panic!() };
         until("both", || e.now.lock().unwrap().crowds.len() == 2);
         let s = e.now.lock().unwrap().clone();
-        assert!(s.my_code == before.my_code && s.crowd.is_none() && s.chat.is_empty() && s.crowds[1].name == "Family" && s.crowds[1].code.as_ref() == Some(&code));
-        phone.show_crowd(s.crowds[1].id).unwrap();
+        assert!(s.my_code == before.my_code && s.crowd.is_none() && s.chat.is_empty() && crowd(&s, "Family").code.as_ref() == Some(&code));
+        // Joined within the same second, they can be in either order.
+        phone.show_crowd(crowd(&s, "Family").id).unwrap();
         until("its messages", || e.now.lock().unwrap().chat.len() == 1);
         if !locked { phone.set_passphrase("correct horse".into()).unwrap(); }
         phone.lock().unwrap();
         if !locked {
-            phone.show_crowd(s.crowds[0].id).unwrap_err();
+            phone.show_crowd(crowd(&s, "People nearby").id).unwrap_err();
             phone.lock().ok();
         }
         until(if locked { "locked" } else { "locked too" }, || { let s = e.now.lock().unwrap(); s.locked && s.crowds.is_empty() && s.crowd_name.is_empty() });
         assert_eq!(phone.unlock("correct horse".into()), Unlocked::Open);
         until("open again", || { let s = e.now.lock().unwrap(); s.crowds.len() == 2 && s.chat.len() == 1 && s.crowd_name == "Family" });
-        phone.show_crowd(s.crowds[0].id).unwrap();
+        phone.show_crowd(crowd(&s, "People nearby").id).unwrap();
         phone.save();
     }
     forget(keep.clone());

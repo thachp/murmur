@@ -10,8 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
@@ -117,8 +115,6 @@ fun NewPlanScreen(close: () -> Unit) {
         if (p.spot.isNotEmpty()) spot = p.spot
         p.starts?.let { starts = at(it.day.toInt(), it.minute.toInt() / 60, it.minute.toInt() % 60).coerceIn(now.timeInMillis + 120_000, now.timeInMillis + 14 * 86_400_000L - 60_000) }
     }
-    fun stop() { Model.go { ear.finish()?.let(::fill) } }
-    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) ear.start(::stop) else Model.say("Turn on the microphone for Crowdhum in Settings to type by speaking.") }
     fun send() {
         val s = (starts / 1000).toULong()
         val p = NewPlan(what, area, spot, s, s - (before * 60).toULong(), holders.toList(), me)
@@ -129,13 +125,17 @@ fun NewPlanScreen(close: () -> Unit) {
     Over("Propose a plan", close, { if (what.isNotBlank() && spot.isNotBlank() && count in 2..10 && ear.doing == Ear.Doing.NOTHING) Link("Send") { send() } }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             GoesTo()
-            val on = ear.doing == Ear.Doing.LISTENING
-            val writing = ear.doing == Ear.Doing.WRITING
-            Big(if (writing) "Writing it down" else if (on) "Listening. Tap when done" else "Say your plan", if (on) Coral else Sky, if (on) OnCoral else OnSky, on = !writing, icon = if (on) Icons.Filled.Stop else Icons.Filled.Mic) {
-                if (on) stop() else { heard = ""; if (c.may(android.Manifest.permission.RECORD_AUDIO)) ear.start(::stop) else askMic.launch(android.Manifest.permission.RECORD_AUDIO) }
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).border(1.dp, Edge, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks", Modifier.weight(1f), bare = true) { what = it }
+                Microphone(ear, ear.doing != Ear.Doing.WRITING, ::fill)
             }
-            Say(if (heard.isNotEmpty()) "Heard: \"$heard\" Check it below." else if (Model.highRisk) "Like \"Silent vigil tomorrow at 6, meet at the courtyard steps\"" else "Like \"Watch the fireworks by the river at 9, meet under the clock tower\"", 15, Quiet)
-            Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks", Modifier.padding(top = 8.dp)) { what = it }
+            Say(when {
+                ear.doing == Ear.Doing.LISTENING -> "Listening. Tap again when you're done."
+                ear.doing == Ear.Doing.WRITING -> "Writing it down."
+                heard.isNotEmpty() -> "Heard: \"$heard\" Check it below."
+                Model.highRisk -> "Or tap the mic and say it all: \"Silent vigil tomorrow at 6, meet at the courtyard steps\""
+                else -> "Or tap the mic and say it all: \"Watch the fireworks by the river at 9, meet under the clock tower\""
+            }, 14, Quiet)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
                 Small("In 30 min") { starts = System.currentTimeMillis() + 1_800_000 }
                 Small("1 hour") { starts = System.currentTimeMillis() + 3_600_000 }

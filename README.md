@@ -314,7 +314,7 @@ one phone can't have more than about one every two seconds passed on. Versions f
   other person can still copy one.
 - Laptops and versions from before photos pass them on without showing them.
 
-**Saying a plan**: "Say your plan" on the form fills in what, when and where from one sentence, like "watch the fireworks
+**Saying a plan**: the mic on the form fills in what, when and where from one sentence, like "watch the fireworks
 by the river at 9, meet under the clock tower". It's worked out on the phone, in English, and nothing goes out until you've
 checked it and tapped Send. With only one place in the sentence, that's the exact one, which stays hidden. Roughly where is
 optional. Outside high-risk mode the phones that help show the place are picked for you, up to four people in reach.

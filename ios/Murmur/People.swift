@@ -73,7 +73,7 @@ private struct Dress: View {
     private func pick(_ l: String?) { Task { if await model.act({ try $0.setLook(code: c.code, look: l) }) != nil { done() } } }
 }
 
-/// Behind the cog: everything about the app itself.
+/// Settings, from the menu.
 struct Options: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss

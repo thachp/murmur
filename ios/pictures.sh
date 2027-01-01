@@ -22,7 +22,7 @@ shot() {
 }
 shot intro -introduced NO
 shot welcome -introduced YES
-for s in around menu warn chat public plans newplan people scan mycode lock quiet settings; do shot $s -demo $s; done
+for s in around menu warn chat public plans newplan people scan mycode lock quiet settings help about; do shot $s -demo $s; done
 shot risk -demo people -highRisk YES
 # Downloads a real map, so it needs a while.
 xcrun simctl terminate "$phone" $id 2>/dev/null || true
