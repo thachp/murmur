@@ -239,7 +239,7 @@ private fun news(l: Line, said: List<Line>, all: Boolean): String? = when {
     else -> if (all) "Delivered to ${l.got}" else "Delivered"
 }
 
-/** Held down, it offers to answer. `hide`: for messages from strangers, not to show them any more. */
+/** Held down, it offers to react and to answer. `hide`: for messages from strangers, not to show them any more. */
 @Composable
 private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: String?, tag: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = if (l.mine) 50.dp else 0.dp, end = if (l.mine) 0.dp else 50.dp).semantics(true) {}, horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
     var asking by remember { mutableStateOf(false) }
@@ -248,7 +248,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
     val find by rememberUpdatedState(tag)
     if (!l.mine) Say(l.from, 13, if (hide == null) Sky else Quiet, bold = true, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
     val held = Modifier.pointerInput(l.id) { detectTapGestures(onTap = { if (image != null) large = true }, onLongPress = { asking = true }) }.semantics {
-        onLongClick("Reply and more") { asking = true; true }
+        onLongClick("React or reply") { asking = true; true }
         if (image != null) onClick("Make it large") { large = true; true }
     }
     Box(Modifier.background(if (l.mine) Sky else Raised, RoundedCornerShape(18.dp)).then(held).padding(horizontal = if (l.photo == null) 14.dp else 8.dp, vertical = if (l.photo == null) 10.dp else 8.dp)) {
@@ -268,8 +268,26 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
             else Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
         }
         DropdownMenu(asking, { asking = false }, containerColor = Raised) {
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                for (f in remember { faces() }) {
+                    val on = l.reacts.any { it.face == f && it.mine }
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) Sky else Color.Transparent).clickable(role = Role.Button) { asking = false; Model.go { act { it.react(l.id, if (on) null else f) } } }.semantics { selected = on }, Alignment.Center) { Say(f, 26, lines = 1) }
+                }
+            }
+            // In public there are no names to show.
+            if (l.reacts.any { it.who.isNotEmpty() }) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                for (r in l.reacts) Say("${r.face}  ${((if (r.mine) listOf("You") else listOf<String>()) + r.who).joinToString(", ")}", 15, Paper, modifier = Modifier.widthIn(max = 260.dp))
+            }
+            HorizontalDivider()
             DropdownMenuItem({ Say("Reply", 16, Paper, bold = true) }, { asking = false; answer() })
             if (hide != null) DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide() })
+        }
+    }
+    // On the corner of the message.
+    if (l.reacts.isNotEmpty()) Row(Modifier.offset(y = (-8).dp).padding(horizontal = 10.dp).clickable(role = Role.Button) { asking = true }, Arrangement.spacedBy(4.dp)) {
+        for (r in l.reacts) Row(Modifier.heightIn(min = 28.dp).background(Panel, CircleShape).border(2.dp, if (r.mine) Sky else Ink, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+            Say(r.face, 15, lines = 1)
+            if (r.count > 1u) Say("${r.count}", 13, Paper, bold = true, lines = 1)
         }
     }
     if (news != null) Say(news, 12, Quiet, modifier = Modifier.padding(top = 3.dp, end = 6.dp))

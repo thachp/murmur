@@ -5,7 +5,7 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, Private}, net::{now, quiet_time, Session, Update}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
@@ -56,7 +56,13 @@ pub struct Line { pub id: String, /// Empty if it's ours.
     pub only: Option<String>, pub text: String, pub at: u64, /// The message it answers.
     pub re: Option<Quote>, /// Set if it's a photo. `text` is empty then.
     pub photo: Option<Photo>, /// How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
-    pub got: u32 }
+    pub got: u32, /// In the order of `faces`.
+    #[uniffi(default = [])]
+    pub reacts: Vec<Reaction> }
+/// Everyone who reacted to a message in the same way. We have at most one on each message.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Reaction { pub face: String, pub count: u32, pub mine: bool, /// The others' names. Empty in public, where there are none.
+    pub who: Vec<String> }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Photo { /// Pieces here so far, out of `of`. Once they're all here, ask for it with `Phone::photo`.
     pub have: u32, pub of: u32, /// Pieces of our own photo that still have to go out.
@@ -167,6 +173,19 @@ pub fn crowd_qr(code: String) -> String { format!("MURMUR:CROWD:{}", code.replac
 /// The most bytes a photo may have.
 #[uniffi::export]
 pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
+/// What one can react with. Only add at the end: the place in here is what's sent.
+const FACES: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "❓"];
+#[uniffi::export]
+pub fn faces() -> Vec<String> { FACES.map(String::from).to_vec() }
+/// `all`: which one, and the name of whoever made it, if it's someone else.
+fn tally(all: Vec<(u8, Option<String>)>) -> Vec<Reaction> {
+    FACES.iter().zip(1u8..).filter_map(|(f, n)| {
+        let these: Vec<_> = all.iter().filter(|a| a.0 == n).collect();
+        let mut who: Vec<String> = these.iter().filter_map(|a| a.1.clone()).filter(|w| !w.is_empty()).collect();
+        who.sort_by_key(|w| w.to_lowercase());
+        (!these.is_empty()).then(|| Reaction { face: f.to_string(), count: these.len() as u32, mine: these.iter().any(|a| a.1.is_none()), who })
+    }).collect()
+}
 #[uniffi::export]
 pub fn new_crowd_code() -> String { Crowd::new_code() }
 
@@ -277,7 +296,11 @@ impl App {
                 let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
                 Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR) })
             } else { None };
-            Some(Line { id: letters(&m.id()), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re, photo, got: if mine { self.s.engine.delivered(&m.id()) as u32 } else { 0 } })
+            let (e, id) = (&self.s.engine, m.id());
+            // Only from people in this conversation.
+            let reacts = tally(e.reacts.to(&id).filter(|(r, _)| e.between(r) == e.between(m) && (r.author == me || self.names.contains_key(&r.author)))
+                .map(|(r, kind)| (kind, (r.author != me).then(|| self.who(&r.author)))).collect());
+            Some(Line { id: letters(&id), from: self.who(&m.author), mine, only: to.map(|k| self.who(if mine { &k } else { &m.author })), text: clean(text), at, re, photo, got: if mine { e.delivered(&id) as u32 } else { 0 }, reacts })
         }).collect();
         st.chat.sort_by_key(|l| l.at);
         let chats = self.s.engine.node.chats();
@@ -290,8 +313,9 @@ impl App {
         st.posts = board.posts().filter_map(|m| {
             let Body::Post { text, at, re } = &m.body else { return None };
             let mine = board.is_mine(m);
+            let reacts = tally(self.s.engine.cheers.to(&m.id()).filter(|(r, _)| !board.is_hidden(&r.author)).map(|(r, kind)| (kind, (!board.is_mine(r)).then(String::new))).collect());
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0 })
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let gone = &mut self.cleared;
         gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());
@@ -425,6 +449,18 @@ impl App {
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
         if self.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
+    }
+    fn react(&mut self, id: &str, face: Option<String>) -> Result<(), Oops> {
+        let gone = || oops("That message is gone already.");
+        let Some(id) = key(id) else { return gone() };
+        let kind = match face { None => 0, Some(f) => match FACES.iter().position(|x| *x == f) { Some(i) => i as u8 + 1, None => return oops("There's no such reaction.") } };
+        if self.s.react(id, kind) { return Ok(()); }
+        match self.s.cheer(id, kind) {
+            Ok(()) => Ok(()),
+            Err(NoCheer::Gone) => gone(),
+            Err(NoCheer::Old) => oops("Your name in Public has changed since you reacted to this, so it can't be changed any more."),
+            Err(NoCheer::TooFast) => oops("That's a lot of reactions. Wait a moment."),
+        }
     }
     fn warn(&mut self, danger: Danger, at: Square, note: &str, everyone: bool) -> Result<(), Oops> {
         if note.len() > MAX_TEXT { return oops("That note is too long."); }
@@ -719,6 +755,8 @@ impl Phone {
     pub fn photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.send(move |a| Ok(a.photo(&id))) }
     /// To anyone in the crowd, met or not. Not signed by us.
     pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> { self.send(move |a| a.post(&text, re.as_deref().and_then(key))) }
+    /// React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+    pub fn react(&self, id: String, face: Option<String>) -> Result<(), Oops> { self.send(move |a| a.react(&id, face)) }
     /// Stop showing public messages from whoever wrote this one.
     pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
     /// `everyone`: also to strangers in range, and not signed.

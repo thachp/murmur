@@ -429,6 +429,11 @@ void uniffi_murmur_phone_fn_method_phone_plan(uint64_t ptr, RustBuffer p, RustCa
 void uniffi_murmur_phone_fn_method_phone_post(uint64_t ptr, RustBuffer text, RustBuffer re, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REACT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_REACT
+void uniffi_murmur_phone_fn_method_phone_react(uint64_t ptr, RustBuffer id, RustBuffer face, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_READ
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_READ
 void uniffi_murmur_phone_fn_method_phone_read(uint64_t ptr, RustBuffer from, RustCallStatus *_Nonnull out_status
@@ -687,6 +692,12 @@ RustBuffer uniffi_murmur_phone_fn_method_voice_text(uint64_t ptr, RustBuffer sou
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_CROWD_QR
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_CROWD_QR
 RustBuffer uniffi_murmur_phone_fn_func_crowd_qr(RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_FACES
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_FACES
+RustBuffer uniffi_murmur_phone_fn_func_faces(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_FORGET
@@ -1032,6 +1043,12 @@ uint16_t uniffi_murmur_phone_checksum_func_crowd_qr(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_FACES
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_FACES
+uint16_t uniffi_murmur_phone_checksum_func_faces(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_FORGET
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_FORGET
 uint16_t uniffi_murmur_phone_checksum_func_forget(void
@@ -1209,6 +1226,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_plan(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_POST
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_POST
 uint16_t uniffi_murmur_phone_checksum_method_phone_post(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REACT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_REACT
+uint16_t uniffi_murmur_phone_checksum_method_phone_react(void
     
 );
 #endif

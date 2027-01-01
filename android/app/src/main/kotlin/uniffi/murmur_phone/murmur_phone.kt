@@ -837,6 +837,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_murmur_phone_checksum_func_crowd_qr(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_faces(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_forget(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_kept(
@@ -896,6 +898,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_plan(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_post(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_react(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_read(
     ): Int
@@ -1031,6 +1035,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_post(`ptr`: Long,`text`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_react(`ptr`: Long,`id`: RustBuffer.ByValue,`face`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_read(`ptr`: Long,`from`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_refuse(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1134,6 +1140,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_voice_text(`ptr`: Long,`sound`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_crowd_qr(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_faces(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_forget(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1287,6 +1295,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_crowd_qr() and 0xFFFF) != 19936) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_faces() and 0xFFFF) != 31284) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_forget() and 0xFFFF) != 30375) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1375,6 +1386,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_post() and 0xFFFF) != 63983) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_react() and 0xFFFF) != 43837) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_read() and 0xFFFF) != 14096) {
@@ -3542,6 +3556,11 @@ public interface PhoneInterface {
     fun `post`(`text`: kotlin.String, `re`: kotlin.String?)
     
     /**
+     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     */
+    fun `react`(`id`: kotlin.String, `face`: kotlin.String?)
+    
+    /**
      * These messages are on screen now: from one person to us alone, or, with None, those to everyone.
      */
     fun `read`(`from`: kotlin.String?)
@@ -3980,6 +3999,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         
         FfiConverterString.lower(`text`),
         FfiConverterOptionalString.lower(`re`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     */
+    @Throws(Oops::class)override fun `react`(`id`: kotlin.String, `face`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_react(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`face`),_status)
 }
     }
     
@@ -5362,6 +5399,11 @@ data class Line (
      * How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
      */
     var `got`: kotlin.UInt
+    , 
+    /**
+     * In the order of `faces`.
+     */
+    var `reacts`: List<Reaction> = listOf() 
     
 ){
     
@@ -5387,6 +5429,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalTypeQuote.read(buf),
             FfiConverterOptionalTypePhoto.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeReaction.read(buf),
         )
     }
 
@@ -5399,7 +5442,8 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterULong.allocationSize(value.`at`) +
             FfiConverterOptionalTypeQuote.allocationSize(value.`re`) +
             FfiConverterOptionalTypePhoto.allocationSize(value.`photo`) +
-            FfiConverterUInt.allocationSize(value.`got`)
+            FfiConverterUInt.allocationSize(value.`got`) +
+            FfiConverterSequenceTypeReaction.allocationSize(value.`reacts`)
     )
 
     override fun write(value: Line, buf: ByteBuffer) {
@@ -5412,6 +5456,7 @@ public object FfiConverterTypeLine: FfiConverterRustBuffer<Line> {
             FfiConverterOptionalTypeQuote.write(value.`re`, buf)
             FfiConverterOptionalTypePhoto.write(value.`photo`, buf)
             FfiConverterUInt.write(value.`got`, buf)
+            FfiConverterSequenceTypeReaction.write(value.`reacts`, buf)
     }
 }
 
@@ -5812,6 +5857,60 @@ public object FfiConverterTypeQuote: FfiConverterRustBuffer<Quote> {
             FfiConverterString.write(value.`from`, buf)
             FfiConverterBoolean.write(value.`mine`, buf)
             FfiConverterOptionalString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
+ * Everyone who reacted to a message in the same way. We have at most one on each message.
+ */
+data class Reaction (
+    var `face`: kotlin.String
+    , 
+    var `count`: kotlin.UInt
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    /**
+     * The others' names. Empty in public, where there are none.
+     */
+    var `who`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReaction: FfiConverterRustBuffer<Reaction> {
+    override fun read(buf: ByteBuffer): Reaction {
+        return Reaction(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Reaction) = (
+            FfiConverterString.allocationSize(value.`face`) +
+            FfiConverterUInt.allocationSize(value.`count`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterSequenceString.allocationSize(value.`who`)
+    )
+
+    override fun write(value: Reaction, buf: ByteBuffer) {
+            FfiConverterString.write(value.`face`, buf)
+            FfiConverterUInt.write(value.`count`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterSequenceString.write(value.`who`, buf)
     }
 }
 
@@ -7266,6 +7365,34 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
             FfiConverterTypePlan.write(it, buf)
         }
     }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeReaction: FfiConverterRustBuffer<List<Reaction>> {
+    override fun read(buf: ByteBuffer): List<Reaction> {
+        val len = buf.getInt()
+        return List<Reaction>(len) {
+            FfiConverterTypeReaction.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Reaction>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReaction.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Reaction>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReaction.write(it, buf)
+        }
+    }
 } fun `crowdQr`(`code`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -7273,6 +7400,16 @@ public object FfiConverterSequenceTypePlan: FfiConverterRustBuffer<List<Plan>> {
     
         
         FfiConverterString.lower(`code`),_status)
+}
+    )
+    }
+    
+ fun `faces`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_faces(
+    
+        _status)
 }
     )
     }

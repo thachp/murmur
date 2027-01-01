@@ -519,6 +519,67 @@ fn one_phone_with_many_names_cannot_take_over_the_public_chat() {
 }
 
 #[test]
+fn public_reactions_have_their_own_room_behind_public_messages() {
+    let t = now();
+    let mut me = Engine::new(node());
+    let mut other = Engine::new(node());
+    let posts: Vec<_> = (0..40).map(|i| Engine::new(node()).post(format!("hi {i}"), t).1.send.remove(0)).collect();
+    for (i, e) in posts.iter().enumerate() { me.take_from(e.clone(), Some(i as u64 % 2), t); }
+    other.take(posts[0].clone(), t);
+    let id = other.board.posts().next().unwrap().id();
+    // One phone with many names.
+    let mut passed = 0;
+    for _ in 0..1500 {
+        let mut fake = Engine::new(node());
+        fake.take(posts[0].clone(), t);
+        passed += me.take_from(fake.cheer(id, 1, t).unwrap().send.remove(0), Some(9), t).send.len();
+    }
+    assert!(passed <= 10, "{passed} passed on at once");
+    // An honest one still gets in and is passed on, and no message made room.
+    let good = other.cheer(id, 2, t).unwrap().send.remove(0);
+    assert_eq!(me.take_from(good.clone(), Some(1), t).send, [good.clone()]);
+    assert!(me.cheers.to(&id).any(|(_, k)| k == 2) && me.cheers.all().len() <= 1000);
+    let all = me.missing_from(&Default::default(), t);
+    assert!(all[..40].iter().all(|e| posts.contains(e)) && all[40..].contains(&good) && all.len() <= 40 + 150);
+    // Taken back within the same second, and it survives a lock.
+    me.take_from(other.cheer(id, 0, t).unwrap().send.remove(0), Some(1), t);
+    assert!(!me.cheers.to(&id).any(|(_, k)| k == 2));
+    let n = me.cheers.to(&id).count();
+    let p = me.lock();
+    assert_eq!(me.cheers.all().len(), 0);
+    me.unlock(p, t);
+    assert!(n > 0 && me.cheers.to(&id).count() >= n && !me.cheers.to(&id).any(|(_, k)| k == 2));
+}
+
+#[test]
+fn a_reaction_reaches_someone_who_was_away_and_strangers_cant_react() {
+    let t = now();
+    let mut v: Vec<Engine> = (0..3).map(|_| Engine::new(node())).collect();
+    let (a, b) = (v[0].node.key(), v[1].node.key());
+    for (i, k) in [(0, b), (1, a)] { let out = v[i].befriend(k, t).unwrap(); pass(&mut v, out.send, t); }
+    for i in 0..2 { let out = v[i].tick(t); pass(&mut v, out.send, t); }
+    let (_, out) = v[0].chat("hi".into(), None, t);
+    pass(&mut v, out.send, t);
+    let id = v[1].node.chats()[0].id();
+    // B's reaction gets lost. Once A has been out of reach and is back, it's sent again.
+    drop(v[1].react(id, 3, t).unwrap());
+    assert_eq!(v[1].reacts.to(&id).count(), 1);
+    assert_eq!(v[0].reacts.to(&id).count(), 0);
+    let all = v[1].missing_from(&Default::default(), t);
+    pass(&mut v, all, t);
+    assert_eq!(v[0].reacts.to(&id).map(|r| r.1).collect::<Vec<_>>(), [3]);
+    // A stranger who somehow seals one to us.
+    let s = v[2].node.sign(Body::React { of: id, to: None, at: t, kind: 1 });
+    let env = v[1].node.seal_for_one(&a, &[s], t).unwrap();
+    v[0].take(env, t);
+    assert_eq!(v[0].reacts.to(&id).count(), 1);
+    // Gone along with whoever made it.
+    v[0].node.forget(&b);
+    v[0].tick(t);
+    assert_eq!(v[0].reacts.to(&id).count(), 0);
+}
+
+#[test]
 fn what_was_saved_before_the_public_chat_still_opens() {
     #[derive(serde::Serialize)]
     struct Old { node: Node, open: std::collections::HashSet<Id>, mine: std::collections::HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg> }
@@ -535,6 +596,14 @@ fn what_was_saved_before_the_public_chat_still_opens() {
     let mut two = Engine::new(node());
     two.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
     assert_eq!(two.node.key(), k2);
+    // And from before reactions.
+    #[derive(serde::Serialize)]
+    struct Old3 { node: Node, open: std::collections::HashSet<Id>, mine: std::collections::HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: murmur::board::Board, album: murmur::photo::Album, got: std::collections::HashMap<Id, std::collections::HashSet<Key>>, thanked: std::collections::HashSet<Id> }
+    let n = node(); let k3 = n.key();
+    let b = postcard::to_stdvec(&Old3 { node: n, open: Default::default(), mine: Default::default(), early: vec![], board: Default::default(), album: Default::default(), got: Default::default(), thanked: [[7; 32]].into() }).unwrap();
+    let mut three = Engine::new(node());
+    three.unlock(murmur_app::engine::Private::from_bytes(&b).unwrap(), now());
+    assert_eq!(three.node.key(), k3);
     let mut again = Engine::new(node());
     again.unlock(murmur_app::engine::Private::from_bytes(&e.private_bytes()).unwrap(), now());
     assert_eq!(again.node.key(), k);

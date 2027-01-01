@@ -480,6 +480,44 @@ fn a_reply_shows_what_it_answers_but_nothing_private_elsewhere() {
     assert_eq!(l.re.map(|q| (q.mine, q.text)), Some((true, Some("open?".into()))));
 }
 
+#[test]
+fn reactions_reach_whoever_the_message_was_for() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let ben = v[1].see().my_code;
+    let of = |a: &One, text: &str| { let s = a.see(); s.chat.into_iter().chain(s.posts).find(|l| l.text == text) };
+    let id = |a: &One, text: &str| of(a, text).unwrap().id;
+    let on = |a: &One, text: &str| of(a, text).map(|l| l.reacts.into_iter().map(|r| (r.face, r.count, r.mine, r.who)).collect::<Vec<_>>()).unwrap_or_default();
+    let (up, heart) = (faces()[0].clone(), faces()[1].clone());
+    v[0].p.chat("pizza?".into(), None, None).unwrap();
+    until("asked", || v.iter().all(|a| of(a, "pizza?").is_some()));
+    for p in &v[1..] { p.p.react(id(p, "pizza?"), Some(up.clone())).unwrap(); }
+    until("both", || on(&v[0], "pizza?") == [(up.clone(), 2, false, vec!["Ben".into(), "Cy".into()])]);
+    until("ours among them", || on(&v[1], "pizza?") == [(up.clone(), 2, true, vec!["Cy".into()])]);
+    // Changed and taken back at once: the last one counts.
+    for f in [Some(heart.clone()), None, Some(up.clone()), Some(heart.clone())] { v[1].p.react(id(&v[1], "pizza?"), f).unwrap(); }
+    until("changed", || v.iter().all(|a| on(a, "pizza?").iter().map(|r| (r.0.clone(), r.1)).collect::<Vec<_>>() == [(up.clone(), 1), (heart.clone(), 1)]));
+    v[1].p.react(id(&v[1], "pizza?"), None).unwrap();
+    until("taken back", || v.iter().all(|a| on(a, "pizza?").len() == 1));
+    // Between two people it stays there.
+    v[0].p.chat("just us".into(), Some(ben), None).unwrap();
+    until("private", || of(&v[1], "just us").is_some());
+    v[1].p.react(id(&v[1], "just us"), Some(heart.clone())).unwrap();
+    until("seen", || on(&v[0], "just us") == [(heart.clone(), 1, false, vec!["Ben".into()])]);
+    assert!(of(&v[2], "just us").is_none());
+    // In public there's only a number.
+    v[2].p.post("open?".into(), None).unwrap();
+    until("post", || v.iter().all(|a| of(a, "open?").is_some()));
+    for p in &v[..2] { p.p.react(id(p, "open?"), Some(up.clone())).unwrap(); }
+    until("counted", || on(&v[2], "open?") == [(up.clone(), 2, false, vec![])] && on(&v[0], "open?") == [(up.clone(), 2, true, vec![])]);
+    assert!(v[0].p.react(id(&v[0], "open?"), Some("🦄".into())).is_err() && v[0].p.react("ABC".into(), Some(up.clone())).is_err());
+    // Nobody can go on for ever.
+    let post = id(&v[0], "open?");
+    assert!((0..20).any(|i| v[0].p.react(post.clone(), Some(faces()[i % 2].clone())).is_err()));
+    assert!(v.iter().all(|a| a.e.buzzes.lock().unwrap().is_empty()));
+}
+
 /// A JPEG as far as its structure goes, with a place hidden in it.
 fn jpeg(size: usize) -> Vec<u8> {
     let part = |kind: u8, d: &[u8]| [&[0xff, kind], &((d.len() + 2) as u16).to_be_bytes()[..], d].concat();

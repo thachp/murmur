@@ -2,7 +2,7 @@
 //! messages hop by hop. Finding peers is in `crowd`.
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
-use crate::engine::{Engine, Envelope, Event, Out, Private};
+use crate::engine::{Engine, Envelope, Event, NoCheer, Out, Private};
 use crate::{bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
 use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
     request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
@@ -345,6 +345,9 @@ impl Session {
     pub fn photo(&mut self, jpeg: &[u8], to: Option<Key>, re: Option<Id>) -> Option<usize> { let (sent, out) = self.engine.photo(jpeg, to, re, now()); self.done(out); sent }
     /// To anyone in the crowd. False if that's too many in a minute.
     pub fn post(&mut self, text: String, re: Option<Id>) -> bool { let (ok, out) = self.engine.post_answer(text, re, now()); self.done(out); ok }
+    /// React to a chat message. 0 takes it back. False if the message is gone.
+    pub fn react(&mut self, of: Id, kind: u8) -> bool { let out = self.engine.react(of, kind, now()); out.map(|o| self.done(o)).is_some() }
+    pub fn cheer(&mut self, of: Id, kind: u8) -> Result<(), NoCheer> { let out = self.engine.cheer(of, kind, now())?; self.done(out); Ok(()) }
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }

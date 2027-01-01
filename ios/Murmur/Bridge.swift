@@ -1699,6 +1699,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func post(text: String, re: String?) throws 
     
     /**
+     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     */
+    func react(id: String, face: String?) throws 
+    
+    /**
      * These messages are on screen now: from one person to us alone, or, with None, those to everyone.
      */
     func read(from: String?) throws 
@@ -2025,6 +2030,19 @@ open func post(text: String, re: String?)throws   {try rustCallWithError(FfiConv
             self.uniffiCloneHandle(),
         FfiConverterString.lower(text),
         FfiConverterOptionString.lower(re),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
+     */
+open func react(id: String, face: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_react(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(face),uniffiCallStatus
     )
 }
 }
@@ -3196,6 +3214,10 @@ public struct Line: Equatable, Hashable {
      * How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
      */
     public var got: UInt32
+    /**
+     * In the order of `faces`.
+     */
+    public var reacts: [Reaction]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3214,7 +3236,10 @@ public struct Line: Equatable, Hashable {
          */photo: Photo?, 
         /**
          * How many people have it, as far as we've heard, if it's ours. Older versions don't tell.
-         */got: UInt32) {
+         */got: UInt32, 
+        /**
+         * In the order of `faces`.
+         */reacts: [Reaction] = []) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -3224,6 +3249,7 @@ public struct Line: Equatable, Hashable {
         self.re = re
         self.photo = photo
         self.got = got
+        self.reacts = reacts
     }
 
     
@@ -3250,7 +3276,8 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
                 at: FfiConverterUInt64.read(from: &buf), 
                 re: FfiConverterOptionTypeQuote.read(from: &buf), 
                 photo: FfiConverterOptionTypePhoto.read(from: &buf), 
-                got: FfiConverterUInt32.read(from: &buf)
+                got: FfiConverterUInt32.read(from: &buf), 
+                reacts: FfiConverterSequenceTypeReaction.read(from: &buf)
         )
     }
 
@@ -3264,6 +3291,7 @@ public struct FfiConverterTypeLine: FfiConverterRustBuffer {
         FfiConverterOptionTypeQuote.write(value.re, into: &buf)
         FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
         FfiConverterUInt32.write(value.got, into: &buf)
+        FfiConverterSequenceTypeReaction.write(value.reacts, into: &buf)
     }
 }
 
@@ -3809,6 +3837,77 @@ public func FfiConverterTypeQuote_lift(_ buf: RustBuffer) throws -> Quote {
 #endif
 @Sendable public func FfiConverterTypeQuote_lower(_ value: Quote) -> RustBuffer {
     return FfiConverterTypeQuote.lower(value)
+}
+
+
+/**
+ * Everyone who reacted to a message in the same way. We have at most one on each message.
+ */
+public struct Reaction: Equatable, Hashable {
+    public var face: String
+    public var count: UInt32
+    public var mine: Bool
+    /**
+     * The others' names. Empty in public, where there are none.
+     */
+    public var who: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(face: String, count: UInt32, mine: Bool, 
+        /**
+         * The others' names. Empty in public, where there are none.
+         */who: [String]) {
+        self.face = face
+        self.count = count
+        self.mine = mine
+        self.who = who
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Reaction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReaction: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Reaction {
+        return
+            try Reaction(
+                face: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                who: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Reaction, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.face, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterSequenceString.write(value.who, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReaction_lift(_ buf: RustBuffer) throws -> Reaction {
+    return try FfiConverterTypeReaction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeReaction_lower(_ value: Reaction) -> RustBuffer {
+    return FfiConverterTypeReaction.lower(value)
 }
 
 
@@ -5201,11 +5300,43 @@ fileprivate struct FfiConverterSequenceTypePlan: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReaction: FfiConverterRustBuffer {
+    typealias SwiftType = [Reaction]
+
+    public static func write(_ value: [Reaction], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReaction.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Reaction] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Reaction]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReaction.read(from: &buf))
+        }
+        return seq
+    }
+}
 public func crowdQr(code: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_crowd_qr(
         FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+public func faces() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_faces(uniffiCallStatus
     )
 })
 }
@@ -5397,6 +5528,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_crowd_qr() != 19936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_faces() != 31284) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_forget() != 30375) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5485,6 +5619,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_post() != 63983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_react() != 43837) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_read() != 14096) {

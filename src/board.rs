@@ -33,12 +33,15 @@ impl Board {
     pub fn write(&mut self, text: String, now: u64) -> Option<Msg> { self.answer(text, None, now) }
     /// `re`: the message it answers.
     pub fn answer(&mut self, text: String, re: Option<Id>, now: u64) -> Option<Msg> {
+        let m = self.sign(Body::Post { text, at: now, re }, now);
+        (!self.too_many(&m.author, now)).then_some(m)
+    }
+    /// With the key we write with now.
+    pub fn sign(&mut self, body: Body, now: u64) -> Msg {
         if self.me.as_ref().map_or(true, |(_, at)| now >= at + CHAT_LIFE || *at > now + CLOCK_SKEW) {
             if let Some((k, at)) = self.me.take() { self.past.push((k.verifying_key().to_bytes(), at)); }
-            self.me = Some((Box::new(SigningKey::from_bytes(&rand::random())), now));
         }
-        let m = Msg::new(&self.me.as_ref()?.0, Body::Post { text, at: now, re });
-        (!self.too_many(&m.author, now)).then_some(m)
+        Msg::new(&self.me.get_or_insert_with(|| (Box::new(SigningKey::from_bytes(&rand::random())), now)).0, body)
     }
     fn too_many(&self, k: &Key, at: u64) -> bool {
         self.posts.iter().filter(|m| m.author == *k && time(m).abs_diff(at) < MIN).count() >= POSTS_A_MINUTE
@@ -76,7 +79,9 @@ impl Board {
     pub fn left(&mut self, from: u64) { self.from.retain(|_, f| *f != from); }
     /// What to show, oldest first.
     pub fn posts(&self) -> impl Iterator<Item = &Msg> { self.posts.iter().filter(|m| !self.hidden.contains(&m.author)) }
-    pub fn is_mine(&self, m: &Msg) -> bool { self.me.as_ref().is_some_and(|(k, _)| k.verifying_key().to_bytes() == m.author) || self.past.iter().any(|(k, _)| *k == m.author) }
+    pub fn is_mine(&self, m: &Msg) -> bool { self.is_me(&m.author) }
+    pub fn is_me(&self, k: &Key) -> bool { self.me.as_ref().is_some_and(|(me, _)| me.verifying_key().to_bytes() == *k) || self.past.iter().any(|(p, _)| p == k) }
+    pub fn is_hidden(&self, k: &Key) -> bool { self.hidden.contains(k) }
     /// Stop showing whoever wrote this. False if it's gone or ours.
     pub fn hide(&mut self, id: &Id) -> bool {
         let Some(m) = self.posts.iter().find(|m| m.id() == *id).filter(|m| !self.is_mine(m)) else { return false };

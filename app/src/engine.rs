@@ -1,6 +1,6 @@
 //! Glue between the rules (`murmur::Node`) and any transport. Only sealed
 //! envelopes go in and out. Everyone carries envelopes for others, readable or not.
-use murmur::{board::{loudest, seal_post, Board}, photo::{fingerprint, Album, MAX_PIECES, PIECE}, seal::{self, CARRY_FOR}, *};
+use murmur::{board::{loudest, seal_post, Board}, photo::{fingerprint, Album, MAX_PIECES, PIECE}, react::{self, Reacts}, seal::{self, CARRY_FOR}, *};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -25,6 +25,9 @@ const TURNED_AWAY: usize = 1000;
 const PIECES_A_TICK: usize = 2;
 /// Most pieces waiting to go out.
 const PIECES_WAITING: usize = 150;
+
+/// Most reactions in one envelope. More wouldn't fit.
+const REACTS_AT_ONCE: usize = 8;
 
 /// Most messages one `Got` can be about.
 const GOT_AT_ONCE: usize = 50;
@@ -53,13 +56,18 @@ pub enum Event {
     Gone(Key),
 }
 
+/// Why a public reaction can't be made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NoCheer { Gone, Old, TooFast }
+
 /// What to pass on, and what to tell the user.
 #[derive(Default)]
 pub struct Out { pub send: Vec<Envelope>, pub events: Vec<Event> }
 
 /// `from`: the phone that brought it, if known and still here. Only kept for public messages.
 /// `piece`: part of a photo, as far as we can tell.
-struct Carried { env: Envelope, until: u64, read: bool, post: bool, piece: bool, from: Option<u64> }
+/// `post`: public chat. `cheer`: of that, a reaction. Those have their own small space, behind everything else.
+struct Carried { env: Envelope, until: u64, read: bool, post: bool, cheer: bool, piece: bool, from: Option<u64> }
 
 pub struct Engine {
     pub node: Node,
@@ -78,6 +86,9 @@ pub struct Engine {
     /// The public chat.
     pub board: Board,
     pub album: Album,
+    /// Reactions between people who've met, and public ones.
+    pub reacts: Reacts,
+    pub cheers: Reacts,
     /// Who has each of our own messages, as far as we've heard.
     got: HashMap<Id, HashSet<Key>>,
     /// Other people's messages we've told them we have.
@@ -87,13 +98,17 @@ pub struct Engine {
     /// Public messages we no longer carry. Without this, others would offer them again and again.
     away: HashMap<Id, u64>,
     /// How many more may be passed on at once from each phone, and as of when.
-    pace: HashMap<Option<u64>, (f64, u64)>,
+    /// Messages and reactions apart.
+    pace: HashMap<(Option<u64>, bool), (f64, u64)>,
 }
 
 /// Everything worth protecting. Encrypted while locked.
 #[derive(Serialize, Deserialize)]
-pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album, got: HashMap<Id, HashSet<Key>>, thanked: HashSet<Id> }
-/// How it was before `got` and `thanked`. Files from then must still open.
+pub struct Private { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album, got: HashMap<Id, HashSet<Key>>, thanked: HashSet<Id>, reacts: Reacts, cheers: Reacts }
+/// How it was before `reacts` and `cheers`. Files from then must still open.
+#[derive(Deserialize)]
+struct Private3 { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album, got: HashMap<Id, HashSet<Key>>, thanked: HashSet<Id> }
+/// The same, before `got` and `thanked`.
 #[derive(Deserialize)]
 struct Private2 { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u64)>, early: Vec<Msg>, board: Board, album: Album }
 /// The same, before `board` and `album`.
@@ -103,13 +118,14 @@ struct Private1 { node: Node, open: HashSet<Id>, mine: HashMap<Id, (Vec<Msg>, u6
 impl Private {
     pub fn from_bytes(b: &[u8]) -> Option<Self> {
         postcard::from_bytes(b).ok()
-            .or_else(|| postcard::from_bytes::<Private2>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: p.board, album: p.album, got: HashMap::new(), thanked: HashSet::new() }))
-            .or_else(|| postcard::from_bytes::<Private1>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new() }))
+            .or_else(|| postcard::from_bytes::<Private3>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: p.board, album: p.album, got: p.got, thanked: p.thanked, reacts: Reacts::default(), cheers: Reacts::default() }))
+            .or_else(|| postcard::from_bytes::<Private2>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: p.board, album: p.album, got: HashMap::new(), thanked: HashSet::new(), reacts: Reacts::default(), cheers: Reacts::default() }))
+            .or_else(|| postcard::from_bytes::<Private1>(b).ok().map(|p| Private { node: p.node, open: p.open, mine: p.mine, early: p.early, board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), reacts: Reacts::default(), cheers: Reacts::default() }))
     }
 }
 /// The same, borrowed. Must list the same fields in the same order.
 #[derive(Serialize)]
-struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg>, board: &'a Board, album: &'a Album, got: &'a HashMap<Id, HashSet<Key>>, thanked: &'a HashSet<Id> }
+struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap<Id, (Vec<Msg>, u64)>, early: &'a Vec<Msg>, board: &'a Board, album: &'a Album, got: &'a HashMap<Id, HashSet<Key>>, thanked: &'a HashSet<Id>, reacts: &'a Reacts, cheers: &'a Reacts }
 
 /// Codes shown lately that can still be answered.
 const MAX_OFFERS: usize = 8;
@@ -118,11 +134,11 @@ fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 impl Engine {
     pub fn new(node: Node) -> Self {
-        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, offers: vec![], board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
+        Engine { node, carry: HashMap::new(), open: HashSet::new(), mine: HashMap::new(), pieces_sent: HashMap::new(), early: vec![], owed: vec![], announced: None, offers: vec![], board: Board::default(), album: Album::default(), got: HashMap::new(), thanked: HashSet::new(), reacts: Reacts::default(), cheers: Reacts::default(), waiting: VecDeque::new(), away: HashMap::new(), pace: HashMap::new() }
     }
 
     /// A copy of everything worth protecting, for saving. Encrypt it at once.
-    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early, board: &self.board, album: &self.album, got: &self.got, thanked: &self.thanked }).expect("serialisable") }
+    pub fn private_bytes(&self) -> Vec<u8> { postcard::to_stdvec(&PrivateRef { node: &self.node, open: &self.open, mine: &self.mine, early: &self.early, board: &self.board, album: &self.album, got: &self.got, thanked: &self.thanked, reacts: &self.reacts, cheers: &self.cheers }).expect("serialisable") }
     /// Take the private state out, leaving a blank stranger that only relays.
     pub fn lock(&mut self) -> Private {
         self.owed = self.node.promised();
@@ -131,11 +147,11 @@ impl Engine {
         self.pieces_sent.clear();
         self.offers.clear();
         Private { node: std::mem::replace(&mut self.node, blank), open: std::mem::take(&mut self.open),
-            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early), board: std::mem::take(&mut self.board), album: std::mem::take(&mut self.album), got: std::mem::take(&mut self.got), thanked: std::mem::take(&mut self.thanked) }
+            mine: std::mem::take(&mut self.mine), early: std::mem::take(&mut self.early), board: std::mem::take(&mut self.board), album: std::mem::take(&mut self.album), got: std::mem::take(&mut self.got), thanked: std::mem::take(&mut self.thanked), reacts: std::mem::take(&mut self.reacts), cheers: std::mem::take(&mut self.cheers) }
     }
     /// Put it back and read whatever arrived in the meantime.
     pub fn unlock(&mut self, p: Private, now: u64) -> Out {
-        (self.node, self.open, self.mine, self.early, self.board, self.album, self.got, self.thanked) = (p.node, p.open, p.mine, p.early, p.board, p.album, p.got, p.thanked);
+        (self.node, self.open, self.mine, self.early, self.board, self.album, self.got, self.thanked, self.reacts, self.cheers) = (p.node, p.open, p.mine, p.early, p.board, p.album, p.got, p.thanked, p.reacts, p.cheers);
         self.owed.clear();
         self.announced = None;
         for c in self.carry.values_mut() { c.read = false; }
@@ -187,6 +203,7 @@ impl Engine {
         self.pace.clear();
         self.offers.clear();
         self.board = Board::default();
+        self.cheers = Reacts::default();
     }
 
     /// An envelope arrived from a peer.
@@ -198,7 +215,7 @@ impl Engine {
         if self.carry.contains_key(&id) || self.away.contains_key(&id) { return out; }
         let Some(until) = seal::carry_until(&env, now) else { return out };
         if let Some(m) = self.asked(&env, now) {
-            if self.carry.values().filter(|c| !c.post).count() < CARRY_CAP { self.carry.insert(id, Carried { env: env.clone(), until, read: true, post: false, piece: false, from: None }); }
+            if self.carry.values().filter(|c| !c.post).count() < CARRY_CAP { self.carry.insert(id, Carried { env: env.clone(), until, read: true, post: false, cheer: false, piece: false, from: None }); }
             if let Body::Met { name, .. } = m.body { out.events.push(Event::Asks(m.author, name)); }
             out.send.push(env);
             return out;
@@ -206,14 +223,20 @@ impl Engine {
         let inside = self.node.open(&env);
         if let Some([m @ Msg { body: Body::Post { .. }, .. }]) = inside.as_deref() {
             if !self.board.receive_from(m, from, now) { self.turn_away(id, until); return out; }
-            self.carry_post(id, env.clone(), from, until);
-            if self.may_pass(from, now) { out.send.push(env); }
+            self.carry_post(id, env.clone(), from, until, false);
+            if self.may_pass(from, false, now) { out.send.push(env); }
+            return out;
+        }
+        if let Some([m @ Msg { body: Body::Cheer { .. }, .. }]) = inside.as_deref() {
+            if !self.cheers.keep(m, from, react::PUBLIC, now) { self.turn_away(id, until); return out; }
+            self.carry_post(id, env.clone(), from, until, true);
+            if self.may_pass(from, true, now) { out.send.push(env); }
             return out;
         }
         let read = inside.is_some();
         if self.carry.values().filter(|c| !c.post).count() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
         let piece = matches!(inside.as_deref(), Some([Msg { body: Body::Part { .. }, .. }]));
-        self.carry.insert(id, Carried { env: env.clone(), until, read, post: false, piece, from: None });
+        self.carry.insert(id, Carried { env: env.clone(), until, read, post: false, cheer: false, piece, from: None });
         out.send.push(env);
         for m in inside.unwrap_or_default() { self.read(m, now, &mut out); }
         self.catch_up(now, &mut out);
@@ -224,18 +247,20 @@ impl Engine {
     /// A phone next to us has gone.
     pub fn left(&mut self, from: u64) {
         self.board.left(from);
+        self.cheers.left(from);
         for c in self.carry.values_mut() { if c.from == Some(from) { c.from = None; } }
-        self.pace.remove(&Some(from));
+        self.pace.retain(|(f, _), _| *f != Some(from));
     }
-    fn carry_post(&mut self, id: Id, env: Envelope, from: Option<u64>, until: u64) {
-        if self.carry.values().filter(|c| c.post).count() >= POSTS_CARRIED {
+    fn carry_post(&mut self, id: Id, env: Envelope, from: Option<u64>, until: u64, cheer: bool) {
+        if self.carry.values().filter(|c| c.post && c.cheer == cheer).count() >= POSTS_CARRIED {
             // The phone that brought most makes room, so nobody can push out what others brought.
-            let phone = loudest(self.carry.values().filter(|c| c.post).map(|c| c.from));
-            if let Some((old, t)) = self.carry.iter().filter(|(_, c)| c.post && Some(c.from) == phone).map(|(id, c)| (*id, c.until)).min_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
+            let phone = loudest(self.carry.values().filter(|c| c.post && c.cheer == cheer).map(|c| c.from));
+            if let Some((old, t)) = self.carry.iter().filter(|(_, c)| c.post && c.cheer == cheer && Some(c.from) == phone).map(|(id, c)| (*id, c.until)).min_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
         }
-        self.carry.insert(id, Carried { env, until, read: true, post: true, piece: false, from });
+        self.carry.insert(id, Carried { env, until, read: true, post: true, cheer, piece: false, from });
     }
-    fn may_pass(&mut self, from: Option<u64>, now: u64) -> bool {
+    fn may_pass(&mut self, from: Option<u64>, cheer: bool, now: u64) -> bool {
+        let from = (from, cheer);
         let had = self.pace.get(&from).copied().unwrap_or((POSTS_AT_ONCE, now));
         let left = (had.0 + now.saturating_sub(had.1) as f64 * POSTS_A_SECOND).min(POSTS_AT_ONCE);
         let ok = left >= 1.0;
@@ -245,6 +270,12 @@ impl Engine {
 
     fn read(&mut self, m: Msg, now: u64, out: &mut Out) {
         if matches!(m.body, Body::Post { .. }) { self.board.receive(&m, now); return; }
+        if matches!(m.body, Body::Cheer { .. }) { self.cheers.keep(&m, None, react::PUBLIC, now); return; }
+        if let Body::React { to, .. } = m.body {
+            let me = self.node.key();
+            if m.author == me || self.node.contacts().any(|k| *k == m.author) && to.map_or(true, |t| t == me) { self.reacts.keep(&m, None, react::MET, now); }
+            return;
+        }
         if let Body::Part { photo, n, .. } = m.body {
             if self.node.contacts().any(|k| *k == m.author) && m.valid() { if let Body::Part { data, .. } = m.body { self.album.add(m.author, photo, n, data, now); } }
             return;
@@ -285,6 +316,8 @@ impl Engine {
         let mut sets: Vec<Vec<Msg>> = self.mine.iter().filter_map(|(id, (votes, _))| Some(std::iter::once(self.node.item(id)?.clone()).chain(votes.clone()).collect())).collect();
         let me = self.node.key();
         sets.extend(self.node.chats().iter().filter(|m| m.author == me && m.body.chat().is_some_and(|(_, to, at, _)| to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(|m| vec![m.clone()]));
+        let reacts: Vec<Msg> = self.reacts.all().iter().filter(|m| m.author == me && matches!(m.body, Body::React { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).cloned().collect();
+        sets.extend(reacts.chunks(REACTS_AT_ONCE).map(<[Msg]>::to_vec));
         for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
         let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Photo { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
         for p in photos { self.queue(p, Some(k), now); }
@@ -343,7 +376,7 @@ impl Engine {
     fn launch(&mut self, env: Envelope, now: u64, out: &mut Out) { self.launch_as(env, false, now, out) }
     fn launch_as(&mut self, env: Envelope, piece: bool, now: u64, out: &mut Out) {
         if let Some(until) = seal::carry_until(&env, now) {
-            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, post: false, piece, from: None });
+            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, post: false, cheer: false, piece, from: None });
             out.send.push(env);
         }
     }
@@ -426,9 +459,41 @@ impl Engine {
         let Some(env) = seal_post(&m, now) else { return (false, out) };
         let Some(until) = seal::carry_until(&env, now) else { return (false, out) };
         if !self.board.receive_from(&m, Some(OURS), now) { return (false, out); }
-        self.carry_post(env_id(&env), env.clone(), Some(OURS), until);
+        self.carry_post(env_id(&env), env.clone(), Some(OURS), until, false);
         out.send.push(env);
         (true, out)
+    }
+    /// Who else is in the conversation this is part of. None: everyone we've met.
+    pub fn between(&self, m: &Msg) -> Option<Key> {
+        let to = match m.body { Body::React { to, .. } => to, _ => m.body.chat()?.1 };
+        to.map(|to| if m.author == self.node.key() { to } else { m.author })
+    }
+    /// React to a chat message, in place of what we had. 0 takes it back. None if the message is gone.
+    pub fn react(&mut self, of: Id, kind: u8, now: u64) -> Option<Out> {
+        let to = self.between(self.node.chats().iter().find(|m| m.id() == of)?);
+        let (mut out, me) = (Out::default(), self.node.key());
+        let m = self.node.sign(Body::React { of, to, at: self.reacts.next_at(&of, |k| *k == me, now), kind });
+        let env = match to { Some(k) => self.node.seal_for_one(&k, &[m.clone()], now), None => self.node.seal_for_contacts(&[m.clone()], now) };
+        if let Some(env) = env { self.launch(env, now, &mut out); }
+        self.read(m, now, &mut out);
+        Some(out)
+    }
+    /// The same for a public message. Not linked to us.
+    pub fn cheer(&mut self, of: Id, kind: u8, now: u64) -> Result<Out, NoCheer> {
+        if !self.board.posts().any(|m| m.id() == of) { return Err(NoCheer::Gone); }
+        let board = &self.board;
+        let at = self.cheers.next_at(&of, |k| board.is_me(k), now);
+        let m = self.board.sign(Body::Cheer { of, at, kind }, now);
+        // Made under a name we've given up since, so it would count twice.
+        if self.cheers.to(&of).any(|(o, _)| o.author != m.author && self.board.is_me(&o.author)) { return Err(NoCheer::Old); }
+        let Some((env, until)) = react::seal_cheer(&m, now).and_then(|e| { let t = seal::carry_until(&e, now)?; Some((e, t)) }) else { return Err(NoCheer::Gone) };
+        if !self.may_pass(Some(OURS), true, now) { return Err(NoCheer::TooFast); }
+        let mut out = Out::default();
+        if self.cheers.keep(&m, Some(OURS), react::PUBLIC, now) {
+            self.carry_post(env_id(&env), env.clone(), Some(OURS), until, true);
+            out.send.push(env);
+        }
+        Ok(out)
     }
     /// Trust someone met in person, and share what we already back with them.
     pub fn befriend(&mut self, k: Key, now: u64) -> Option<Out> {
@@ -470,10 +535,12 @@ impl Engine {
         self.carry.retain(|_, c| c.until > now);
         self.away.retain(|_, t| *t > now);
         self.board.purge(now);
+        self.cheers.purge(|_| true, now);
         for _ in 0..PIECES_A_TICK { if let Some((_, env)) = self.waiting.pop_front() { self.launch_as(env, true, now, &mut out); } }
         self.node.purge(now);
         let (node, me) = (&self.node, self.node.key());
         self.album.purge(|a, id| node.chats().iter().any(|m| m.author == *a && matches!(m.body, Body::Photo { .. }) && m.id() == *id), |a| *a == me || node.contacts().any(|k| k == a), now);
+        self.reacts.purge(|a| *a == me || node.contacts().any(|k| k == a), now);
         // While locked we have no contacts, so nothing goes out.
         self.announce(now, &mut out);
         self.thank(now, &mut out);
@@ -508,10 +575,10 @@ impl Engine {
     pub fn missing_short(&self, theirs: &HashSet<[u8; 8]>, most: usize, now: u64) -> Vec<Envelope> {
         self.newest().into_iter().filter(|(id, c)| c.until > now && !theirs.contains(&id[..8])).take(most).map(|(_, c)| c.env.clone()).collect()
     }
-    /// What we can read ourselves goes first, then photos, and public chat last.
+    /// What we can read ourselves goes first, then photos, then public chat, and reactions there last.
     fn newest(&self) -> Vec<(&Id, &Carried)> {
         let mut v: Vec<_> = self.carry.iter().collect();
-        v.sort_by_key(|(_, c)| std::cmp::Reverse((!c.post, !c.piece, c.until, c.read)));
+        v.sort_by_key(|(_, c)| std::cmp::Reverse((!c.post, !c.cheer, !c.piece, c.until, c.read)));
         v
     }
     pub fn missing_from(&self, theirs: &HashSet<Id>, now: u64) -> Vec<Envelope> {

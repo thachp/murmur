@@ -1,6 +1,7 @@
 //! Coordination layer prototype. No networking: a transport (libp2p, Bluetooth)
 //! hands messages to `Node::receive` and sends out whatever `Received` says to.
 pub mod board;
+pub mod react;
 pub mod photo;
 pub mod seal;
 use seal::Reader;
@@ -108,6 +109,10 @@ pub enum Body {
     /// "I scanned your code, and this is what I'm called." Sealed with the one-time secret in that code,
     /// so only someone who saw it can ask. Nobody is trusted because of it: the person has to say yes.
     Met { to: Key, name: String, at: u64 },
+    /// A reaction to chat message `of`, in place of our last one. `to` as in `Chat`. 0: taken back. See `react`.
+    React { of: Id, to: Option<Key>, at: u64, kind: u8 },
+    /// The same for a public message, signed with a passing key like `Post`.
+    Cheer { of: Id, at: u64, kind: u8 },
 }
 
 impl Body {
@@ -440,7 +445,7 @@ impl Node {
         }
         // Only warnings may be public, and messages meant to be, one at a time.
         let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
-        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. }, .. }]) || m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
+        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::Cheer { .. }, .. }]) || m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
     }
 
     pub fn trusts(&self, k: &Key) -> bool {
@@ -635,7 +640,7 @@ impl Node {
                 return Ok(Received { chat: true, ..Received::default() });
             }
             // Kept in the album, and by the engine.
-            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } => return Err(Reject::NotForUs),
+            Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
             Body::Post { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {

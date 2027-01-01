@@ -298,6 +298,9 @@ private struct Bubble: View {
     /// Whether ours got there.
     let news: String?
     let tag: (String) -> Void
+    @Environment(Model.self) private var model
+    /// Held down: reactions, and what else can be done with it.
+    @State private var held = false
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 3) {
             if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(hide == nil ? Color.sky : .quiet).padding(.leading, 14) }
@@ -307,18 +310,60 @@ private struct Bubble: View {
             }
                 .padding(.horizontal, line.photo == nil ? 14 : 8).padding(.vertical, line.photo == nil ? 10 : 8).foregroundStyle(line.mine ? Color.onSky : Color.paper).tint(line.mine ? Color.onSky : .sky)
                 .background(line.mine ? Color.sky : Color.raised, in: .rect(cornerRadius: 18))
-                .contextMenu {
-                    Button("Reply", systemImage: "arrowshape.turn.up.left", action: answer)
-                    if let hide { Button("Hide \(line.from)", systemImage: "eye.slash", role: .destructive, action: hide) } }
+                .contentShape(.rect(cornerRadius: 18))
+                // First, so a photo isn't opened as well.
+                .highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in held = true })
+                // In high-risk mode a buzz should only ever mean danger.
+                .sensoryFeedback(trigger: held) { _, on in on && !model.highRisk ? .impact : nil }
+                .popover(isPresented: $held) { options.presentationCompactAdaptation(.popover) }
+            if !line.reacts.isEmpty {
+                // On the corner of the message.
+                Button { held = true } label: { HStack(spacing: 4) { ForEach(line.reacts, id: \.face) { chip($0) } } }
+                    .buttonStyle(.plain).padding(.horizontal, 10).padding(.top, -8)
+                    .accessibilityLabel(reactions)
+            }
             if let news { Text(news).font(.caption).foregroundStyle(Color.quiet).padding(.trailing, 6) }
         }
         .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading).padding(line.mine ? .leading : .trailing, 50)
         .accessibilityElement(children: line.photo == nil ? .combine : .contain)
+        .accessibilityValue(line.photo == nil ? reactions : "")
+        .accessibilityAction(named: "React or reply") { held = true }
         // The only links in here are the hashtags made below; nothing is ever opened.
         .environment(\.openURL, OpenURLAction { u in
             if let t = u.absoluteString.dropFirst(4).removingPercentEncoding { tag(t) }
             return .handled
         })
+    }
+    /// For reading aloud.
+    private var reactions: String { line.reacts.map { "\($0.face) \($0.count)" + ($0.mine ? ", yours too" : "") }.joined(separator: ", ") }
+    private func chip(_ r: Reaction) -> some View {
+        HStack(spacing: 3) { Text(r.face); if r.count > 1 { Text("\(r.count)").font(.footnote.weight(.semibold)).monospacedDigit() } }
+            .font(.subheadline).foregroundStyle(Color.paper).padding(.horizontal, 8).frame(minHeight: 28).background(Color.panel, in: .capsule)
+            .overlay { Capsule().stroke(r.mine ? Color.sky : .ink, lineWidth: 2) }
+    }
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                ForEach(faces(), id: \.self) { f in
+                    let on = line.reacts.contains { $0.face == f && $0.mine }
+                    Button { held = false; Task { await model.act { try $0.react(id: line.id, face: on ? nil : f) } } } label: { Text(f).font(.system(size: 28)).frame(width: 46, height: 46).background(on ? Color.sky : .clear, in: .circle) }
+                        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(8)
+            // In public there are no names to show.
+            if line.reacts.contains(where: { !$0.who.isEmpty }) {
+                VStack(alignment: .leading, spacing: 4) { ForEach(line.reacts, id: \.face) { r in Text("\(r.face)  \(((r.mine ? ["You"] : []) + r.who).joined(separator: ", "))").font(.subheadline) } }
+                    .padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            Divider()
+            option("Reply", "arrowshape.turn.up.left", .paper, answer)
+            if let hide { Divider(); option("Hide \(line.from)", "eye.slash", .coral, hide) }
+        }
+        .frame(width: 302).foregroundStyle(Color.paper).background(Color.raised)
+    }
+    private func option(_ text: String, _ icon: String, _ color: Color, _ tap: @escaping () -> Void) -> some View {
+        Button { held = false; tap() } label: { Label(text, systemImage: icon).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 16).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(color)
     }
     private var words: AttributedString {
         guard line.text.contains("#") else { return AttributedString(line.text) }

@@ -256,6 +256,12 @@ To go back, tap +, then "Back to people nearby" (not in high-risk mode).
 Hold a message to reply to it; your answer shows who and what it's about, under the name each person
 knows them by. Versions from before replies don't show them.
 
+Above Reply are six small **reactions**. You have one per message: tap it again to take it back. It goes to whoever
+the message was for, sealed in the same way, and never buzzes or marks anything as new. Warnings have none, as a
+thumbs up there could be taken for a confirmation. In the public chat only a count shows. Don't read much into it: one phone can
+react under many names. Public reactions have a small space of their own and go after everything else, and
+one phone can't have more than about one every two seconds passed on. Versions from before reactions don't show them.
+
 **Photos** can be sent from the phone apps to people you've met, never in the public chat:
 
 - They're made small, about 25 KB, and cut into pieces that look like any other message to whoever carries them.
