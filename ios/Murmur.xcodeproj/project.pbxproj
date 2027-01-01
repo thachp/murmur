@@ -204,7 +204,7 @@
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Crowdhum connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet, and to take photos and short videos you want to send.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "For voice messages and the sound of short videos you record, and to type by speaking. When you type by speaking, your voice becomes text on this phone, and the sound is never saved or sent.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show how far away a danger is. Other people only get your position with a warning, as a square of about 100 meters. To save the street map around you, the map server is told which 20 km area you're in.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "For the map, warnings near you and the arrow to friends. Others only get it when you share it: a square of about 100 meters with a warning or pin, or your exact place if you let a friend find you or share a place. The map server is told which 20 km area you're in.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -253,7 +253,7 @@
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Crowdhum connects straight to people nearby who are on the same Wi-Fi. It is faster than Bluetooth and does not use the internet.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code of someone you meet, and to take photos and short videos you want to send.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "For voice messages and the sound of short videos you record, and to type by speaking. When you type by speaking, your voice becomes text on this phone, and the sound is never saved or sent.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show how far away a danger is. Other people only get your position with a warning, as a square of about 100 meters. To save the street map around you, the map server is told which 20 km area you're in.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "For the map, warnings near you and the arrow to friends. Others only get it when you share it: a square of about 100 meters with a warning or pin, or your exact place if you let a friend find you or share a place. The map server is told which 20 km area you're in.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
