@@ -2,7 +2,8 @@
   "name": "crowdhum-map-copy",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
+  "routes": [{ "pattern": "mapcopy.crowdhum.dev", "custom_domain": true }],
   "preview_urls": false,
   "r2_buckets": [{ "binding": "MAPS", "bucket_name": "crowdhum-maps" }]
 }
