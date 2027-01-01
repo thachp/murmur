@@ -287,7 +287,14 @@ typedef void (*UniffiCallbackInterfaceAntennaMethod2)(uint64_t, int8_t, void* _N
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_ANTENNA_METHOD3
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_ANTENNA_METHOD3
-typedef void (*UniffiCallbackInterfaceAntennaMethod3)(uint64_t, int8_t* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceAntennaMethod3)(uint64_t, int8_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_ANTENNA_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_ANTENNA_METHOD4
+typedef void (*UniffiCallbackInterfaceAntennaMethod4)(uint64_t, int8_t* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -325,7 +332,8 @@ typedef struct UniffiVTableCallbackInterfaceAntenna {
     UniffiCallbackInterfaceAntennaMethod0 _Nonnull ready;
     UniffiCallbackInterfaceAntennaMethod1 _Nonnull moved;
     UniffiCallbackInterfaceAntennaMethod2 _Nonnull power;
-    UniffiCallbackInterfaceAntennaMethod3 _Nonnull wifi;
+    UniffiCallbackInterfaceAntennaMethod3 _Nonnull near;
+    UniffiCallbackInterfaceAntennaMethod4 _Nonnull wifi;
 } UniffiVTableCallbackInterfaceAntenna;
 
 #endif
@@ -459,6 +467,11 @@ void uniffi_murmur_phone_fn_method_phone_remove(uint64_t ptr, RustBuffer code, R
 void uniffi_murmur_phone_fn_method_phone_resumed(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAME
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAME
+void uniffi_murmur_phone_fn_method_phone_same(uint64_t ptr, uint32_t id, int8_t same, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAVE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SAVE
 void uniffi_murmur_phone_fn_method_phone_save(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -487,6 +500,11 @@ uint32_t uniffi_murmur_phone_fn_method_phone_show_code(uint64_t ptr, RustCallSta
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_STATUS
 void uniffi_murmur_phone_fn_method_phone_status(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TOUCH
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TOUCH
+void uniffi_murmur_phone_fn_method_phone_touch(uint64_t ptr, int8_t on, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_TURN_DOWN
@@ -602,6 +620,11 @@ void uniffi_murmur_phone_fn_method_antenna_moved(uint64_t ptr, uint64_t air, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_ANTENNA_POWER
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_ANTENNA_POWER
 void uniffi_murmur_phone_fn_method_antenna_power(uint64_t ptr, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_ANTENNA_NEAR
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_ANTENNA_NEAR
+void uniffi_murmur_phone_fn_method_antenna_near(uint64_t ptr, int8_t on, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_ANTENNA_WIFI
@@ -1265,6 +1288,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_resumed(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAME
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAME
+uint16_t uniffi_murmur_phone_checksum_method_phone_same(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAVE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SAVE
 uint16_t uniffi_murmur_phone_checksum_method_phone_save(void
@@ -1298,6 +1327,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_show_code(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_STATUS
 uint16_t uniffi_murmur_phone_checksum_method_phone_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_TOUCH
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_TOUCH
+uint16_t uniffi_murmur_phone_checksum_method_phone_touch(void
     
 );
 #endif
@@ -1388,6 +1423,12 @@ uint16_t uniffi_murmur_phone_checksum_method_antenna_moved(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_ANTENNA_POWER
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_ANTENNA_POWER
 uint16_t uniffi_murmur_phone_checksum_method_antenna_power(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_ANTENNA_NEAR
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_ANTENNA_NEAR
+uint16_t uniffi_murmur_phone_checksum_method_antenna_near(void
     
 );
 #endif

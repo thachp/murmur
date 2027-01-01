@@ -14,7 +14,7 @@ struct People: View {
                 if CBManager.authorization == .denied {
                     Section { Text("Bluetooth is off for Crowdhum. Turn it on in Settings, or nobody can reach you.").foregroundStyle(Color.coral) }
                 }
-                if now.contacts.isEmpty { Section { Text("Tap + to meet someone. You scan each other's codes, face to face.").foregroundStyle(Color.quiet) } }
+                if now.contacts.isEmpty { Section { Text("Tap + to meet someone. Hold your phones together, or scan a code.").foregroundStyle(Color.quiet) } }
                 if !now.contacts.isEmpty { Section {
                     ForEach(now.contacts) { c in
                         HStack(spacing: 4) {
@@ -24,7 +24,7 @@ struct People: View {
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                     }
-                } footer: { if now.contacts.contains(where: { !$0.reachable }) { Text("If someone can't be reached, check that you're both in the same crowd and have scanned each other's codes.") } } }
+                } footer: { if now.contacts.contains(where: { !$0.reachable }) { Text("If someone can't be reached, check that you're both in the same crowd and have added each other.") } } }
                 }
                 .listRowBackground(Color.panel)
             }
@@ -96,11 +96,12 @@ struct Options: View {
     }
 }
 
-/// Both halves of meeting someone: scan theirs, show yours.
+/// Ways to meet someone: hold the phones together, scan theirs, show yours.
 struct Meet: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var mine = false
+    private enum Way { case together, scan, mine }
+    @State private var way = Way.together
     @State private var found: Person?
     /// The code on the screen, with our name and a fresh secret.
     @State private var card: String?
@@ -111,13 +112,13 @@ struct Meet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Picker("", selection: $mine) { Text("Scan").tag(false); Text("My code").tag(true) }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
+                Picker("", selection: $way) { if !model.highRisk { Text("Together").tag(Way.together) }; Text("Scan").tag(Way.scan); Text("My code").tag(Way.mine) }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).background(Color.raised, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close")
             }
             .padding(16)
             if let found { Name(who: found, asking: false) { scanned($0) } cancel: { self.found = nil } }
-            else if let a = model.now.asking.first { Name(who: Person(code: a.code, name: a.name), asking: true) { _ in finish() } cancel: { Task { await model.act { try $0.turnDown(code: a.code) } } }.id(a.code) }
-            else if mine { code } else { scan }
+            else if let a = model.now.asking.first { Name(who: Person(code: a.code, name: a.name), asking: true, touched: a.touched) { _ in finish() } cancel: { Task { await model.act { try $0.turnDown(code: a.code) } } }.id(a.code) }
+            else if way == .mine { code } else if way == .scan || model.highRisk { scan } else { Together { way = .scan } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Color.paper).background(Color.ink)
@@ -131,10 +132,13 @@ struct Meet: View {
         }
         .sensoryFeedback(.success, trigger: cheering) { _, on in on }
         .onChange(of: model.now.locked) { _, l in if l { dismiss() } }
+        .onChange(of: model.now.together) { _, n in if let n { model.say("You and \(n) have added each other."); finish() } }
+        .onAppear { if model.highRisk { way = .scan } }
         #if DEBUG
-        .onAppear { if ["mycode", "asked"].contains(UserDefaults.standard.string(forKey: "demo")) { mine = true } }
+        .onAppear { if ["mycode", "asked"].contains(UserDefaults.standard.string(forKey: "demo")) { way = .mine } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "scan" { way = .scan } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "found" { found = Person(code: "x", name: "Liz") } }
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "met" { mine = true; Task { try? await Task.sleep(for: .seconds(2)); cheer() } } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "met" { way = .mine; Task { try? await Task.sleep(for: .seconds(2)); cheer() } } }
         #endif
     }
 
@@ -149,7 +153,7 @@ struct Meet: View {
         found = nil
         switch a {
         case .asked: finish()
-        case .scanBack: mine = true; cheer()
+        case .scanBack: way = .mine; cheer()
         case .elsewhere: dismiss()
         }
     }
@@ -217,6 +221,54 @@ struct Meet: View {
     }
 }
 
+/// Two phones held next to each other, both on this screen. People compare the pictures, as anyone near could be at the other end.
+private struct Together: View {
+    @Environment(Model.self) private var model
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let scan: () -> Void
+    @State private var slow = false
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                if model.now.touching.isEmpty {
+                    Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 84)).foregroundStyle(Color.sky).symbolEffect(.variableColor.iterative, isActive: !reduce).padding(.top, 40).accessibilityHidden(true)
+                    Text("Hold your phones together").font(.title2.bold())
+                    Text("Both of you open this screen. Then the same three pictures show up on both phones.").foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+                    MyName().padding(.horizontal, 16).background(Color.panel, in: .rect(cornerRadius: 14))
+                    if slow {
+                        Text("Nothing yet? Check that Bluetooth is on and you're both in the same crowd. Or scan a code instead.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+                        Button("Scan a code", action: scan).buttonStyle(Small())
+                    }
+                } else {
+                    Text(model.now.touching.count == 1 ? "Same pictures on both phones?" : "Which pictures are on their phone?").font(.title2.bold()).multilineTextAlignment(.center)
+                    ForEach(model.now.touching, id: \.id) { t in
+                        VStack(spacing: 16) {
+                            HStack(spacing: 18) { ForEach(Array(t.pictures.enumerated()), id: \.offset) { Text($1).font(.system(size: 68)) } }.frame(maxWidth: .infinity)
+                            if t.waiting { HStack(spacing: 10) { ProgressView(); Text("Now they tap Same too").foregroundStyle(Color.quiet) }.frame(minHeight: 52) }
+                            else {
+                                Button("Same") { answer(t, true) }.buttonStyle(Big())
+                                Button("Different") { answer(t, false) }.frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                        }
+                        .padding(20).background(Color.panel, in: .rect(cornerRadius: 20))
+                    }
+                    Text("Look at their screen before you tap. Anyone nearby could be meeting someone too.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 24).padding(.bottom, 80).frame(maxWidth: .infinity)
+        }
+        .onAppear { look(true) }
+        .onDisappear { look(false) }
+        // The name is part of what we promise them, so start over.
+        .onChange(of: model.now.myName) { look(true) }
+        .onChange(of: phase) { _, p in if p == .active { look(true) } else if p == .background { look(false) } }
+        .task { try? await Task.sleep(for: .seconds(12)); slow = true }
+    }
+    private func look(_ on: Bool) { Task { await model.act { try $0.touch(on: on) } } }
+    private func answer(_ t: Touching, _ same: Bool) { Task { await model.act { try $0.same(id: t.id, same: same) } } }
+}
+
 /// Someone whose code we have.
 private struct Person { let code: String, name: String; var ticket: String? }
 
@@ -246,14 +298,16 @@ private struct Name: View {
     let who: Person
     /// They scanned us, rather than we them.
     let asking: Bool
+    /// Not by scanning: both said the pictures are the same.
+    var touched = false
     let done: (Added) -> Void, cancel: () -> Void
     @State private var name = ""
     @State private var twice = false
     @FocusState private var typing: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(asking ? "\(who.name.isEmpty ? "Someone" : who.name) scanned your code" : who.name.isEmpty ? "What will you call them?" : "Add \(who.name)?").font(.title2.bold())
-            if asking { Text("Only add them if you just saw them scan it.").foregroundStyle(Color.quiet) }
+            Text(touched ? (who.name.isEmpty ? "What will you call them?" : "Add \(who.name)?") : asking ? "\(who.name.isEmpty ? "Someone" : who.name) scanned your code" : who.name.isEmpty ? "What will you call them?" : "Add \(who.name)?").font(.title2.bold())
+            if asking && !touched { Text("Only add them if you just saw them scan it.").foregroundStyle(Color.quiet) }
             TextField("Nickname, only you see it", text: $name).autocorrectionDisabled().focused($typing).onSubmit { save() }
                 .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
             Button("Add them") { save() }.buttonStyle(Big()).disabled(name.isEmpty)

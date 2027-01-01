@@ -3,7 +3,7 @@
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
 use crate::engine::{Engine, Envelope, Event, NoCheer, Out, Private};
-use crate::{bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
+use crate::{touch::{Found, Say, Touch}, bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
 use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
     request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
     connection_limits, noise, tcp, yamux, core::transport::ListenerId, Multiaddr, PeerId, StreamProtocol, Swarm};
@@ -72,7 +72,8 @@ pub struct Behaviour {
 
 #[derive(Debug)]
 pub enum Update { Engine(Event), /// Everyone connected, and how many of them by Bluetooth.
-    Peers(usize, usize), Hello(Key), Listening(Multiaddr), Note(String) }
+    Peers(usize, usize), Hello(Key), /// We held our phones together, and both said yes. And what they call themselves.
+    Touched(Key, String), Listening(Multiaddr), Note(String) }
 
 struct Budget { left: f64, at: Instant }
 impl Budget {
@@ -116,6 +117,9 @@ pub struct Session {
     quiet: Option<Quiet>,
     /// The radio hasn't left the last crowd yet, so what it says is about that one.
     moving: bool,
+    touch: Touch,
+    /// The radio is looking for the nearest.
+    touching: bool,
 }
 /// Times are seconds on the clock, since a phone's own timers stop while the app is paused.
 struct Quiet { until: u64, /// Still telling people that the old us is gone. Then everything goes off.
@@ -173,7 +177,7 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None, moving: false })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None, moving: false, touch: Touch::default(), touching: false })
     }
 
     /// Different computers and phones connected right now.
@@ -230,6 +234,7 @@ impl Session {
     }
     /// Start the network part afresh, with the same people and messages.
     fn renew(&mut self, find: bool) -> Result<(), Box<dyn Error>> {
+        self.touch(None);
         // Any free port; the old one could give us away.
         let nets = self.nets;
         let host = if self.open { "0.0.0.0" } else { "127.0.0.1" };
@@ -306,8 +311,8 @@ impl Session {
         match e {
             BtEvent::Moved => { self.moving = false; vec![] }
             BtEvent::Note(n) => vec![Update::Note(n)],
-            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.introduce(id); self.small_sync(id); vec![] }
-            BtEvent::Down(id) => { self.links.remove(&id); self.engine.left(Via::Bt(id).number()); self.same.remove(&id); vec![] }
+            BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let hi = self.touch.up(id); self.tell(id, hi); let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.introduce(id); self.small_sync(id); vec![] }
+            BtEvent::Down(id) => { self.links.remove(&id); self.engine.left(Via::Bt(id).number()); self.same.remove(&id); self.touch.down(id); vec![] }
             BtEvent::Msg(id, b) => {
                 let cost = 1.0 + b.len() as f64 / 1000.0;
                 let ok = self.links.get_mut(&id).map_or(false, |l| l.spend(cost));
@@ -319,6 +324,12 @@ impl Session {
                     Small::Hello(k) => vec![Update::Hello(k)],
                     Small::Me(p) => { if let Ok(p) = PeerId::from_bytes(&p) { self.same.insert(id, p); } vec![] }
                     Small::At(at) => { self.introduced(id, at); vec![] }
+                    Small::Item(b) if Say::unpack(&b).is_some() => {
+                        let Some(Some(m)) = Say::unpack(&b) else { return vec![] };
+                        let (say, who) = self.touch.take(id, m);
+                        self.tell(id, say);
+                        who.map(|(k, n)| Update::Touched(k, n)).into_iter().collect()
+                    }
                     Small::Item(env) => self.arrived(vec![env], Via::Bt(id)),
                     Small::Have(ids) => {
                         for env in self.engine.missing_short(&ids.into_iter().collect(), BT_ITEMS, now()) { self.small(id, &Small::Item(env)); }
@@ -353,8 +364,23 @@ impl Session {
     pub fn befriend(&mut self, k: Key) -> Option<Vec<Event>> { let out = self.engine.befriend(k, now())?; Some(self.done(out)) }
     /// Ask someone whose code we scanned to add us too.
     pub fn ask(&mut self, k: Key, secret: [u8; 16], name: String) { let out = self.engine.ask(k, secret, name, now()); self.done(out); }
+    /// Start or stop looking for a phone held next to this one. `name`: what to call ourselves.
+    pub fn touch(&mut self, on: Option<String>) {
+        for l in self.touch.stop() { self.tell(l, vec![Say::Bye]); }
+        if let Some(r) = self.radio.as_ref().filter(|_| on.is_some() || self.touching) { let _ = r.cmds.send(BtCmd::Near(on.is_some())); }
+        self.touching = on.is_some();
+        let Some(name) = on else { return };
+        self.touch.start(self.engine.node.key(), name);
+        for l in self.links.keys().copied().collect::<Vec<_>>() { let hi = self.touch.up(l); self.tell(l, hi); }
+    }
+    /// Phones that may be next to us, with the pictures both of us show.
+    pub fn touched(&self) -> Vec<Found> { self.touch.found() }
+    /// Our user compared the pictures. Returns who it is, if they had said yes already.
+    pub fn same(&mut self, l: LinkId, same: bool) -> Option<(Key, String)> { let (say, who) = self.touch.answer(l, same); self.tell(l, say); who }
+    fn tell(&self, l: LinkId, all: Vec<Say>) { for m in all { self.small(l, &Small::Item(m.pack())); } }
     pub fn lock(&mut self) -> Private {
         self.showing = None;
+        self.touch(None);
         // Reconnecting frees, and so erases, buffers that held our contact code.
         for p in self.peers.keys().copied().collect::<Vec<_>>() { let _ = self.swarm.disconnect_peer_id(p); }
         if let Some(r) = &self.radio { let _ = r.cmds.send(BtCmd::Reset); }

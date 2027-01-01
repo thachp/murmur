@@ -18,7 +18,8 @@ pub enum BtEvent { Up(LinkId), Down(LinkId), Msg(LinkId, Vec<u8>), /// Everythin
 pub enum BtCmd { Send(LinkId, Vec<u8>), Drop(LinkId), /// Hang up everywhere; new links form by themselves.
     Reset, /// Reset, and come back as someone new.
     Renew, /// Hang up, and only talk to this crowd from now on.
-    Crowd([u8; 32]), On, Off, /// Answer with a note on how the radio is doing.
+    Crowd([u8; 32]), On, Off, /// Look harder, and for the nearest first: someone is holding another phone next to this one. Or no longer.
+    Near(bool), /// Answer with a note on how the radio is doing.
     Status }
 /// How the rest of the app talks to a radio, real or pretend.
 pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::UnboundedReceiver<BtEvent> }
@@ -26,6 +27,8 @@ pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::Unb
 /// No word from the other side for this long means they're gone.
 const SILENCE: Duration = Duration::from_secs(20);
 const MAX_LINKS: usize = 6;
+/// More than that while looking for the phone next to us, which may find us full.
+const SPARE: usize = 2;
 
 struct One { link: Link, client: Option<String>, peer: Option<[u8; 8]>, size: usize, heard: Instant, closed: bool, wake: Arc<Notify> }
 
@@ -36,15 +39,16 @@ struct Tally { seen: u32, called: u32, answered: u32, ups: u32, wrote: u64, read
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
 pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: Arc<Mutex<[u8; 32]>>, tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, /// Not for now, whoever calls.
-    off: Arc<AtomicBool>, events: mpsc::UnboundedSender<BtEvent> }
+    off: Arc<AtomicBool>, near: Arc<AtomicBool>, poke: Arc<Notify>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), events }
+        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), near: Default::default(), poke: Default::default(), events }
     }
     fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
     fn count(&self, f: impl FnOnce(&mut Tally)) { f(&mut self.tally.lock().unwrap_or_else(|e| e.into_inner())) }
+    pub fn near(&self) -> bool { self.near.load(Ordering::Relaxed) }
     /// Is there a working link to this computer, other than `not`?
     pub fn linked(&self, peer: [u8; 8], not: LinkId) -> bool { self.with(|a| a.iter().any(|(i, o)| *i != not && o.peer == Some(peer) && o.link.ready())) }
     fn status(&self) -> String {
@@ -61,7 +65,7 @@ impl Links {
         let wake = Arc::new(Notify::new());
         let one = One { link: Link::new(*self.crowd.lock().unwrap_or_else(|e| e.into_inner()), self.tag(), client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
         self.with(|a| {
-            if a.len() >= MAX_LINKS { return None; }
+            if a.len() >= MAX_LINKS + if self.near() { SPARE } else { 0 } { return None; }
             let id = loop { let i = rand::random(); if !a.contains_key(&i) { break i; } };
             a.insert(id, one);
             Some((id, wake))
@@ -109,6 +113,7 @@ impl Links {
                 for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); }
                 if let BtCmd::Crowd(_) = c { let _ = self.events.send(BtEvent::Moved); }
             }
+            BtCmd::Near(on) => { self.near.store(*on, Ordering::Relaxed); if *on { self.poke.notify_one(); } }
             BtCmd::On => self.off.store(false, Ordering::Relaxed),
             BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
         }
@@ -322,11 +327,13 @@ mod radio {
                 busy.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, u| u.is_none());
             }
             let alone = links.none();
+            if links.near() { busy.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, u| u.is_none()); }
             // Forgetting old sightings also hangs up on them (on a Mac), so never during a call.
             let calling = busy.lock().unwrap_or_else(|e| e.into_inner()).values().any(|u| u.is_none());
-            let seen = look(&radio, service, !calling).await.unwrap_or_default();
+            let mut seen = look(&radio, service, !calling).await.unwrap_or_default();
+            if links.near() { seen.sort_by_key(|(_, strength)| std::cmp::Reverse(*strength)); }
             links.count(|t| t.seen = seen.len() as u32);
-            for p in seen {
+            for (p, _) in seen {
                 let id = p.id();
                 { let mut b = busy.lock().unwrap_or_else(|e| e.into_inner()); if b.get(&id).map_or(false, |u| u.map_or(true, |u| Instant::now() < u)) { continue; } b.insert(id.clone(), None); }
                 let (links, busy) = (links.clone(), busy.clone());
@@ -341,11 +348,12 @@ mod radio {
                 });
                 sleep(Duration::from_secs(1)).await;
             }
-            let ms = rand::thread_rng().gen_range(if alone { 500..3_000 } else { 15_000..40_000 });
-            tokio::select! { _ = sleep(Duration::from_millis(ms)) => {} c = state.changed() => if c.is_err() { return Ok(()); } }
+            let ms = rand::thread_rng().gen_range(if alone || links.near() { 500..3_000 } else { 15_000..40_000 });
+            tokio::select! { _ = sleep(Duration::from_millis(ms)) => {} _ = links.poke.notified() => {} c = state.changed() => if c.is_err() { return Ok(()); } }
         }
     }
-    async fn look(radio: &Adapter, service: Uuid, forget: bool) -> Res<Vec<Peripheral>> {
+    /// Each with how strong it came in.
+    async fn look(radio: &Adapter, service: Uuid, forget: bool) -> Res<Vec<(Peripheral, i16)>> {
         // So only computers that are here now are dialled.
         if forget { let _ = radio.clear_peripherals().await; }
         radio.start_scan(ScanFilter { services: vec![service] }).await?;
@@ -353,7 +361,7 @@ mod radio {
         // A phone in the background is only woken by a search that's still on.
         if !PHONE { let _ = radio.stop_scan().await; }
         let mut v = vec![];
-        for p in radio.peripherals().await? { if p.properties().await.ok().flatten().map_or(false, |x| x.services.contains(&service)) { v.push(p); } }
+        for p in radio.peripherals().await? { if let Some(x) = p.properties().await.ok().flatten().filter(|x| x.services.contains(&service)) { v.push((p, x.rssi.unwrap_or(i16::MIN))); } }
         Ok(v)
     }
     async fn call(links: &Links, p: &Peripheral, inn: Uuid, out: Uuid) -> Ended {

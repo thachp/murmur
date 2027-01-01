@@ -50,7 +50,7 @@ final class Model {
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
 
-    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], chat: [], posts: [], alerts: [], plans: [], unread: [])
+    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], touching: [], together: nil, chat: [], posts: [], alerts: [], plans: [], unread: [])
 
     init() {
         #if DEBUG
@@ -302,7 +302,7 @@ extension Model {
         let t = UInt64(Date.now.timeIntervalSince1970)
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, myName: "Patrick", crowd: show == "nearby" ? nil : "K7QJ-2MBX-W4TN-6PZD",
-            contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code], asking: show == "asked" ? [Asking(code: "z", name: "Liz")] : [],
+            contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara") }, nearby: [code], asking: show == "asked" ? [Asking(code: "z", name: "Liz", touched: false)] : [], touching: show == "same" ? [Touching(id: 1, pictures: ["🐘", "🍋", "🚲"], waiting: false)] : [], together: nil,
             chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil, photo: nil, got: 0), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil, photo: nil, got: 2, reacts: [Reaction(face: "👍", count: 2, mine: false, who: ["Leila", "Omid"]), Reaction(face: "❤️", count: 1, mine: false, who: ["Sara"])]), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil, photo: nil, got: 0, reacts: [Reaction(face: "😮", count: 2, mine: true, who: ["Sara"])]), Line(id: "7", from: "Leila", mine: false, only: nil, text: "", at: t - 20, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false), got: 0), Line(id: "8", from: "Omid", mine: false, only: "Omid", text: "", at: t - 15, re: nil, photo: Photo(have: 6, of: 15, sending: 0, lost: false), got: 0)],
             posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil, photo: nil, got: 0), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil, photo: nil, got: 0, reacts: [Reaction(face: "👍", count: 12, mine: true, who: [])]), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."), photo: nil, got: 2)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),

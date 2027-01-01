@@ -875,6 +875,11 @@ public protocol Antenna: AnyObject, Sendable {
     func power(on: Bool) 
     
     /**
+     * Look harder, and only call those close by: another phone is being held next to this one. Or no longer.
+     */
+    func near(on: Bool) 
+    
+    /**
      * May we also search on Wi-Fi, as laptops do?
      */
     func wifi()  -> Bool
@@ -966,6 +971,18 @@ open func moved(air: Air)  {try! rustCall() {
 open func power(on: Bool)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_antenna_power(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Look harder, and only call those close by: another phone is being held next to this one. Or no longer.
+     */
+open func near(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_antenna_near(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(on),uniffiCallStatus
     )
@@ -1075,6 +1092,31 @@ fileprivate struct UniffiCallbackInterfaceAntenna {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.power(
+                     on: try FfiConverterBool.lift(on)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        near: { (
+            uniffiHandle: UInt64,
+            on: Int8,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.near(
                      on: try FfiConverterBool.lift(on)
                 )
             }
@@ -1730,6 +1772,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func resumed() 
     
     /**
+     * The pictures on both screens are the same, or not. Once both of us say they are, we've met.
+     * Only then do they hear our name.
+     */
+    func same(id: UInt32, same: Bool) throws 
+    
+    /**
      * Save now. The app is about to go to the background.
      */
     func save() 
@@ -1757,6 +1805,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * How Bluetooth is doing; the answer arrives as a note.
      */
     func status() 
+    
+    /**
+     * Look for a phone held next to this one that does the same, over Bluetooth, or stop. Only while
+     * that's on screen, and not in high-risk mode. See `Snapshot::touching`.
+     */
+    func touch(on: Bool) throws 
     
     /**
      * Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
@@ -2108,6 +2162,20 @@ open func resumed()  {try! rustCall() {
 }
     
     /**
+     * The pictures on both screens are the same, or not. Once both of us say they are, we've met.
+     * Only then do they hear our name.
+     */
+open func same(id: UInt32, same: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_same(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(id),
+        FfiConverterBool.lower(same),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Save now. The app is about to go to the background.
      */
 open func save()  {try! rustCall() {
@@ -2175,6 +2243,19 @@ open func status()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_status(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Look for a phone held next to this one that does the same, over Bluetooth, or stop. Only while
+     * that's on screen, and not in high-risk mode. See `Snapshot::touching`.
+     */
+open func touch(on: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_touch(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
     )
 }
 }
@@ -2815,12 +2896,20 @@ public func FfiConverterTypeAlert_lift(_ buf: RustBuffer) throws -> Alert {
 public struct Asking: Equatable, Hashable {
     public var code: String
     public var name: String
+    /**
+     * Not by scanning, but by holding the phones together. We only need a name for them.
+     */
+    public var touched: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(code: String, name: String) {
+    public init(code: String, name: String, 
+        /**
+         * Not by scanning, but by holding the phones together. We only need a name for them.
+         */touched: Bool) {
         self.code = code
         self.name = name
+        self.touched = touched
     }
 
     
@@ -2840,13 +2929,15 @@ public struct FfiConverterTypeAsking: FfiConverterRustBuffer {
         return
             try Asking(
                 code: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf)
+                name: FfiConverterString.read(from: &buf), 
+                touched: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: Asking, into buf: inout [UInt8]) {
         FfiConverterString.write(value.code, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.touched, into: &buf)
     }
 }
 
@@ -3942,6 +4033,14 @@ public struct Snapshot: Equatable, Hashable {
      * They scanned our code and wait for us to add them.
      */
     public var asking: [Asking]
+    /**
+     * Phones that may be held next to this one. See `Phone::touch`.
+     */
+    public var touching: [Touching]
+    /**
+     * Who we just met that way, until `touch` is called again.
+     */
+    public var together: String?
     public var chat: [Line]
     /**
      * The public chat, where anyone in the crowd can write.
@@ -3971,7 +4070,13 @@ public struct Snapshot: Equatable, Hashable {
          */nearby: [String], 
         /**
          * They scanned our code and wait for us to add them.
-         */asking: [Asking], chat: [Line], 
+         */asking: [Asking], 
+        /**
+         * Phones that may be held next to this one. See `Phone::touch`.
+         */touching: [Touching], 
+        /**
+         * Who we just met that way, until `touch` is called again.
+         */together: String?, chat: [Line], 
         /**
          * The public chat, where anyone in the crowd can write.
          */posts: [Line], alerts: [Alert], plans: [Plan], 
@@ -3990,6 +4095,8 @@ public struct Snapshot: Equatable, Hashable {
         self.contacts = contacts
         self.nearby = nearby
         self.asking = asking
+        self.touching = touching
+        self.together = together
         self.chat = chat
         self.posts = posts
         self.alerts = alerts
@@ -4025,6 +4132,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 contacts: FfiConverterSequenceTypeContact.read(from: &buf), 
                 nearby: FfiConverterSequenceString.read(from: &buf), 
                 asking: FfiConverterSequenceTypeAsking.read(from: &buf), 
+                touching: FfiConverterSequenceTypeTouching.read(from: &buf), 
+                together: FfiConverterOptionString.read(from: &buf), 
                 chat: FfiConverterSequenceTypeLine.read(from: &buf), 
                 posts: FfiConverterSequenceTypeLine.read(from: &buf), 
                 alerts: FfiConverterSequenceTypeAlert.read(from: &buf), 
@@ -4046,6 +4155,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceTypeContact.write(value.contacts, into: &buf)
         FfiConverterSequenceString.write(value.nearby, into: &buf)
         FfiConverterSequenceTypeAsking.write(value.asking, into: &buf)
+        FfiConverterSequenceTypeTouching.write(value.touching, into: &buf)
+        FfiConverterOptionString.write(value.together, into: &buf)
         FfiConverterSequenceTypeLine.write(value.chat, into: &buf)
         FfiConverterSequenceTypeLine.write(value.posts, into: &buf)
         FfiConverterSequenceTypeAlert.write(value.alerts, into: &buf)
@@ -4121,6 +4232,73 @@ public func FfiConverterTypeSquare_lift(_ buf: RustBuffer) throws -> Square {
 #endif
 @Sendable public func FfiConverterTypeSquare_lower(_ value: Square) -> RustBuffer {
     return FfiConverterTypeSquare.lower(value)
+}
+
+
+/**
+ * A phone that's meeting someone too. `pictures`: the same on both screens if it's them.
+ */
+public struct Touching: Equatable, Hashable {
+    public var id: UInt32
+    public var pictures: [String]
+    /**
+     * We said they're the same. They haven't yet.
+     */
+    public var waiting: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt32, pictures: [String], 
+        /**
+         * We said they're the same. They haven't yet.
+         */waiting: Bool) {
+        self.id = id
+        self.pictures = pictures
+        self.waiting = waiting
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Touching: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTouching: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Touching {
+        return
+            try Touching(
+                id: FfiConverterUInt32.read(from: &buf), 
+                pictures: FfiConverterSequenceString.read(from: &buf), 
+                waiting: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Touching, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.id, into: &buf)
+        FfiConverterSequenceString.write(value.pictures, into: &buf)
+        FfiConverterBool.write(value.waiting, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTouching_lift(_ buf: RustBuffer) throws -> Touching {
+    return try FfiConverterTypeTouching.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTouching_lower(_ value: Touching) -> RustBuffer {
+    return FfiConverterTypeTouching.lower(value)
 }
 
 
@@ -5325,6 +5503,31 @@ fileprivate struct FfiConverterSequenceTypeReaction: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTouching: FfiConverterRustBuffer {
+    typealias SwiftType = [Touching]
+
+    public static func write(_ value: [Touching], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTouching.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Touching] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Touching]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTouching.read(from: &buf))
+        }
+        return seq
+    }
+}
 public func crowdQr(code: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -5639,6 +5842,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_resumed() != 62239) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_same() != 60681) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_save() != 18171) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5655,6 +5861,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_status() != 22088) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_touch() != 5279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_turn_down() != 2478) {
@@ -5702,7 +5911,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_antenna_power() != 60917) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 2282) {
+    if (uniffi_murmur_phone_checksum_method_antenna_near() != 28241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 48897) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_call_write() != 15642) {

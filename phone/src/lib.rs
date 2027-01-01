@@ -27,6 +27,11 @@ const TRIES: u32 = 5;
 /// How long a change may wait to be saved, and how often to save regardless, as keys change by themselves.
 /// How long a code we show can be answered, in seconds.
 const TICKET: u64 = 30 * MIN;
+/// Most phones shown at once as maybe being next to this one.
+const MAX_TOUCHING: usize = 3;
+/// What both screens show. Easy to tell apart, and to name. The order matters.
+const PICTURES: [&str; murmur_app::touch::PICTURES as usize] = ["🐘", "🐢", "🐙", "🦋", "🐝", "🐧", "🐸", "🦁", "🍋", "🍓", "🍉", "🍕", "🍩", "🌽", "🍄", "🍌",
+    "🚲", "🚀", "⛵", "🚂", "🎈", "🎸", "🎺", "🎲", "🌵", "🌻", "🌈", "🌙", "⚽", "🔑", "🔔", "👑"];
 /// Most people waiting to be added.
 const MAX_ASKING: usize = 5;
 const SAVE_SOON: Duration = Duration::from_secs(20);
@@ -92,7 +97,9 @@ pub struct Snapshot {
     pub crowd: Option<String>,
     pub contacts: Vec<Contact>, /// Codes shown by people next to us whom we haven't met.
     pub nearby: Vec<String>, /// They scanned our code and wait for us to add them.
-    pub asking: Vec<Asking>,
+    pub asking: Vec<Asking>, /// Phones that may be held next to this one. See `Phone::touch`.
+    pub touching: Vec<Touching>, /// Who we just met that way, until `touch` is called again.
+    pub together: Option<String>,
     pub chat: Vec<Line>, /// The public chat, where anyone in the crowd can write.
     pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>, /// Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
     pub unread: Vec<String>,
@@ -100,7 +107,12 @@ pub struct Snapshot {
 
 /// `name`: what they call themselves, or empty.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Asking { pub code: String, pub name: String }
+pub struct Asking { pub code: String, pub name: String, /// Not by scanning, but by holding the phones together. We only need a name for them.
+    pub touched: bool }
+/// A phone that's meeting someone too. `pictures`: the same on both screens if it's them.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Touching { pub id: u32, pub pictures: Vec<String>, /// We said they're the same. They haven't yet.
+    pub waiting: bool }
 /// What happened after scanning someone. They're added in every case.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum Added { /// Their phone asks them to add us too.
@@ -205,7 +217,8 @@ struct App {
     cleared: HashSet<(Id, bool)>, /// Chat messages that have been on screen.
     read: HashSet<Id>, /// What we call ourselves.
     me: String, /// Who scanned our code, what they call themselves, and when.
-    asking: Vec<(Key, String, u64)>,
+    asking: Vec<(Key, String, u64, bool)>, /// Who we just met by holding phones together.
+    together: Option<String>,
     lock: Option<Lock>, locked: Option<(Locked, u32)>, last: Option<Snapshot>, over: bool,
     keep: Option<Keep>, /// Keep things between runs even without a passphrase.
     remember: bool, need: u32, changed: bool, saved: Instant,
@@ -279,8 +292,10 @@ impl App {
         let (me, t) = (self.node().key(), now());
         st.my_code = letters(&me);
         st.my_name = self.me.clone();
-        self.asking.retain(|(k, _, at)| t < at + TICKET && !self.names.contains_key(k));
-        st.asking = self.asking.iter().map(|(k, n, _)| Asking { code: letters(k), name: n.clone() }).collect();
+        self.asking.retain(|(k, _, at, _)| t < at + TICKET && !self.names.contains_key(k));
+        st.asking = self.asking.iter().map(|(k, n, _, touched)| Asking { code: letters(k), name: n.clone(), touched: *touched }).collect();
+        st.touching = self.s.touched().into_iter().take(MAX_TOUCHING).map(|f| Touching { id: f.link, pictures: f.pictures.iter().map(|p| PICTURES[*p as usize % PICTURES.len()].into()).collect(), waiting: f.waiting }).collect();
+        st.together = self.together.clone();
         st.crowd = self.crowd.clone();
         st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t) }).collect();
         st.contacts.sort_by_key(|c| c.name.to_lowercase());
@@ -381,8 +396,9 @@ impl App {
                     self.asking.remove(i);
                     self.s.engine.no_offers();
                     self.watcher.note(format!("Two people say they're {name}, so neither is added. Show your code again, to one person at a time."));
-                } else if self.asking.len() < MAX_ASKING { self.asking.push((k, name, now())); }
+                } else if self.asking.len() < MAX_ASKING { self.asking.push((k, name, now(), false)); }
             }
+            Update::Touched(k, name) => self.touched(k, name),
             Update::Engine(Event::SpotOpen(_)) => self.watcher.buzz(Buzz::PlaceOpen),
             Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));
@@ -449,6 +465,14 @@ impl App {
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
         if self.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
+    }
+    /// Both of us saw the same pictures. Their name is theirs to choose, so it mustn't replace anyone.
+    fn touched(&mut self, k: Key, name: String) {
+        let name = tidy_name(&name);
+        if let Some(n) = self.names.get(&k) { self.together = Some(n.clone()); return; }
+        if !name.is_empty() && self.meet(&letters(&k), &name, false).is_ok() { self.together = Some(name); self.save(); return; }
+        self.asking.retain(|a| a.0 != k);
+        self.asking.insert(0, (k, name, now(), true));
     }
     fn react(&mut self, id: &str, face: Option<String>) -> Result<(), Oops> {
         let gone = || oops("That message is gone already.");
@@ -519,7 +543,7 @@ impl App {
         let locked = lock.close(&self.everything());
         self.s.lock();
         (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new(), HashSet::new());
-        (self.me, self.asking) = (String::new(), vec![]);
+        (self.me, self.asking, self.together) = (String::new(), vec![], None);
         self.locked = Some((locked, 0));
         self.last = None;
     }
@@ -635,7 +659,7 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.remember = l.is_none(); a.lock = l; a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
@@ -664,7 +688,7 @@ impl Phone {
     /// `burn`, with a chosen quiet time.
     pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
         self.act(move |a| {
-            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear(); a.read.clear(); a.me.clear(); a.asking.clear();
+            a.names.clear(); a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear(); a.read.clear(); a.me.clear(); a.asking.clear(); a.together = None;
             let done = a.s.burn(quiet).map(|n| n as u32).map_err(|e| Oops::Say { text: e.to_string() });
             // Straight away: the file still holds the old identity.
             a.save();
@@ -737,6 +761,21 @@ impl Phone {
             Ok(done)
         })
     }
+    /// Look for a phone held next to this one that does the same, over Bluetooth, or stop. Only while
+    /// that's on screen, and not in high-risk mode. See `Snapshot::touching`.
+    pub fn touch(&self, on: bool) -> Result<(), Oops> {
+        self.act(move |a| {
+            a.together = None;
+            if !on { a.s.touch(None); return Ok(()); }
+            if let Some(t) = a.s.hushed() { return oops(t); }
+            let me = a.me.clone();
+            a.s.touch(Some(me));
+            Ok(())
+        })
+    }
+    /// The pictures on both screens are the same, or not. Once both of us say they are, we've met.
+    /// Only then do they hear our name.
+    pub fn same(&self, id: u32, same: bool) -> Result<(), Oops> { self.send(move |a| { if let Some((k, n)) = a.s.same(id, same) { a.touched(k, n); } Ok(()) }) }
     /// Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
     pub fn turn_down(&self, code: String) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.asking.retain(|x| x.0 != k); } Ok(()) }) }
     /// Stop trusting someone, and erase the messages between us. They aren't told.

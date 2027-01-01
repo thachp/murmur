@@ -322,6 +322,7 @@ fn everyday_mode_remembers_people_and_crowd_without_a_passphrase() {
 #[derive(Default)]
 struct Chip { air: Mutex<Option<Arc<air::Air>>>, on: Mutex<bool> }
 impl air::Antenna for Chip {
+    fn near(&self, _: bool) {}
     fn ready(&self, a: Arc<air::Air>) { *self.air.lock().unwrap() = Some(a); }
     fn moved(&self, a: Arc<air::Air>) { self.ready(a); }
     fn power(&self, on: bool) { *self.on.lock().unwrap() = on; }
@@ -478,6 +479,56 @@ fn a_reply_shows_what_it_answers_but_nothing_private_elsewhere() {
     until("public answer", || v[2].see().posts.len() == 2);
     let l = v[2].see().posts.into_iter().find(|l| l.text == "yes").unwrap();
     assert_eq!(l.re.map(|q| (q.mine, q.text)), Some((true, Some("open?".into()))));
+}
+
+#[test]
+fn phones_held_together_show_the_same_pictures_and_meet() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    v[0].p.set_name("Patrick".into()).unwrap();
+    v[1].p.set_name("Liz".into()).unwrap();
+    until("named", || v[0].see().my_name == "Patrick" && v[1].see().my_name == "Liz");
+    v[0].p.touch(true).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(v.iter().all(|a| a.see().touching.is_empty()));
+    v[1].p.touch(true).unwrap();
+    until("pictures", || v[..2].iter().all(|a| a.see().touching.len() == 1));
+    let (a, b) = (v[0].see().touching[0].clone(), v[1].see().touching[0].clone());
+    assert!(a.pictures == b.pictures && a.pictures.len() == 3 && v[2].see().touching.is_empty());
+    v[0].p.same(a.id, true).unwrap();
+    until("waiting", || v[0].see().touching.first().is_some_and(|t| t.waiting));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(v.iter().all(|a| a.see().contacts.is_empty()), "both have to say so");
+    v[1].p.same(b.id, true).unwrap();
+    until("met", || v[0].see().together.as_deref() == Some("Liz") && v[1].see().together.as_deref() == Some("Patrick"));
+    until("both reachable", || v[..2].iter().all(|p| p.see().contacts.len() == 1 && p.see().contacts[0].reachable && p.see().touching.is_empty()));
+    for a in &v[..2] { a.p.touch(false).unwrap(); }
+    until("over", || v[..2].iter().all(|p| p.see().together.is_none()));
+
+    // Someone without a name, and then someone with a name we know already: each has to be given one.
+    let meet = |x: usize, y: usize| {
+        for i in [x, y] { v[i].p.touch(true).unwrap(); }
+        until("pictures for the two", || { let n: Vec<_> = [x, y].iter().map(|i| v[*i].see().touching.len()).collect(); n == [1, 1] });
+        for i in [x, y] { v[i].p.same(v[i].see().touching[0].id, true).unwrap(); }
+    };
+    meet(0, 2);
+    until("needs a name", || v[0].see().asking.first().is_some_and(|a| a.touched && a.name.is_empty() && a.code == v[2].see().my_code));
+    until("knows ours", || v[2].see().together.as_deref() == Some("Patrick"));
+    for i in [0, 2] { v[i].p.touch(false).unwrap(); }
+    v[2].p.set_name("patrick".into()).unwrap();
+    meet(1, 2);
+    until("asks", || v[1].see().asking.first().is_some_and(|a| a.touched && a.name == "patrick"));
+    assert_eq!(v[1].see().contacts.len(), 1);
+    // Not the same: gone on both, and nobody is added.
+    for i in [1, 2] { v[i].p.touch(false).unwrap(); }
+    for i in [0, 1] { v[i].p.touch(true).unwrap(); }
+    until("again", || v[..2].iter().all(|a| a.see().touching.len() == 1));
+    v[0].p.same(v[0].see().touching[0].id, false).unwrap();
+    until("gone", || v[..2].iter().all(|a| a.see().touching.is_empty()));
+    v[0].p.touch(true).unwrap();
+    until("already met", || v[..2].iter().all(|a| a.see().touching.len() == 1));
+    for i in [0, 1] { v[i].p.same(v[i].see().touching[0].id, true).unwrap(); }
+    until("still the same person", || v[0].see().together.as_deref() == Some("Liz"));
 }
 
 #[test]

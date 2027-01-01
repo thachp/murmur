@@ -14,6 +14,8 @@ pub trait Antenna: Send + Sync {
     fn moved(&self, air: Arc<Air>);
     /// Be found and look for others, or stop both.
     fn power(&self, on: bool);
+    /// Look harder, and only call those close by: another phone is being held next to this one. Or no longer.
+    fn near(&self, on: bool);
     /// May we also search on Wi-Fi, as laptops do?
     fn wifi(&self) -> bool;
 }
@@ -75,7 +77,7 @@ pub fn radio(crowd: [u8; 32], antenna: Arc<dyn Antenna>) -> Radio {
         loop {
             match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
                 Ok(None) => return antenna.power(false),
-                Ok(Some(c)) => { links.command(&c); match c { BtCmd::On => antenna.power(true), BtCmd::Off => antenna.power(false), BtCmd::Crowd(k) => antenna.moved(Arc::new(Air { links: links.clone(), names: bt::names(&k) })), _ => {} } }
+                Ok(Some(c)) => { links.command(&c); match c { BtCmd::On => antenna.power(true), BtCmd::Off => antenna.power(false), BtCmd::Near(on) => antenna.near(on), BtCmd::Crowd(k) => antenna.moved(Arc::new(Air { links: links.clone(), names: bt::names(&k) })), _ => {} } }
                 Err(_) => links.close_silent(),
             }
         }

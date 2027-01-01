@@ -123,7 +123,7 @@ struct Tabs: View {
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { planning = true } }
-        .onAppear { if ["scan", "mycode", "met", "asked", "found"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
+        .onAppear { if ["scan", "mycode", "met", "asked", "found", "together", "same"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
     }

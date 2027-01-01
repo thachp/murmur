@@ -95,7 +95,7 @@ fun Tabs() {
     var menu by remember { mutableStateOf(Main.demo == "menu") }
     var warning by remember { mutableStateOf(if (Main.demo == "warn") Spot(1, 2) else null) }
     var planning by remember { mutableStateOf(Main.demo == "newplan") }
-    var meeting by remember { mutableStateOf(Main.demo in listOf("scan", "mycode", "asked", "found")) }
+    var meeting by remember { mutableStateOf(Main.demo in listOf("scan", "mycode", "asked", "found", "together", "same")) }
     var inviting by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }

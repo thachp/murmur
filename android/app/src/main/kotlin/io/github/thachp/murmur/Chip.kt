@@ -25,6 +25,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
+/** Signals from a phone within a step or so are stronger than this. */
+private const val CLOSE = -65
+
 /** What Bluetooth needs on this version of Android. */
 val bluetoothPermissions: List<String> =
     if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
@@ -50,6 +53,8 @@ class Chip(private val app: Context) : Antenna {
     private var server: BluetoothGattServer? = null
     private var scanning = 0
     private var scanSince = 0L
+    /** Another phone is being held next to this one, since then. */
+    @Volatile private var nearSince = 0L
 
     /** Devices we're talking to, or leaving alone until then. */
     private val until = ConcurrentHashMap<String, Long>()
@@ -78,6 +83,14 @@ class Chip(private val app: Context) : Antenna {
         }
     }
     override fun power(on: Boolean) { wanted = on; hand.post(::settle) }
+    override fun near(on: Boolean) {
+        hand.post {
+            nearSince = if (on) System.currentTimeMillis() else 0L
+            // Those we were leaving alone for a while could be the one.
+            if (on) until.entries.removeAll { it.value != Long.MAX_VALUE }
+            if (running) runCatching { look() }
+        }
+    }
     override fun wifi() = true
     /** After a permission was given, for example. */
     fun check() { if (::air.isInitialized) hand.post(::settle) }
@@ -154,7 +167,7 @@ class Chip(private val app: Context) : Antenna {
 
     // --- Finding others, and calling them.
 
-    private fun mode() = if (air.alone()) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER
+    private fun mode() = if (air.alone() || nearSince != 0L) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER
     private fun look() {
         val s = bluetooth.adapter.bluetoothLeScanner ?: return
         if (scanning != 0) s.stopScan(seen)
@@ -165,6 +178,8 @@ class Chip(private val app: Context) : Antenna {
     private val seen = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) {
             val who = r.device.address
+            // First only those close by. Anyone, if that finds nobody.
+            if (nearSince != 0L && r.rssi < CLOSE && System.currentTimeMillis() - nearSince < 6_000) return
             if (!running || (until[who] ?: 0) > System.currentTimeMillis() || !calls.tryAcquire()) return
             until[who] = Long.MAX_VALUE
             thread(name = "call") {

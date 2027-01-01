@@ -57,7 +57,7 @@ fun People() {
                 Say("Crowdhum isn't allowed to use Bluetooth. Without it, only people on the same Wi-Fi can reach you.", color = Coral, modifier = Modifier.padding(16.dp))
                 Act("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
             }
-            if (now.contacts.isEmpty()) Section { Say("Tap + to meet someone. You scan each other's codes, face to face.", 16, Quiet, modifier = Modifier.padding(16.dp)) }
+            if (now.contacts.isEmpty()) Section { Say("Tap + to meet someone. Hold your phones together, or scan a code.", 16, Quiet, modifier = Modifier.padding(16.dp)) }
             if (now.contacts.isNotEmpty()) Section {
                 now.contacts.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -67,7 +67,7 @@ fun People() {
                     }
                 }
             }
-            if (now.contacts.any { !it.reachable }) Say("If someone can't be reached, check that you're both in the same crowd and have scanned each other's codes.", 14, Quiet, modifier = Modifier.padding(horizontal = 16.dp))
+            if (now.contacts.any { !it.reachable }) Say("If someone can't be reached, check that you're both in the same crowd and have added each other.", 14, Quiet, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
     removing?.let { p ->
@@ -175,11 +175,13 @@ fun Passphrase(close: () -> Unit) {
     }
 }
 
-/** Both halves of meeting someone: scan theirs, show yours. */
+private enum class Way { TOGETHER, SCAN, MINE }
+
+/** Ways to meet someone: hold the phones together, scan theirs, show yours. */
 @Composable
 fun Meet(close: () -> Unit) = Full(close) {
     val m = Model
-    var mine by remember { mutableStateOf(Main.demo == "mycode" || Main.demo == "asked") }
+    var way by remember { mutableStateOf(if (Main.demo == "mycode" || Main.demo == "asked") Way.MINE else if (m.highRisk || Main.demo == "scan") Way.SCAN else Way.TOGETHER) }
     var found by remember { mutableStateOf(if (Main.demo == "found") Someone("x", "Liz") else null) }
     // Both are done, unless someone else is waiting.
     var leaving by remember { mutableStateOf(false) }
@@ -189,7 +191,7 @@ fun Meet(close: () -> Unit) = Full(close) {
         found = null
         if (a == Added.ELSEWHERE) return close()
         cheering = !m.highRisk
-        if (a == Added.ASKED) leaving = true else mine = true
+        if (a == Added.ASKED) leaving = true else way = Way.MINE
     }
     val view = LocalView.current
     if (cheering) LaunchedEffect(Unit) {
@@ -199,11 +201,12 @@ fun Meet(close: () -> Unit) = Full(close) {
     }
     if (leaving) LaunchedEffect(Unit) { if (!m.highRisk) delay(1300); leaving = false; if (m.now.asking.isEmpty() && found == null) close() }
     if (m.now.locked) LaunchedEffect(Unit) { close() }
+    LaunchedEffect(m.now.together) { val n = m.now.together; if (n != null) { m.say("You and $n have added each other."); cheering = !m.highRisk; leaving = true } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).background(Panel, RoundedCornerShape(12.dp)).padding(4.dp)) {
-                    for ((t, v) in listOf("Scan" to false, "My code" to true)) Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(if (mine == v) Raised else Panel).clickable { mine = v }.semantics { selected = mine == v }, Alignment.Center) { Say(t, 16, Paper, bold = true) }
+                    for ((t, v) in (if (m.highRisk) listOf<Pair<String, Way>>() else listOf("Together" to Way.TOGETHER)) + listOf("Scan" to Way.SCAN, "My code" to Way.MINE)) Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(if (way == v) Raised else Panel).clickable { way = v }.semantics { selected = way == v }, Alignment.Center) { Say(t, 16, Paper, bold = true) }
                 }
                 Box(Modifier.size(48.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Paper) }
             }
@@ -211,8 +214,9 @@ fun Meet(close: () -> Unit) = Full(close) {
             // Not in high-risk mode, where a buzz should only ever mean danger.
             val a = m.now.asking.firstOrNull()
             if (f != null) Name(f, false, { scanned(it) }) { found = null }
-            else if (a != null) key(a.code) { Name(Someone(a.code, a.name), true, { cheering = !m.highRisk; leaving = true }) { m.go { act { it.turnDown(a.code) } } } }
-            else if (mine) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            else if (a != null) key(a.code) { Name(Someone(a.code, a.name, touched = a.touched), true, { cheering = !m.highRisk; leaving = true }) { m.go { act { it.turnDown(a.code) } } } }
+            else if (way == Way.TOGETHER && !m.highRisk) Together { way = Way.SCAN }
+            else if (way == Way.MINE) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 var card by remember { mutableStateOf<String?>(null) }
                 // A new secret now and then, and at once when the name changes.
                 LaunchedEffect(m.now.myName, m.highRisk) {
@@ -248,8 +252,49 @@ fun Meet(close: () -> Unit) = Full(close) {
 @Composable
 private fun Code(c: String) = Text(spaced(c), color = Paper, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
 
-/** Someone whose code we have. */
-private class Someone(val code: String, val name: String, val ticket: String? = null)
+/** Two phones held next to each other, both on this screen. People compare the pictures, as anyone near could be at the other end. */
+@Composable
+private fun Together(scan: () -> Unit) {
+    val m = Model
+    var slow by remember { mutableStateOf(false) }
+    // The name is part of what we promise them, so start over when it changes.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { m.go { act { it.touch(true) } } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { m.go { act { it.touch(false) } } }
+    LaunchedEffect(m.now.myName) { m.act { it.touch(true) } }
+    DisposableEffect(Unit) { onDispose { m.go { act { it.touch(false) } } } }
+    LaunchedEffect(Unit) { delay(12_000); slow = true }
+    val found = m.now.touching
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 24.dp, bottom = 80.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+        if (found.isEmpty()) {
+            CircularProgressIndicator(Modifier.padding(vertical = 24.dp).size(64.dp), Sky)
+            Say("Hold your phones together", 24, Paper, bold = true)
+            Say("Both of you open this screen. Then the same three pictures show up on both phones.", 16, Quiet)
+            MyName()
+            if (slow) {
+                Say("Nothing yet? Check that Bluetooth is on and you're both in the same crowd. Or scan a code instead.", 15, Quiet)
+                Small("Scan a code") { scan() }
+            }
+        } else {
+            Say(if (found.size == 1) "Same pictures on both phones?" else "Which pictures are on their phone?", 24, Paper, bold = true)
+            found.forEach { t ->
+                key(t.id) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { t.pictures.forEach { Text(it, fontSize = 60.sp) } }
+                        if (t.waiting) Say("Now they tap Same too", 16, Quiet)
+                        else {
+                            Big("Same") { m.go { act { it.same(t.id, true) } } }
+                            Link("Different") { m.go { act { it.same(t.id, false) } } }
+                        }
+                    }
+                }
+            }
+            Say("Look at their screen before you tap. Anyone nearby could be meeting someone too.", 15, Quiet)
+        }
+    }
+}
+
+/** Someone whose code we have. `touched`: not by scanning, both said the pictures are the same. */
+private class Someone(val code: String, val name: String, val ticket: String? = null, val touched: Boolean = false)
 
 /** What we call ourselves. Goes into our code and nowhere else. */
 @Composable
@@ -296,8 +341,8 @@ private fun Name(who: Someone, asking: Boolean, done: (Added) -> Unit, cancel: (
     if (twice) Ask("You already know someone called $name. Is this the same person? They get a new code when they erase Crowdhum, or when it closes without a lock in high-risk mode.",
         "Same person, new code" to { save(true) }, "Someone else, I'll pick another name" to { focus.requestFocus() }) { twice = false }
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-        Say(if (asking) "${who.name.ifEmpty { "Someone" }} scanned your code" else if (who.name.isEmpty()) "What will you call them?" else "Add ${who.name}?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())
-        if (asking) Say("Only add them if you just saw them scan it.", 16, Quiet, modifier = Modifier.fillMaxWidth())
+        Say(if (asking && !who.touched) "${who.name.ifEmpty { "Someone" }} scanned your code" else if (who.name.isEmpty()) "What will you call them?" else "Add ${who.name}?", 24, Paper, bold = true, modifier = Modifier.fillMaxWidth())
+        if (asking && !who.touched) Say("Only add them if you just saw them scan it.", 16, Quiet, modifier = Modifier.fillMaxWidth())
         Field(name, "Nickname, only you see it", Modifier.focusRequester(focus), done = { save() }) { name = it }
         Big("Add them", on = name.isNotBlank(), tap = { save() })
         Link(if (asking) "Don't add them" else "Cancel", tap = cancel)
