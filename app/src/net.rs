@@ -375,13 +375,14 @@ impl Session {
     pub fn film(&mut self, mp4: &[u8], to: Option<Key>, re: Option<Id>) -> Option<usize> { let (sent, out) = self.engine.film(mp4, to, re, now()); self.done(out); sent }
     pub fn photo(&mut self, jpeg: &[u8], to: Option<Key>, re: Option<Id>) -> Option<usize> { let (sent, out) = self.engine.photo(jpeg, to, re, now()); self.done(out); sent }
     /// To anyone in the crowd. False if that's too many in a minute.
-    pub fn post(&mut self, text: String, re: Option<Id>) -> bool { let (ok, out) = self.engine.post_answer(text, re, now()); self.done(out); ok }
+    /// `m`: from `Engine::draft_post`.
+    pub fn publish(&mut self, m: &murmur::Msg, work: &[u8]) -> bool { let (ok, out) = self.engine.publish(m, work, now()); self.done(out); ok }
     /// React to a chat message. 0 takes it back. False if the message is gone.
     pub fn react(&mut self, of: Id, kind: u8) -> bool { let out = self.engine.react(of, kind, now()); out.map(|o| self.done(o)).is_some() }
     /// Point something out on the map to everyone we've met. See `Engine::mark`.
     pub fn mark(&mut self, text: String, square: (i16, i16), jpeg: &[u8]) -> Option<usize> { let (sent, out) = self.engine.mark(text, square, jpeg, now()); self.done(out); sent }
-    /// Point something out on the map to anyone in the crowd. See `Engine::pin`.
-    pub fn pin(&mut self, text: String, square: (i16, i16), jpeg: &[u8]) -> bool { let (ok, out) = self.engine.pin(text, square, jpeg, now()); self.done(out); ok }
+    /// Point something out on the map to anyone in the crowd. `m`: from `Engine::draft_pin`.
+    pub fn publish_pin(&mut self, m: &murmur::Msg, work: &[u8], jpeg: &[u8]) -> bool { let (ok, out) = self.engine.publish_pin(m, work, jpeg, now()); self.done(out); ok }
     pub fn cheer(&mut self, of: Id, kind: u8) -> Result<(), NoCheer> { let out = self.engine.cheer(of, kind, now())?; self.done(out); Ok(()) }
     pub fn shout(&mut self, body: Body) -> Vec<Event> { let out = self.engine.shout(body, now()); self.done(out) }
     /// None if the key is unusable.

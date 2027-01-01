@@ -14,6 +14,8 @@ struct Chat: View {
     @State private var text = ""
     /// About to be sent, to whoever is in front. Never kept for later.
     @State private var shot: Shot?
+    /// Takes a moment for everyone nearby, which keeps spam down.
+    @State private var posting = false
     /// What's typed stays with whom it was for, so it can't go to strangers by mistake.
     @State private var drafts: [To: String] = [:]
     @FocusState private var typing: Bool
@@ -182,7 +184,7 @@ struct Chat: View {
                     if to != .anyone && heard && ear.doing == .nothing { Attach { [was = to] s in if was == to { shot = s } } }
                     Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } }
                 } else {
-                    Button(action: send) { Image(systemName: "arrow.up").font(.subheadline.bold()).frame(width: 32, height: 32).foregroundStyle(Color.onSky).background(Color.sky, in: .circle).frame(width: 44, height: 48).contentShape(.rect) }
+                    Button(action: send) { Group { if posting { ProgressView().tint(.onSky) } else { Image(systemName: "arrow.up").font(.subheadline.bold()) } }.frame(width: 32, height: 32).foregroundStyle(Color.onSky).background(Color.sky, in: .circle).frame(width: 44, height: 48).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
                 }
             }
@@ -323,7 +325,10 @@ struct Chat: View {
         let (t, whom, code, re, pic) = (text, to, person?.code, answered?.id, shot)
         // Whoever it was for just left.
         if case .one = whom, code == nil { return }
+        if posting { return }
+        posting = whom == .anyone
         Task {
+            defer { posting = false }
             var away: UInt32 = 0
             if let pic, whom != .anyone {
                 // Taken away first, so a second tap can't send it twice.
@@ -335,7 +340,8 @@ struct Chat: View {
             if whom == .anyone { guard await model.act({ try $0.post(text: t, re: re) }) != nil else { return } }
             else if words { guard let n = await model.act({ try $0.chat(text: t, to: code, re: pic == nil ? re : nil) }) else { return }; away = n }
             if answering == re { answering = nil }
-            if to == whom { text = "" } else { drafts[whom] = nil }
+            // Unless they went on writing meanwhile.
+            if to == whom { if text == t { text = "" } } else { drafts[whom] = nil }
             // Or it would look as if it wasn't sent.
             if let tag, !tags(in: t).contains(tag) { self.tag = nil }
             reached(away)

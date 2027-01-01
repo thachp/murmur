@@ -688,3 +688,63 @@ fn what_was_saved_before_the_public_chat_still_opens() {
     again.unlock(murmur_app::engine::Private::from_bytes(&e.private_bytes()).unwrap(), now());
     assert_eq!(again.node.key(), k);
 }
+
+#[test]
+fn one_phone_with_many_false_warnings_cannot_hide_someone_elses() {
+    let t = now();
+    let mut me = Engine::new(node());
+    let warn = |hazard, x: i16| node().shout(Body::Warning { hazard, square: (x, 0), note: String::new(), at: t }, t).unwrap();
+    // One phone floods, for everything and for help.
+    let passed: usize = (0..400).map(|i| me.take_from(warn(if i % 2 == 0 { Hazard::Gas } else { Hazard::Help }, i), Some(3), t).send.len()).sum();
+    assert!(passed <= 12, "slowed down: {passed}");
+    assert_eq!(me.node.alerts(t).len(), 6);
+    // Two others bring one each, and each shows up, in place of what the first had too many of.
+    for (phone, x) in [(1, 1001), (2, 1002)] {
+        let real = warn(Hazard::Police, x);
+        assert_eq!(me.take_from(real.clone(), Some(phone), t).send, [real.clone()]);
+        assert!(me.node.alerts(t).iter().any(|a| a.hazard == Some((Hazard::Police, (x, 0)))), "phone {phone}");
+        assert!(me.missing_from(&Default::default(), t).contains(&real));
+    }
+    // It doesn't help to leave and come back.
+    me.left(3);
+    for i in 0..400 { me.take_from(warn(Hazard::Gas, 2000 + i), Some(4), t); }
+    let seen = me.node.alerts(t);
+    assert!([1001, 1002].iter().all(|x| seen.iter().any(|a| a.hazard == Some((Hazard::Police, (*x, 0))))));
+    assert!(me.missing_from(&Default::default(), t).len() <= 300 && me.node.item_ids().count() <= STRANGER_CAP);
+    // And what people we've met say still gets through.
+    let mut friend = node();
+    me.node.met_in_person(friend.key());
+    friend.met_in_person(me.node.key());
+    me.node.turn_keys(t);
+    let key = me.node.announce_key(t).unwrap();
+    for m in friend.open(&key).unwrap() { let _ = friend.receive(&m, t); }
+    let (_, out) = Engine::new(friend).chat("hi".into(), None, t);
+    assert_eq!(me.take_from(out.send[0].clone(), Some(3), t).events.len(), 1);
+}
+
+#[test]
+fn what_everyone_reads_needs_work_and_its_own_envelope() {
+    let t = now();
+    let (mut a, mut b) = (Engine::new(node()), Engine::new(node()));
+    let m = a.draft_post("hello".into(), None, t).unwrap();
+    let work = murmur::work::solve(&m.id());
+    // Without it, with someone else's, and with it.
+    let other = a.draft_post("other".into(), None, t).unwrap();
+    for bad in [murmur::board::seal_post(&m, t), murmur::board::seal_worked(&other, &work, t)] { assert!(b.take_from(bad.unwrap(), Some(1), t).send.is_empty()); }
+    let pin = a.draft_pin("peaches".into(), (1, 1), &[], t).unwrap();
+    assert!(b.take_from(murmur::board::seal_post(&pin, t).unwrap(), Some(1), t).send.is_empty());
+    assert!(b.board.posts().next().is_none() && b.pins.all().next().is_none());
+    let good = murmur::board::seal_worked(&m, &work, t).unwrap();
+    assert_eq!(b.take_from(good.clone(), Some(1), t).send, [good]);
+    assert!(b.board.posts().count() == 1);
+    // Nor can someone we've met slip it in with what's for us.
+    let mut friend = node();
+    b.node.met_in_person(friend.key());
+    friend.met_in_person(b.node.key());
+    b.node.turn_keys(t);
+    for k in friend.open(&b.node.announce_key(t).unwrap()).unwrap() { let _ = friend.receive(&k, t); }
+    let chat = friend.sign(Body::Chat { text: "hi".into(), to: None, at: t });
+    let env = friend.seal_for_one(&b.node.key(), &[chat, other, pin], t).unwrap();
+    assert_eq!(b.take_from(env, Some(1), t).events.len(), 1);
+    assert!(b.board.posts().count() == 1 && b.pins.all().next().is_none());
+}

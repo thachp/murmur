@@ -6,6 +6,7 @@ pub mod photo;
 pub mod pins;
 pub mod film;
 pub mod seal;
+pub mod work;
 use seal::Reader;
 
 use curve25519_dalek::{ristretto::CompressedRistretto, traits::Identity, RistrettoPoint, Scalar};
@@ -358,6 +359,12 @@ pub struct Node {
     holding: HashMap<Id, Msg>,
     seen: HashMap<Id, u64>,
     chats: Vec<Msg>,
+    /// Which phone next to us each item came from. None: one that has left, or before a restart.
+    #[serde(skip)]
+    brought: HashMap<Id, u64>,
+    /// The one bringing something right now.
+    #[serde(skip)]
+    bringing: Option<u64>,
 }
 
 impl Node {
@@ -366,7 +373,7 @@ impl Node {
     pub fn random(policy: Policy) -> Self { Self::new(SigningKey::from_bytes(&rand::random()), policy) }
     pub fn new(sk: SigningKey, policy: Policy) -> Self {
         Node { sk: Box::new(sk), policy, direct: HashSet::new(), reading: vec![], fresh: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
-            backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new(), chats: vec![] }
+            backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new(), chats: vec![], brought: HashMap::new(), bringing: None }
     }
     /// The same person who knows the same people, and nothing else: for one more crowd.
     #[inline(never)]
@@ -475,8 +482,15 @@ impl Node {
         }
         // Only warnings may be public, and messages meant to be, one at a time.
         let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
-        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. }, .. }]) || m.iter().all(|m| matches!(m.body, Body::Warning { .. })))
+        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. } | Body::Warning { .. }, .. }]))
     }
+    /// Meant for anyone in the crowd. Nothing else may come in an envelope of that kind, nor this in any other.
+    /// Whether whoever wrote `m`, which came in this public envelope, did the work for it.
+    pub fn worked(env: &[u8], m: &Msg) -> bool {
+        let Some(b) = seal::open(env, [seal::hash("murmur/public/v0", &[])]) else { return false };
+        postcard::take_from_bytes::<Vec<Msg>>(&b).is_ok_and(|(_, rest)| work::solved(&m.id(), rest))
+    }
+    pub fn is_public(env: &[u8]) -> bool { seal::open(env, [seal::hash("murmur/public/v0", &[])]).is_some() }
 
     pub fn trusts(&self, k: &Key) -> bool {
         *k == self.key() || self.direct.contains(k)
@@ -545,7 +559,16 @@ impl Node {
         self.purge(now);
         let mut ids: Vec<Id> = self.items.keys().copied().collect();
         let help = |id: &Id| matches!(self.items[id].body, Body::Warning { hazard: Hazard::Help, .. });
-        ids.sort_by_key(|id| (!self.confirmed.contains(id), !self.trusts(&self.items[id].author), !help(id), self.arrival[id]));
+        ids.sort_by_key(|id| self.arrival[id]);
+        // Strangers' take turns by the phone that brought them: the first from each, then the second. So one
+        // phone with many can't keep what others bring off the screen.
+        let (mut turns, mut turn) = (HashMap::new(), HashMap::new());
+        for id in ids.iter().filter(|id| !self.confirmed.contains(*id) && !self.trusts(&self.items[*id].author)) {
+            let n: &mut usize = turns.entry((help(id), self.brought.get(id))).or_default();
+            turn.insert(*id, *n);
+            *n += 1;
+        }
+        ids.sort_by_key(|id| (!self.confirmed.contains(id), !self.trusts(&self.items[id].author), !help(id), turn.get(id).copied(), self.arrival[id]));
         let (mut out, mut places, mut grey, mut calls) = (vec![], HashSet::new(), 0, 0);
         for id in ids {
             let m = &self.items[&id];
@@ -582,13 +605,20 @@ impl Node {
     fn had(&self, id: &Id, m: &Msg, now: u64) -> bool {
         self.seen.get(id).is_some_and(|e| *e > now) && !(matches!(m.body, Body::Fresh { .. }) && !self.reachable(&m.author, now))
     }
-    pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> {
+    pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> { self.receive_from(m, None, now) }
+    /// `from`: the phone next to us that brought it, so one that brings many can't take the place of others.
+    pub fn receive_from(&mut self, m: &Msg, from: Option<u64>, now: u64) -> Result<Received, Reject> {
         if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) || m.body.chat().is_some_and(|c| c.0.len() > MAX_CHAT) { return Err(Reject::TooLong); }
         let id = m.id();
         if self.had(&id, m, now) { return Err(Reject::Duplicate); }
         if !m.valid() { return Err(Reject::BadSignature); }
-        self.accept_verified(id, m, now)
+        self.bringing = from;
+        let got = self.accept_verified(id, m, now);
+        self.bringing = None;
+        got
     }
+    /// This phone is gone. All who left share one place, so coming back again and again gains nothing.
+    pub fn left(&mut self, from: u64) { self.brought.retain(|_, f| *f != from); }
 
     /// `receive` minus the signature check. Only for the simulator, which
     /// checks each message once instead of once per simulated phone.
@@ -706,15 +736,30 @@ impl Node {
     fn admit(&mut self, id: Id, m: &Msg, now: u64, expires: u64, stranger: bool) -> Result<(), Reject> {
         if expires <= now { return Err(Reject::Expired); }
         if stranger && self.items.values().filter(|i| !self.trusts(&i.author)).count() >= STRANGER_CAP {
-            return Err(Reject::Full);
+            self.make_room()?;
         }
         self.items.insert(id, m.clone());
+        if let Some(f) = self.bringing { self.brought.insert(id, f); }
         self.arrival.insert(id, self.next_arrival);
         self.next_arrival += 1;
         let b = self.backing.entry(id).or_insert(Backing {
             witnesses: HashSet::new(), echoes: HashSet::new(), expires });
         b.expires = expires;
         b.witnesses.insert(m.author);
+        Ok(())
+    }
+
+    /// The phone that brought most from strangers loses the last of it, unless that's the one bringing this.
+    fn make_room(&mut self) -> Result<(), Reject> {
+        let mut theirs: Vec<Id> = self.items.iter().filter(|(id, i)| !self.trusts(&i.author) && !self.confirmed.contains(*id)).map(|(id, _)| *id).collect();
+        theirs.sort_by_key(|id| self.arrival[id]);
+        let by = |id: &Id| self.brought.get(id).copied();
+        let most = board::loudest(theirs.iter().map(by)).filter(|p| *p != self.bringing).ok_or(Reject::Full)?;
+        let last = *theirs.iter().rev().find(|id| by(id) == most).ok_or(Reject::Full)?;
+        self.arrival.remove(&last);
+        self.brought.remove(&last);
+        self.items.remove(&last);
+        self.backing.remove(&last);
         Ok(())
     }
 
@@ -741,6 +786,7 @@ impl Node {
         let live = &self.backing;
         self.items.retain(|id, _| live.contains_key(id));
         self.arrival.retain(|id, _| live.contains_key(id));
+        self.brought.retain(|id, _| live.contains_key(id));
         self.confirmed.retain(|id| live.contains_key(id));
         self.spots.retain(|id, _| live.contains_key(id));
         self.pieces.retain(|id, _| live.contains_key(id));

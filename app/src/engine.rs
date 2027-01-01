@@ -1,6 +1,6 @@
 //! Glue between the rules (`murmur::Node`) and any transport. Only sealed
 //! envelopes go in and out. Everyone carries envelopes for others, readable or not.
-use murmur::{board::{loudest, seal_post, Board}, film, photo::{fingerprint, Album, MAX_PIECES, PIECE}, pins::{Pins, Took, MAX_PIN_PIECES}, react::{self, Reacts}, seal::{self, CARRY_FOR}, *};
+use murmur::{board::{loudest, seal_post, seal_worked, Board}, film, photo::{fingerprint, Album, MAX_PIECES, PIECE}, pins::{Pins, Took, MAX_PIN_PIECES}, react::{self, Reacts}, seal::{self, CARRY_FOR}, *};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -14,6 +14,8 @@ const ANNOUNCE: u64 = CARRY_FOR / 2;
 
 /// Room for public messages, apart from the rest so they can't crowd out a warning.
 const POSTS_CARRIED: usize = 150;
+/// The same for warnings to everyone.
+const SHOUTS_CARRIED: usize = 300;
 /// Public messages from one phone next to us, passed on the moment they come in: this many
 /// at once, then one every two seconds. The others wait for the next time phones compare what they have.
 const POSTS_AT_ONCE: f64 = 10.0;
@@ -68,16 +70,16 @@ pub enum NoCheer { Gone, Old, TooFast }
 #[derive(Default)]
 pub struct Out { pub send: Vec<Envelope>, pub events: Vec<Event> }
 
-/// `from`: the phone that brought it, if known and still here. Only kept for public messages.
+/// `from`: the phone that brought it, if known and still here. Only kept for what's public.
 /// `piece`: part of a photo, as far as we can tell.
 /// `post`: public. `cheer`: of that, a reaction. With `piece`, part of the photo on a pin. Each of these has its own small
-/// space, behind everything else.
-struct Carried { env: Envelope, until: u64, read: bool, post: bool, cheer: bool, piece: bool, from: Option<u64> }
+/// space, behind everything else. `shout`: a warning to everyone, with a space of its own, ahead of most.
+struct Carried { shout: bool, env: Envelope, until: u64, read: bool, post: bool, cheer: bool, piece: bool, from: Option<u64> }
 
-impl Carried { fn lane(&self) -> Option<Lane> { self.post.then_some(if self.cheer { Lane::Cheer } else if self.piece { Lane::Piece } else { Lane::Say }) } }
+impl Carried { fn lane(&self) -> Option<Lane> { if self.shout { return Some(Lane::Shout); } self.post.then_some(if self.cheer { Lane::Cheer } else if self.piece { Lane::Piece } else { Lane::Say }) } }
 /// Kinds of public things, each with its own space and pace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Lane { Say, Cheer, Piece }
+enum Lane { Say, Cheer, Piece, Shout }
 
 pub struct Engine {
     pub node: Node,
@@ -149,6 +151,9 @@ struct PrivateRef<'a> { node: &'a Node, open: &'a HashSet<Id>, mine: &'a HashMap
 const MAX_OFFERS: usize = 8;
 fn meeting(secret: &[u8; 16]) -> [u8; 32] { seal::hash("murmur/meet/v0", &[secret]) }
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
+
+/// Only in an envelope anyone can open, where the limits are.
+fn public(m: &Msg) -> bool { matches!(m.body, Body::Post { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. }) }
 
 fn is_plan(node: &Node, id: &Id) -> bool { node.item(id).is_some_and(|m| matches!(m.body, Body::Proposal { .. })) }
 
@@ -239,20 +244,20 @@ impl Engine {
         if self.carry.contains_key(&id) || self.away.contains_key(&id) { return out; }
         let Some(until) = seal::carry_until(&env, now) else { return out };
         if let Some(m) = self.asked(&env, now) {
-            if self.carry.values().filter(|c| !c.post).count() < CARRY_CAP { self.carry.insert(id, Carried { env: env.clone(), until, read: true, post: false, cheer: false, piece: false, from: None }); }
+            if self.carry.values().filter(|c| c.lane().is_none()).count() < CARRY_CAP { self.carry.insert(id, Carried { env: env.clone(), until, read: true, shout: false, post: false, cheer: false, piece: false, from: None }); }
             if let Body::Met { name, .. } = m.body { out.events.push(Event::Asks(m.author, name)); }
             out.send.push(env);
             return out;
         }
         let inside = self.node.open(&env);
         if let Some([m @ Msg { body: Body::Post { .. }, .. }]) = inside.as_deref() {
-            if !self.board.receive_from(m, from, now) { self.turn_away(id, until); return out; }
+            if !Node::worked(&env, m) || !self.board.receive_from(m, from, now) { self.turn_away(id, until); return out; }
             self.carry_post(id, env.clone(), from, until, Lane::Say);
             if self.may_pass(from, Lane::Say, now) { out.send.push(env); }
             return out;
         }
         if let Some([m @ Msg { body: Body::Pin { .. }, .. }]) = inside.as_deref() {
-            if !self.pins.receive_from(m, from, now) { self.turn_away(id, until); return out; }
+            if !Node::worked(&env, m) || !self.pins.receive_from(m, from, now) { self.turn_away(id, until); return out; }
             self.carry_post(id, env.clone(), from, until, Lane::Say);
             if self.may_pass(from, Lane::Say, now) { out.send.push(env); }
             return out;
@@ -274,14 +279,33 @@ impl Engine {
             if self.may_pass(from, Lane::Cheer, now) { out.send.push(env); }
             return out;
         }
+        if let (Some([m @ Msg { body: Body::Warning { .. }, .. }]), true) = (inside.as_deref(), Node::is_public(&env)) {
+            let m = m.clone();
+            if !self.carry_shout(id, env.clone(), from, until) { self.turn_away(id, until); return out; }
+            if self.may_pass(from, Lane::Shout, now) { out.send.push(env); }
+            self.read_from(m, from, now, &mut out);
+            self.catch_up(now, &mut out);
+            return out;
+        }
         let read = inside.is_some();
-        if self.carry.values().filter(|c| !c.post).count() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
+        if self.carry.values().filter(|c| c.lane().is_none()).count() >= if read { CARRY_CAP } else { CARRY_CAP - READABLE_ROOM } { return out; }
         let piece = matches!(inside.as_deref(), Some([Msg { body: Body::Part { .. }, .. }]));
-        self.carry.insert(id, Carried { env: env.clone(), until, read, post: false, cheer: false, piece, from: None });
+        self.carry.insert(id, Carried { env: env.clone(), until, read, shout: false, post: false, cheer: false, piece, from: None });
         out.send.push(env);
-        for m in inside.unwrap_or_default() { self.read(m, now, &mut out); }
+        for m in inside.unwrap_or_default().into_iter().filter(|m| !public(m)) { self.read(m, now, &mut out); }
         self.catch_up(now, &mut out);
         out
+    }
+    /// False if there's no room: the phone that brings it has brought most already.
+    fn carry_shout(&mut self, id: Id, env: Envelope, from: Option<u64>, until: u64) -> bool {
+        let all = || self.carry.iter().filter(|(_, c)| c.shout);
+        if all().count() >= SHOUTS_CARRIED {
+            let phone = loudest(all().map(|(_, c)| c.from));
+            if phone == Some(from) { return false; }
+            if let Some((old, t)) = all().filter(|(_, c)| Some(c.from) == phone).map(|(id, c)| (*id, c.until)).max_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
+        }
+        self.carry.insert(id, Carried { env, until, read: true, shout: true, post: false, cheer: false, piece: false, from });
+        true
     }
 
     fn turn_away(&mut self, id: Id, until: u64) { if self.away.len() < TURNED_AWAY { self.away.insert(id, until); } }
@@ -290,6 +314,7 @@ impl Engine {
         self.board.left(from);
         self.cheers.left(from);
         self.pins.left(from);
+        self.node.left(from);
         for c in self.carry.values_mut() { if c.from == Some(from) { c.from = None; } }
         self.pace.retain(|(f, _), _| *f != Some(from));
     }
@@ -299,7 +324,7 @@ impl Engine {
             let phone = loudest(self.carry.values().filter(|c| c.lane() == Some(lane)).map(|c| c.from));
             if let Some((old, t)) = self.carry.iter().filter(|(_, c)| c.lane() == Some(lane) && Some(c.from) == phone).map(|(id, c)| (*id, c.until)).min_by_key(|(_, t)| *t) { self.carry.remove(&old); self.turn_away(old, t); }
         }
-        self.carry.insert(id, Carried { env, until, read: true, post: true, cheer: lane == Lane::Cheer, piece: lane == Lane::Piece, from });
+        self.carry.insert(id, Carried { env, until, read: true, shout: false, post: true, cheer: lane == Lane::Cheer, piece: lane == Lane::Piece, from });
     }
     fn may_pass(&mut self, from: Option<u64>, lane: Lane, now: u64) -> bool {
         let from = (from, lane);
@@ -310,7 +335,8 @@ impl Engine {
         ok
     }
 
-    fn read(&mut self, m: Msg, now: u64, out: &mut Out) {
+    fn read(&mut self, m: Msg, now: u64, out: &mut Out) { self.read_from(m, None, now, out) }
+    fn read_from(&mut self, m: Msg, from: Option<u64>, now: u64, out: &mut Out) {
         if matches!(m.body, Body::Post { .. }) { self.board.receive(&m, now); return; }
         if matches!(m.body, Body::Pin { .. }) { self.pins.receive_from(&m, None, now); return; }
         if matches!(m.body, Body::PinPart { .. }) { self.pins.piece(&m); return; }
@@ -343,7 +369,7 @@ impl Engine {
             return;
         }
         let id = m.id();
-        match self.node.receive(&m, now) {
+        match self.node.receive_from(&m, from, now) {
             Ok(got) => {
                 if let Some(k) = got.back { return self.fill_in(k, now, out); }
                 if let Some(p) = got.holding { return out.events.push(Event::Holding(p)); }
@@ -428,7 +454,7 @@ impl Engine {
     fn launch(&mut self, env: Envelope, now: u64, out: &mut Out) { self.launch_as(env, false, now, out) }
     fn launch_as(&mut self, env: Envelope, piece: bool, now: u64, out: &mut Out) {
         if let Some(until) = seal::carry_until(&env, now) {
-            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, post: false, cheer: false, piece, from: None });
+            self.carry.insert(env_id(&env), Carried { env: env.clone(), until, read: true, shout: false, post: false, cheer: false, piece, from: None });
             out.send.push(env);
         }
     }
@@ -441,14 +467,14 @@ impl Engine {
     }
     fn reread(&mut self, now: u64, out: &mut Out) {
         loop {
-            let mut found: Vec<(Id, Vec<Msg>)> = self.carry.iter().filter(|(_, c)| !c.read)
-                .filter_map(|(id, c)| Some((*id, self.node.open(&c.env)?))).collect();
+            let mut found: Vec<(Id, Option<u64>, Vec<Msg>)> = self.carry.iter().filter(|(_, c)| !c.read)
+                .filter_map(|(id, c)| Some((*id, c.from, self.node.open(&c.env)?.into_iter().filter(|m| c.lane().is_some() || !public(m)).collect()))).collect();
             if found.is_empty() { return; }
             // A pin before the photo that belongs to it.
-            found.sort_by_key(|(_, m)| matches!(m[..], [Msg { body: Body::PinPart { .. }, .. }]));
-            for (id, msgs) in found {
+            found.sort_by_key(|(_, _, m)| matches!(m[..], [Msg { body: Body::PinPart { .. }, .. }]));
+            for (id, from, msgs) in found {
                 if let Some(c) = self.carry.get_mut(&id) { c.read = true; }
-                for m in msgs { self.read(m, now, out); }
+                for m in msgs { self.read_from(m, from, now, out); }
             }
         }
     }
@@ -523,11 +549,15 @@ impl Engine {
     /// Say something anyone in the crowd can read. Not linked to us. False if that's too many in a minute.
     pub fn post(&mut self, text: String, now: u64) -> (bool, Out) { self.post_answer(text, None, now) }
     pub fn post_answer(&mut self, text: String, re: Option<Id>, now: u64) -> (bool, Out) {
+        match self.draft_post(text, re, now) { Some(m) => self.publish(&m, &work::solve(&m.id()), now), None => (false, Out::default()) }
+    }
+    /// The same in two steps, to do the work in between somewhere else, as it takes a while: see `work::solve`.
+    pub fn draft_post(&mut self, text: String, re: Option<Id>, now: u64) -> Option<Msg> { self.board.answer(text, re, now) }
+    pub fn publish(&mut self, m: &Msg, work: &[u8], now: u64) -> (bool, Out) {
         let mut out = Out::default();
-        let Some(m) = self.board.answer(text, re, now) else { return (false, out) };
-        let Some(env) = seal_post(&m, now) else { return (false, out) };
+        let Some(env) = seal_worked(m, work, now) else { return (false, out) };
         let Some(until) = seal::carry_until(&env, now) else { return (false, out) };
-        if !self.board.receive_from(&m, Some(OURS), now) { return (false, out); }
+        if !self.board.receive_from(m, Some(OURS), now) { return (false, out); }
         self.carry_post(env_id(&env), env.clone(), Some(OURS), until, Lane::Say);
         out.send.push(env);
         (true, out)
@@ -535,13 +565,19 @@ impl Engine {
     /// Point something out on the map to anyone in the crowd. Not linked to us. `jpeg` must have been through `photo::strip`
     /// and be at most `MAX_PIN_PHOTO` long. False if that's too many in a minute, or the last one is still on its way.
     pub fn pin(&mut self, text: String, square: (i16, i16), jpeg: &[u8], now: u64) -> (bool, Out) {
-        let mut out = Out::default();
+        match self.draft_pin(text, square, jpeg, now) { Some(m) => self.publish_pin(&m, &work::solve(&m.id()), jpeg, now), None => (false, Out::default()) }
+    }
+    /// In two steps, like `draft_post`.
+    pub fn draft_pin(&mut self, text: String, square: (i16, i16), jpeg: &[u8], now: u64) -> Option<Msg> {
         let pieces = jpeg.len().div_ceil(PIECE);
-        if pieces > MAX_PIN_PIECES || !self.pinning.is_empty() { return (false, out); }
-        let m = self.board.sign(Body::Pin { text, square, at: now, pieces: pieces as u8, print: fingerprint(jpeg) }, now);
+        if pieces > MAX_PIN_PIECES || !self.pinning.is_empty() { return None; }
+        Some(self.board.sign(Body::Pin { text, square, at: now, pieces: pieces as u8, print: fingerprint(jpeg) }, now))
+    }
+    pub fn publish_pin(&mut self, m: &Msg, work: &[u8], jpeg: &[u8], now: u64) -> (bool, Out) {
+        let mut out = Out::default();
         let pin = m.id();
-        let Some((env, until)) = seal_post(&m, now).and_then(|e| { let t = seal::carry_until(&e, now)?; Some((e, t)) }) else { return (false, out) };
-        if !self.pins.receive_from(&m, Some(OURS), now) { return (false, out); }
+        let Some((env, until)) = seal_worked(m, work, now).and_then(|e| { let t = seal::carry_until(&e, now)?; Some((e, t)) }) else { return (false, out) };
+        if !self.pins.receive_from(m, Some(OURS), now) { return (false, out); }
         self.carry_post(env_id(&env), env.clone(), Some(OURS), until, Lane::Say);
         out.send.push(env);
         for (n, d) in jpeg.chunks(PIECE).enumerate() {

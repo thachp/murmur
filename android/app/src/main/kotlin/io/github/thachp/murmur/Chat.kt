@@ -155,8 +155,10 @@ fun Chat() {
     Guiding(meeting)
     if (meeting) Ask(if (person == null) "Send exactly where you are to everyone you've met here?" else "Send exactly where you are to ${person.name}?", "Send it" to { Model.here?.let { quickly("", uniffi.murmur_phone.Place(it.latitude, it.longitude)) } }) { meeting = false }
     going?.let { ToSpot(it) { going = null } }
+    // Takes a moment for everyone nearby, which keeps spam down.
+    var posting by remember { mutableStateOf(false) }
     fun send() {
-        if (!ready) return
+        if (!ready || posting) return
         val (t, whom) = text to to
         val re = answered?.id
         val pic = shot
@@ -165,9 +167,10 @@ fun Chat() {
         Model.go {
             var away = 0u
             if (pic != null && whom != To.Anyone) away = act { val who = (whom as? To.One)?.code; if (pic.video) it.sendVideo(pic.file, who, re) else it.sendPhoto(pic.file, who, re) } ?: run { if (to == whom) shot = pic; return@go }
-            if (t.isNotBlank()) away = if (whom == To.Anyone) { act { it.post(t, re) } ?: return@go; 0u } else act { it.chat(t, (whom as? To.One)?.code, if (pic == null) re else null) } ?: return@go
+            if (t.isNotBlank()) away = if (whom == To.Anyone) { posting = true; try { act { it.post(t, re) } ?: return@go } finally { posting = false }; 0u } else act { it.chat(t, (whom as? To.One)?.code, if (pic == null) re else null) } ?: return@go
             if (answering == re) answering = null
-            if (to == whom) text = "" else drafts.remove(whom)
+            // Unless they went on writing meanwhile.
+            if (to == whom) { if (text == t) text = "" } else drafts.remove(whom)
             // Or it would look as if it wasn't sent.
             if (tag != null && tag !in tags(t)) tag = null
             reached(away)
@@ -250,7 +253,7 @@ fun Chat() {
                 if (to != To.Anyone && heard && quiet) Attach { if (was == to) shot = it }
                 Microphone(ear, heard) { if (was == to) text = it }
             } else Box(Modifier.size(44.dp, 50.dp).alpha(if (ready) 1f else 0.4f).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) {
-                Box(Modifier.size(32.dp).background(Sky, CircleShape), Alignment.Center) { Icon(Icons.Filled.ArrowUpward, null, Modifier.size(20.dp), OnSky) }
+                Box(Modifier.size(32.dp).background(Sky, CircleShape), Alignment.Center) { if (posting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), OnSky, 2.dp) else Icon(Icons.Filled.ArrowUpward, null, Modifier.size(20.dp), OnSky) }
             }
         }
     }

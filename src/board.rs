@@ -99,9 +99,11 @@ pub fn loudest<T: std::hash::Hash + Eq + Copy>(all: impl Iterator<Item = T> + Cl
 }
 fn time(m: &Msg) -> u64 { match m.body { Body::Post { at, .. } => at, _ => 0 } }
 /// Anyone in the crowd can open it.
-pub fn seal_post(m: &Msg, now: u64) -> Option<Vec<u8>> {
+pub fn seal_post(m: &Msg, now: u64) -> Option<Vec<u8>> { seal_worked(m, &[], now) }
+/// `work`: see `work`. It comes after the message, where versions from before it don't look.
+pub fn seal_worked(m: &Msg, work: &[u8], now: u64) -> Option<Vec<u8>> {
     if !matches!(m.body, Body::Post { .. } | Body::Pin { .. } | Body::PinPart { .. }) { return None; }
-    seal::seal(&postcard::to_stdvec(std::slice::from_ref(m)).ok()?, &[seal::Reader::Secret(seal::hash("murmur/public/v0", &[]))], now)
+    seal::seal(&[&postcard::to_stdvec(std::slice::from_ref(m)).ok()?[..], work].concat(), &[seal::Reader::Secret(seal::hash("murmur/public/v0", &[]))], now)
 }
 
 /// A stretch of text, and the hashtag it is, if it is one: in small letters and without the #.

@@ -117,6 +117,8 @@ The code is in `app/`; the rules in `src/` know nothing about networking.
   They show only a fixed hazard type and map square. The free-text note stays
   hidden until confirmed, so it can't be used to smuggle in "run to X". At most 3
   show at once, contacts' warnings first.
+- **Strangers' unconfirmed warnings take turns by the phone next to you that brought them**: the first from each, then the
+  second. So one phone sending many false ones can't keep someone else's off the screen, or fill up the phones around.
 - **"Go here" messages** are invisible until confirmed.
 - **Echoes:** when your phone confirms something, it tells people who trust you,
   so confirmation can travel from group to group.
@@ -301,6 +303,9 @@ any, but your phone still passes them on for others, and warnings reach you as a
 - Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with Crowdhum.
 - Your messages there aren't tied to you. They're signed with a passing key, shown to others as
   a name like "Guest K7QJ", that changes after 3 hours. Nobody can choose their name, so nobody can pose as a friend.
+- Before a public message or a pin for everyone goes out, the phone solves a small puzzle, for about a second. Others ignore
+  what comes without it. Someone who sends thousands pays for each, whatever names they use. A strong computer is
+  much faster at it than a phone, so this slows spam down rather than stopping it. Warnings never wait for a puzzle.
 - One name can write 5 messages a minute, and you can hide a name. When space runs out, the phone next to
   you that brought the most makes room first, however many names it uses. Public messages have their
   own small space on each phone and go last, so they can't hold up warnings.

@@ -397,6 +397,8 @@ struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key,
 /// One of the other crowds.
 #[derive(Serialize, Deserialize)]
 struct KeptRoom { private: Vec<u8>, crowd: Option<String>, name: String, since: u64, backed: HashSet<Id>, seen: HashMap<Id, u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id> }
+/// A pin that's out, with how many can't get it yet, or one for everyone that still needs its work done.
+enum Pinning { Sent(u32), Draft(u32, Box<Msg>, Vec<u8>) }
 /// Where the car is.
 #[derive(Clone, Serialize, Deserialize)]
 struct Spot { place: Option<(f64, f64)>, note: String, at: u64, photo: Option<Vec<u8>> }
@@ -700,13 +702,16 @@ impl App {
         self.parked = Some(Spot { place: Some((p.lat, p.lon)), note: note.chars().take(MAX_SPOT).collect(), at, photo });
         Ok(())
     }
-    fn post(&mut self, text: &str, re: Option<Id>) -> Result<(), Oops> {
+    /// The crowd it's for comes with it, as we may have moved on by the time the work is done.
+    fn draft_post(&mut self, text: &str, re: Option<Id>) -> Result<(u32, Msg), Oops> {
         let text = text.trim();
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
-        if self.here.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
+        match self.here.s.engine.draft_post(text.into(), re, now()) { Some(m) => Ok((self.here.id(), m)), None => oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
     }
-    fn pin(&mut self, text: &str, at: Square, jpeg: Option<Vec<u8>>, everyone: bool) -> Result<u32, Oops> {
+    fn still_in(&self, crowd: u32) -> Result<(), Oops> { if self.here.id() == crowd { Ok(()) } else { oops("You moved to another crowd, so that wasn't sent.") } }
+    /// Sent, if it's for people we've met. Otherwise what still needs work, and where it goes.
+    fn pin(&mut self, text: &str, at: Square, jpeg: Option<Vec<u8>>, everyone: bool) -> Result<Pinning, Oops> {
         let most = if everyone { pins::MAX_PIN_PHOTO } else { photo::MAX_PHOTO };
         let text = text.trim();
         if text.is_empty() && jpeg.is_none() { return oops("Add a photo or a few words."); }
@@ -714,9 +719,9 @@ impl App {
         let jpeg = match jpeg { None => vec![], Some(p) => match photo::strip(&p) { None => return oops("That photo can't be used. Try another."), Some(p) if p.len() > most => return oops("That photo is too big to send."), Some(p) => p } };
         if !everyone {
             if !jpeg.is_empty() && self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
-            return match self.here.s.mark(text.into(), (at.x, at.y), &jpeg) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") };
+            return match self.here.s.mark(text.into(), (at.x, at.y), &jpeg) { Some(away) => Ok(Pinning::Sent(away as u32)), None => oops("Meet someone first, or nobody will get this.") };
         }
-        if self.here.s.pin(text.into(), (at.x, at.y), &jpeg) { Ok(0) } else { oops("Your last pin is still on its way. Try again in a minute.") }
+        if let Some(m) = self.here.s.engine.draft_pin(text.into(), (at.x, at.y), &jpeg, now()) { Ok(Pinning::Draft(self.here.id(), Box::new(m), jpeg)) } else { oops("Your last pin is still on its way. Try again in a minute.") }
     }
     /// Both of us saw the same pictures. Their name is theirs to choose, so it mustn't replace anyone.
     fn touched(&mut self, k: Key, name: String) {
@@ -1206,7 +1211,12 @@ impl Phone {
     /// Keep the spot in this message as ours.
     pub fn keep_parked(&self, id: String) -> Result<(), Oops> { self.act(move |a| { a.keep_parked(&id)?; a.changed = true; a.save(); Ok(()) }) }
     /// To anyone in the crowd, met or not. Not signed by us.
-    pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> { self.send(move |a| a.post(&text, re.as_deref().and_then(key))) }
+    pub fn post(&self, text: String, re: Option<String>) -> Result<(), Oops> {
+        let (crowd, m) = self.send(move |a| a.draft_post(&text, re.as_deref().and_then(key)))?;
+        // Here, so the crowd goes on meanwhile.
+        let work = work::solve(&m.id());
+        self.send(move |a| { a.still_in(crowd)?; if a.here.s.publish(&m, &work) { Ok(()) } else { oops("That didn't go out. Try again in a minute.") } })
+    }
     /// React to a message or a plan with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
     pub fn react(&self, id: String, face: Option<String>) -> Result<(), Oops> { self.send(move |a| a.react(&id, face)) }
     /// Stop showing public messages from whoever wrote this one.
@@ -1214,7 +1224,11 @@ impl Phone {
     /// Point something out in a map square to everyone we've met, sealed, with our name. Returns how many of them can't get it
     /// yet. `everyone`: to anyone in the crowd instead, met or not, without our name. It can't be taken back, and it's gone after
     /// 3 hours. `jpeg`: at most `max_photo()` bytes, or `max_pin_photo()` for everyone; anything else in the file is removed.
-    pub fn pin(&self, text: String, at: Square, jpeg: Option<Vec<u8>>, everyone: bool) -> Result<u32, Oops> { self.send(move |a| a.pin(&text, at, jpeg, everyone)) }
+    pub fn pin(&self, text: String, at: Square, jpeg: Option<Vec<u8>>, everyone: bool) -> Result<u32, Oops> {
+        let (crowd, m, jpeg) = match self.send(move |a| a.pin(&text, at, jpeg, everyone))? { Pinning::Sent(away) => return Ok(away), Pinning::Draft(c, m, j) => (c, m, j) };
+        let work = work::solve(&m.id());
+        self.send(move |a| { a.still_in(crowd)?; if a.here.s.publish_pin(&m, &work, &jpeg) { Ok(0) } else { oops("That didn't go out. Try again in a minute.") } })
+    }
     /// The photo with it, or None while it isn't all here.
     pub fn pin_photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.act(move |a| Ok(key(&id).and_then(|i| a.here.s.engine.pins.photo(&i)).or_else(|| a.photo(&id)))) }
     /// Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too. Not for people we've met.
