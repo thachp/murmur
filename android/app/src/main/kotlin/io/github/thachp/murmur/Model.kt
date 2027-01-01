@@ -135,6 +135,10 @@ object Model {
     // One at a time, off the screen's thread; some calls take up to a second.
     private val work = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private var phone: Phone? = null
+    /** Trying it alone, with pretend friends. Nobody else is reached, and nothing is kept. */
+    var trial by mutableStateOf<uniffi.murmur_phone.Trial?>(null)
+        private set
+    private var before = false to false
     private var chip: Chip? = null
 
     fun open(c: Context) {
@@ -187,6 +191,40 @@ object Model {
             up(c)
         } catch (e: Exception) { tell(e) }
         starting = false
+    }
+    fun tryAlone() = main.launch {
+        if (phone != null || starting) return@launch
+        starting = true
+        try {
+            val t = withContext(work) { uniffi.murmur_phone.Trial.start(Eyes) }
+            before = publicOn to highRisk
+            phone = t.phone()
+            trial = t
+            nearby = false
+            tab = Tab.CHAT
+            running = true
+        } catch (e: Exception) { tell(e) }
+        starting = false
+    }
+    /** Back to the start, as if it never happened. */
+    suspend fun endTrial() {
+        val t = trial ?: return
+        withContext(work) { t.end() }
+        if (trial == null) return
+        running = false
+        trial = null
+        phone = null
+        now = nothing
+        pinOpen = null
+        seen.clear()
+        // There was no lock yet, or there'd be a real crowd to open.
+        Safe.dropKey(app)
+        phoneLocked = false
+        publicOn = before.first
+        highRisk = before.second
+        settings.edit().putBoolean("publicOn", publicOn).putBoolean("highRisk", highRisk).apply()
+        note = null
+        app.getSystemService(NotificationManager::class.java).cancelAll()
     }
     private fun up(c: Chip) {
         chip = c
@@ -286,6 +324,7 @@ object Model {
     }
     /** Erase everything and close. Ending the app also clears what the screens held in memory. */
     fun wipe() {
+        if (trial != null) { go { endTrial(); say("The demo is over. In your own crowd, this erases everything and closes Crowdhum.") }; return }
         now = nothing
         Thread {
             // In case the core is busy, leave anyway.

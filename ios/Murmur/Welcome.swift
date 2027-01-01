@@ -28,6 +28,7 @@ struct Welcome: View {
                     Button("Join with a crowd code") { joining = true }.buttonStyle(model.highRisk ? Big() : Big(fill: .raised, text: .paper))
                     Button("Start a new crowd") { go(newCrowdCode()) }.buttonStyle(Big(fill: .raised, text: .paper))
                     if model.highRisk { Button("Open crowd, visible to anyone with Crowdhum") { go(nil) }.font(.subheadline).frame(minHeight: 44) }
+                    if !model.highRisk { Button("Try it alone, with pretend friends") { Task { await model.tryAlone() } }.foregroundStyle(Color.sky).frame(minHeight: 44) }
                     Stepper(value: $need, in: 2...6) {
                         VStack(alignment: .leading) { Text("\(need) people to confirm a warning") }
                     }

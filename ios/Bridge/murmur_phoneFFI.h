@@ -821,6 +821,36 @@ RustBuffer uniffi_murmur_phone_fn_method_call_read(uint64_t ptr, RustCallStatus 
 RustBuffer uniffi_murmur_phone_fn_method_call_strength(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_TRIAL
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_TRIAL
+uint64_t uniffi_murmur_phone_fn_clone_trial(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FREE_TRIAL
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FREE_TRIAL
+void uniffi_murmur_phone_fn_free_trial(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_TRIAL_START
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CONSTRUCTOR_TRIAL_START
+uint64_t uniffi_murmur_phone_fn_constructor_trial_start(uint64_t watcher, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_TRIAL_AROUND
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_TRIAL_AROUND
+void uniffi_murmur_phone_fn_method_trial_around(uint64_t ptr, RustBuffer place, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_TRIAL_END
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_TRIAL_END
+void uniffi_murmur_phone_fn_method_trial_end(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_TRIAL_PHONE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_TRIAL_PHONE
+uint64_t uniffi_murmur_phone_fn_method_trial_phone(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_MAPCUTTER
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_CLONE_MAPCUTTER
 uint64_t uniffi_murmur_phone_fn_clone_mapcutter(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1897,6 +1927,24 @@ uint16_t uniffi_murmur_phone_checksum_method_call_strength(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_TRIAL_AROUND
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_TRIAL_AROUND
+uint16_t uniffi_murmur_phone_checksum_method_trial_around(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_TRIAL_END
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_TRIAL_END
+uint16_t uniffi_murmur_phone_checksum_method_trial_end(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_TRIAL_PHONE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_TRIAL_PHONE
+uint16_t uniffi_murmur_phone_checksum_method_trial_phone(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_GIVE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_MAPCUTTER_GIVE
 uint16_t uniffi_murmur_phone_checksum_method_mapcutter_give(void
@@ -1930,6 +1978,12 @@ uint16_t uniffi_murmur_phone_checksum_method_voice_text(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_PHONE_START
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_PHONE_START
 uint16_t uniffi_murmur_phone_checksum_constructor_phone_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_TRIAL_START
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_CONSTRUCTOR_TRIAL_START
+uint16_t uniffi_murmur_phone_checksum_constructor_trial_start(void
     
 );
 #endif

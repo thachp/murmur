@@ -2795,6 +2795,168 @@ public func FfiConverterTypePhone_lift(_ handle: UInt64) throws -> Phone {
 
 
 
+public protocol TrialProtocol: AnyObject, Sendable {
+    
+    /**
+     * Where this phone is, for warnings and pins nearby. Only the first one counts, and it stays on the phone.
+     */
+    func around(place: Place) 
+    
+    /**
+     * Forget all of it. Once this returns, the watcher isn't called again.
+     */
+    func end() 
+    
+    func phone()  -> Phone
+    
+}
+open class Trial: TrialProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_murmur_phone_fn_clone_trial(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_murmur_phone_fn_free_trial(handle, $0) }
+    }
+
+    
+    /**
+     * Never while a real crowd is open.
+     */
+public static func start(watcher: Watcher)throws  -> Trial  {
+    return try  FfiConverterTypeTrial_lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_constructor_trial_start(
+        FfiConverterTypeWatcher_lower(watcher),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * Where this phone is, for warnings and pins nearby. Only the first one counts, and it stays on the phone.
+     */
+open func around(place: Place)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_trial_around(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePlace_lower(place),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Forget all of it. Once this returns, the watcher isn't called again.
+     */
+open func end()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_trial_end(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func phone() -> Phone  {
+    return try!  FfiConverterTypePhone_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_trial_phone(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrial: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = Trial
+
+    public static func lift(_ handle: UInt64) throws -> Trial {
+        return Trial(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: Trial) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Trial {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Trial, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrial_lift(_ handle: UInt64) throws -> Trial {
+    return try FfiConverterTypeTrial.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTrial_lower(_ value: Trial) -> UInt64 {
+    return FfiConverterTypeTrial.lower(value)
+}
+
+
+
+
+
+
 /**
  * Takes about 40 MB of memory, so only keep it while it's needed.
  */
@@ -8113,6 +8275,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_call_strength() != 452) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_trial_around() != 32505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_trial_end() != 3030) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_trial_phone() != 14765) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_mapcutter_give() != 31454) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8129,6 +8300,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_constructor_phone_start() != 21296) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_constructor_trial_start() != 20317) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_constructor_mapcutter_new() != 29234) {

@@ -899,6 +899,41 @@ fn a_voice_message_reaches_only_whom_it_is_for() {
     until("answer", || v[0].see().chat.iter().any(|l| l.re.as_ref().is_some_and(|q| q.text.as_deref() == Some("Voice message"))));
 }
 #[test]
+fn trying_it_alone_feels_like_company() {
+    let e = Arc::new(Eyes::default());
+    let t = alone::Trial::start(e.clone()).unwrap();
+    let (p, see) = (t.phone(), || e.now.lock().unwrap().clone());
+    until("friends write", || { let s = see(); s.contacts.len() == 3 && s.chat.len() >= 3 && s.chat.iter().any(|l| l.photo.as_ref().is_some_and(|p| p.have == p.of)) && s.posts.len() == 1 });
+    assert!(see().alerts.is_empty() && see().pins.is_empty(), "no map yet");
+    let at = place::Place { lat: 47.6, lon: -122.3 };
+    t.around(at);
+    until("a pin with its picture, and two warnings", || { let s = see(); s.pins.len() == 1 && s.pins[0].photo.as_ref().is_some_and(|p| p.have == p.of) && s.alerts.len() == 2 && s.alerts.iter().any(|a| a.sure) });
+    let a = see().alerts.into_iter().find(|a| !a.sure).unwrap();
+    p.back(a.id).unwrap();
+    until("confirmed by us", || see().alerts.iter().all(|a| a.sure && !a.text.is_empty()));
+    until("a plan others back", || see().plans.iter().any(|p| p.sure && p.holding && !p.backed));
+    // Everyone answers.
+    let leila = see().contacts.into_iter().find(|c| c.name == "Leila").unwrap().code;
+    p.chat("just us?".into(), Some(leila.clone()), None).unwrap();
+    until("an answer, just to us", || see().chat.iter().any(|l| l.only.as_deref() == Some("Leila") && !l.mine && l.re.as_ref().is_some_and(|q| q.text.as_deref() == Some("just us?"))));
+    p.send_talk(include_bytes!("../../src/talk-test.m4a").to_vec(), 11, None, None).unwrap();
+    until("heard", || see().chat.iter().any(|l| l.text.starts_with("I can hear you")));
+    p.warn(Danger::Fire, Square { x: 5, y: -6 }, "small".into(), true).unwrap();
+    until("they see it too", || see().alerts.iter().any(|a| a.danger == Some(Danger::Fire) && a.sure));
+    p.pin("Free water".into(), Square { x: 5, y: -6 }, None, false).unwrap();
+    until("a comment", || see().pins.iter().any(|p| p.mine && !p.notes.is_empty()));
+    p.post("hello strangers".into(), None).unwrap();
+    until("a stranger answers", || see().posts.iter().any(|l| l.text.contains("pretend stranger")));
+    p.find(leila.clone()).unwrap();
+    until("found", || see().seeking.is_some_and(|s| s.agreed && s.place.is_some() && s.level.is_some()));
+    p.stop_finding().unwrap();
+    p.stay(leila).unwrap();
+    until("staying", || see().staying.iter().any(|s| s.agreed));
+    // And then it's all gone.
+    t.end();
+    assert!(p.chat("hello?".into(), None, None).is_err());
+}
+#[test]
 fn quiet_speech_is_made_louder_and_silence_is_not() {
     let pcm = |v: &[i16]| v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
     let peak = |b: Vec<u8>| b.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs()).max().unwrap_or(0);

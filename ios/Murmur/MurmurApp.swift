@@ -83,6 +83,18 @@ struct Cover: View {
 
 private struct Looking: Equatable { let cell: Spot?, on: Bool }
 
+/// Always there, so nobody takes the pretend friends or their warnings for real.
+private struct DemoBar: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        HStack {
+            Text("Demo. Everyone here is pretend.").font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
+            Button("End demo") { Task { await model.endTrial() } }.font(.subheadline.bold()).frame(minHeight: 44)
+        }
+        .foregroundStyle(Color.onSky).tint(.onSky).padding(.horizontal, 20).background(Color.sky)
+    }
+}
+
 struct Tabs: View {
     @Environment(Model.self) private var model
     @State private var position = Position()
@@ -108,6 +120,7 @@ struct Tabs: View {
         @Bindable var model = model
         // The system keeps each screen as it was; only its bar is replaced.
         VStack(spacing: 0) {
+        if model.trial != nil { DemoBar() }
         if let until = model.now.quiet { Hushed(until: until) }
         // In high-risk mode nobody gets to follow a signal to us.
         else if !model.highRisk, let s = model.now.sought.first { LookedFor(who: s) }
@@ -141,6 +154,8 @@ struct Tabs: View {
         .sheet(isPresented: $parking) { Park(position: position) }
         .fullScreenCover(isPresented: $toCar) { ToCar(position: position) { toCar = false } }
         .onAppear { model.position = position }
+        // So the pretend friends can warn about places around here. It stays on this phone.
+        .task(id: position.cell) { if let t = model.trial, let h = position.here { t.around(place: Place(lat: h.latitude, lon: h.longitude)) } }
         .onChange(of: followed) { _, on in position.guiding += on ? 1 : -1 }
         // Not from the background, where the phone no longer says when we move.
         .task(id: followed && phase == .active) {

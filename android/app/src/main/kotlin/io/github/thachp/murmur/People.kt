@@ -50,7 +50,7 @@ fun People() {
     Column {
         Header("People", if (now.contacts.size == 1) "1 person you've met" else "${now.contacts.size} people you've met")
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 30.dp), Arrangement.spacedBy(16.dp)) {
-            if (!can && Main.demo == null) Section {
+            if (!can && Main.demo == null && m.trial == null) Section {
                 Say("Crowdhum isn't allowed to use Bluetooth. Without it, only people on the same Wi-Fi can reach you.", color = Coral, modifier = Modifier.padding(16.dp))
                 Act("Open Settings") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
             }
@@ -428,6 +428,7 @@ fun Welcome() {
                 Big("Join with a crowd code", if (m.highRisk) Paper else Raised, if (m.highRisk) Ink else Paper) { joining = true }
                 Big("Start a new crowd", Raised, Paper) { go(newCrowdCode()) }
                 if (m.highRisk) Link("Open crowd, visible to anyone with Crowdhum") { go(null) }
+                if (!m.highRisk) Link("Try it alone, with pretend friends") { m.tryAlone() }
                 Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Say("$need people to confirm a warning", modifier = Modifier.weight(1f))
                     Small("\u2212", on = need > 2) { need-- }

@@ -111,6 +111,8 @@ fun Tabs() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { m.checked() }
     val c = LocalContext.current
     LaunchedEffect(Unit) {
+        // The pretend friends of the demo need nothing.
+        if (m.trial != null) return@LaunchedEffect
         val missing = (bluetoothPermissions + if (Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS) else listOf()).filterNot(c::may)
         if (missing.isNotEmpty() && Main.demo == null) ask.launch(missing.toTypedArray())
     }
@@ -123,6 +125,8 @@ fun Tabs() {
             kotlinx.coroutines.delay(5000)
         }
     }
+    // So the pretend friends can warn about places around here. It stays on this phone.
+    LaunchedEffect(m.trial, m.here == null) { m.here?.let { m.trial?.around(uniffi.murmur_phone.Place(it.latitude, it.longitude)) } }
     // Again now and then, as the internet comes and goes.
     LaunchedEffect(m.savesMaps, m.here == null) { if (Main.demo == null) while (true) { Streets.auto(); kotlinx.coroutines.delay(20_000) } }
     LaunchedEffect(m.now.asking.size) { if (m.now.asking.isNotEmpty() && !meeting) m.say("Someone scanned your code. Tap +, then Meet someone, to add them.") }
@@ -130,6 +134,7 @@ fun Tabs() {
     val typing = keyboardUp()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            if (m.trial != null) DemoBar()
             m.now.quiet?.let { Hushed(it) }
             // In high-risk mode nobody gets to follow a signal to us.
             val sought = m.now.sought.firstOrNull()
@@ -162,6 +167,12 @@ fun Tabs() {
             "Leave ${c.name}" to { m.go { leave(c) } }) { m.leaving = false }
     }
     if (m.moving) OwnCrowd({ m.moving = false }) { m.moving = false; inviting = true }
+}
+/** Always there, so nobody takes the pretend friends or their warnings for real. */
+@Composable
+private fun DemoBar() = Row(Modifier.fillMaxWidth().background(Sky).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Say("Demo. Everyone here is pretend.", 15, OnSky, bold = true, modifier = Modifier.weight(1f))
+    Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { Model.go { endTrial() } }.padding(horizontal = 12.dp), Alignment.Center) { Say("End demo", 15, OnSky, bold = true) }
 }
 /** All crowds we're in. The one picked is what every screen shows, and where everything goes. */
 @Composable

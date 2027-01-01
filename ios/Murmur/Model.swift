@@ -83,6 +83,9 @@ final class Model {
     /// To tell whether a danger is close.
     @ObservationIgnored weak var position: Position?
     @ObservationIgnored private var phone: Phone?
+    /// Trying it alone, with pretend friends. Nobody else is reached, and nothing is kept.
+    private(set) var trial: Trial?
+    @ObservationIgnored private var before = (publicOn: false, highRisk: false)
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
 
@@ -133,6 +136,33 @@ final class Model {
             askToAlert()
             UIApplication.shared.isIdleTimerDisabled = stayAwake
         } catch { tell(error) }
+    }
+    func tryAlone() async {
+        guard phone == nil, !starting else { return }
+        starting = true
+        defer { starting = false }
+        let eyes = Eyes(model: self)
+        do {
+            let t = try await onWork { try Trial.start(watcher: eyes) }
+            before = (publicOn, highRisk)
+            (trial, phone, nearby, running, tab) = (t, t.phone(), false, true, .chat)
+            UIApplication.shared.isIdleTimerDisabled = stayAwake
+        } catch { tell(error) }
+    }
+    /// Back to the start, as if it never happened.
+    func endTrial() async {
+        guard let t = trial else { return }
+        try? await onWork { t.end() }
+        guard trial != nil else { return }
+        (trial, phone, running, now, pinOpen, pinShots, seen) = (nil, nil, false, Model.nothing, nil, [:], [])
+        // There was no lock yet, or there'd be a real crowd to open.
+        Safe.dropKey()
+        phoneLocked = false
+        (publicOn, highRisk) = before
+        note = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
     }
     /// Lock with Face ID or the phone's passcode, in place of any passphrase.
     func lockWithPhone() async {
@@ -352,6 +382,7 @@ final class Model {
     }
     /// Erase everything and close. Ending the app also clears what the screens held in memory.
     func wipe() {
+        if trial != nil { Task { await endTrial(); say("The demo is over. In your own crowd, this erases everything and closes Crowdhum.") }; return }
         now = Model.nothing
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         UNUserNotificationCenter.current().setBadgeCount(0)

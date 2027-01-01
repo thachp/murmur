@@ -11,6 +11,7 @@ use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Dur
 use tokio::sync::mpsc;
 
 pub mod air;
+pub mod alone;
 pub mod map;
 pub mod place;
 pub mod said;
@@ -902,7 +903,7 @@ impl App {
         let c = find_crowd(code.as_deref())?;
         if self.rooms().any(|r| r.id() == u32::from_le_bytes(crowd_mark(code.as_deref()))) { return oops("You're already in that crowd."); }
         if self.others.len() + 1 >= MAX_CROWDS { return oops(format!("You can be in {MAX_CROWDS} crowds at once. Leave one first.")); }
-        let mut s = session(Engine::new(self.node().twin()), &c, self.radio.wifi)?;
+        let mut s = session(Engine::new(self.node().twin()), &c, &self.radio)?;
         wipe::scrub_stack();
         s.attach((self.radio.make)(c.link_key()));
         self.others.push(std::mem::replace(&mut self.here, Room::new(s, code, tidy_name(name))));
@@ -996,20 +997,21 @@ fn reopen_on(keep: Keep, watcher: Arc<dyn Watcher>, radio: Fit) -> Resumed {
 }
 
 /// Makes a radio for each crowd we join.
-pub struct Fit { wifi: bool, make: Box<dyn FnMut([u8; 32]) -> Radio + Send> }
+/// `home`: nothing outside this phone can connect, not even by Wi-Fi.
+pub struct Fit { wifi: bool, home: bool, make: Box<dyn FnMut([u8; 32]) -> Radio + Send> }
 /// Enough for one crowd.
-impl From<Radio> for Fit { fn from(r: Radio) -> Self { let mut r = Some(r); Fit { wifi: false, make: Box::new(move |_| r.take().expect("only one crowd")) } } }
-/// For tests: in the same room as others.
-impl From<bt::pretend::Room> for Fit { fn from(r: bt::pretend::Room) -> Self { Fit { wifi: false, make: Box::new(move |c| r.enter(c)) } } }
+impl From<Radio> for Fit { fn from(r: Radio) -> Self { let mut r = Some(r); Fit { wifi: false, home: false, make: Box::new(move |_| r.take().expect("only one crowd")) } } }
+/// For tests, and for trying it alone: in the same room as others.
+impl From<bt::pretend::Room> for Fit { fn from(r: bt::pretend::Room) -> Self { Fit { wifi: false, home: false, make: Box::new(move |c| r.enter(c)) } } }
 /// `antenna`: for phones where the app itself runs the Bluetooth.
 fn fit(antenna: Option<Arc<dyn Antenna>>) -> Fit {
     let (wifi, mut mast) = (antenna.as_ref().is_some_and(|a| a.wifi()), None);
-    Fit { wifi, make: Box::new(move |c| mast.get_or_insert_with(|| match antenna.clone() { Some(a) => air::mast(a), None => bt::mast() }).tune(c)) }
+    Fit { wifi, home: false, make: Box::new(move |c| mast.get_or_insert_with(|| match antenna.clone() { Some(a) => air::mast(a), None => bt::mast() }).tune(c)) }
 }
 /// None: the open one.
 fn find_crowd(code: Option<&str>) -> Result<Crowd, Oops> { match code.map_or_else(|| Some(Crowd::open()), Crowd::join) { Some(c) => Ok(c), None => oops("That crowd code isn't right. Check every letter.") } }
 /// iPhones may not search on Wi-Fi, so people met by Bluetooth are told where we are.
-fn session(e: Engine, c: &Crowd, wifi: bool) -> Result<Session, Oops> { Session::start(e, "/ip4/0.0.0.0/tcp/0".parse().expect("valid"), c, wifi, vec![]).map_err(|e| Oops::Say { text: e.to_string() }) }
+fn session(e: Engine, c: &Crowd, f: &Fit) -> Result<Session, Oops> { Session::start(e, if f.home { "/ip4/127.0.0.1/tcp/0" } else { "/ip4/0.0.0.0/tcp/0" }.parse().expect("valid"), c, f.wifi, vec![]).map_err(|e| Oops::Say { text: e.to_string() }) }
 
 type Job = Box<dyn FnOnce(&mut App) + Send>;
 #[derive(uniffi::Object)]
@@ -1031,7 +1033,7 @@ impl Phone {
                 let quiet = kept.as_ref().and_then(|k| k.quiet).filter(|t| *t > now());
                 let mut crowds = vec![(crowd, c)];
                 for o in kept.into_iter().flat_map(|k| k.others) { if let Ok(c) = find_crowd(o.crowd.as_deref()) { crowds.push((o.crowd, c)); } }
-                let rooms: Result<Vec<Room>, Oops> = crowds.iter().map(|(code, c)| Ok(Room::new(session(Engine::new(Node::random(policy)), c, radio.wifi)?, code.clone(), String::new()))).collect();
+                let rooms: Result<Vec<Room>, Oops> = crowds.iter().map(|(code, c)| Ok(Room::new(session(Engine::new(Node::random(policy)), c, &radio)?, code.clone(), String::new()))).collect();
                 let mut rooms = match rooms { Ok(r) => r.into_iter(), Err(Oops::Say { text }) => { let _ = tell.send(Err(text)); return; } };
                 let mut a = App { here: rooms.next().expect("at least one"), others: rooms.collect(), aside: None, radio, watcher, names: HashMap::new(), looks: HashMap::new(), parked: None, nearby: vec![], me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
                 // In the first crowd we're somebody, in the others the same one.

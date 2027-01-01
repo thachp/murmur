@@ -472,7 +472,7 @@ mod radio {
     }
 }
 
-/// A pretend radio for tests: everyone in the same room hears everyone else.
+/// A pretend radio, for tests and for trying Crowdhum alone: everyone in the same room hears everyone else.
 pub mod pretend {
     use super::*;
     #[derive(Clone, Default)]
