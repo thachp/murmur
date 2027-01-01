@@ -109,9 +109,13 @@ object Model {
     /** Say so when someone we've met writes. Never in high-risk mode, where a buzz should only mean danger. */
     var messageAlerts by mutableStateOf(true)
         private set
+    fun mapHeld() { if (!heldMap) { heldMap = true; settings.edit().putBoolean("heldMap", true).apply() } }
     fun alertMessages(on: Boolean) { messageAlerts = on; settings.edit().putBoolean("messageAlerts", on).apply() }
     /** Get the street map here without being asked. */
     var saveMaps by mutableStateOf(true)
+        private set
+    /** Has held the map once, so no more tips about it. */
+    var heldMap by mutableStateOf(false)
         private set
     fun mapsByThemselves(on: Boolean) { saveMaps = on; Streets.again(); settings.edit().putBoolean("saveMaps", on).apply() }
     /** It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new. */
@@ -141,6 +145,7 @@ object Model {
         highRisk = settings.getBoolean("highRisk", false)
         saveMaps = settings.getBoolean("saveMaps", true)
         messageAlerts = settings.getBoolean("messageAlerts", true)
+        heldMap = settings.getBoolean("heldMap", false)
         introduced = settings.getBoolean("introduced", false)
         agreed = settings.getBoolean("agreed", false)
         publicOn = settings.getBoolean("publicOn", false)

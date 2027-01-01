@@ -58,6 +58,8 @@ final class Model {
         UNUserNotificationCenter.current().setBadgeCount(n)
     }
     /// Get the street map here without being asked.
+    /// Has held the map once, so no more tips about it.
+    var heldMap = UserDefaults.standard.bool(forKey: "heldMap") { didSet { UserDefaults.standard.set(heldMap, forKey: "heldMap") } }
     var saveMaps = UserDefaults.standard.object(forKey: "saveMaps") == nil || UserDefaults.standard.bool(forKey: "saveMaps") { didSet { UserDefaults.standard.set(saveMaps, forKey: "saveMaps") } }
     /// It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new.
     var savesMaps: Bool { saveMaps && !highRisk && now.quiet == nil }

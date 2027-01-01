@@ -13,6 +13,7 @@ struct Help: View {
                     tip("bubble.left.fill", "Messages don't arrive", "You may be out of range. A message waits for an hour, and arrives if they come near, or if phones in between can pass it on.")
                     tip("bell.fill", "No alerts", "Check that Notifications is on, above. While Crowdhum is locked, nothing can alert you.")
                     tip("location.north.line.fill", "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
+                    tip("hand.tap.fill", "Point at a place", "Hold a spot on the map to send a warning about it" + (model.highRisk ? "." : ", or to share something nice there."))
                     tip("map.fill", "The map is empty", "Streets need the internet once. After that they're saved on your phone.")
                     tip("battery.25percent", "Battery runs down", "Looking for phones nearby uses power. Turn off Keep the screen on in Settings, or close Crowdhum when you don't need it.")
                     Button("Check Bluetooth") { Task { await model.act { $0.status() } } }.buttonStyle(Big(fill: .raised, text: .paper))

@@ -105,7 +105,7 @@ struct Around: View {
         #endif
     }
     private var under: String { model.now.near == 0 ? "Nobody connected yet" : "\(model.now.near) connected nearby" }
-    private var told: String? { chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + (social ? ". Hold it to warn or share" : ". Hold it to warn") } }
+    private var told: String? { chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + (model.heldMap ? "" : social ? ". Hold it to warn or share" : ". Hold it to warn") } }
     /// Sharing shows where you were, so not in high-risk mode.
     private var social: Bool { !model.highRisk }
     /// The streets all over the screen, with everything else on top.
@@ -140,9 +140,9 @@ struct Around: View {
             if !all.isEmpty, let told { pill(told) }
             HStack(alignment: .bottom) {
                 if !model.pins.isEmpty { Button { pinned.toggle(); spread = false } label: { pill(pinned ? "Hide pins" : model.pins.count == 1 ? "1 pin" : "\(model.pins.count) pins") }.buttonStyle(.plain) }
-                if pinned {} else if all.isEmpty { pill(told ?? "No warnings. Hold the map to warn" + (social ? " or share" : "")) }
+                if pinned {} else if all.isEmpty, let told { pill(told) }
                 else if more { Button { spread.toggle() } label: { pill(spread ? "Show less" : all.count > 1 ? "All \(all.count) warnings" : "Your car") }.buttonStyle(.plain) }
-                else if told == nil { pill("Hold the map to warn" + (social ? " or share" : "")) }
+                else if told == nil, !model.heldMap { pill("Hold the map to warn" + (social ? " or share" : "")) }
                 Spacer(minLength: 8)
                 Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4))
             }
@@ -188,6 +188,7 @@ struct Around: View {
     private func warn(_ s: Spot) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         chosen = s
+        model.heldMap = true
         if social { held = s } else { warning = s }
     }
     private func options(_ on: Area?, label: () -> some View) -> some View {

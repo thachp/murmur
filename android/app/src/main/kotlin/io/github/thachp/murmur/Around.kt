@@ -113,10 +113,10 @@ fun Around(warn: (Spot) -> Unit) {
     // The square that was held, when there's more than one thing to do there.
     var held by remember { mutableStateOf<Spot?>(null) }
     var sharing by remember { mutableStateOf<Spot?>(null) }
-    val hold = { s: Spot -> chosen = s; if (Model.social) held = s else warn(s) }
+    val hold = { s: Spot -> Model.mapHeld(); chosen = s; if (Model.social) held = s else warn(s) }
     held?.let { s -> Ask("What's there?", "Send a warning" to { warn(s) }, "Share something nice" to { sharing = s }, ink = Sky) { held = null } }
     sharing?.let { Share(it) { sharing = null } }
-    val told = chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + if (Model.social) ". Hold it to warn or share" else ". Hold it to warn" }
+    val told = chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + if (Model.heldMap) "" else if (Model.social) ". Hold it to warn or share" else ". Hold it to warn" }
     val on = here?.let(Streets::here)
     if (here != null && on != null) Whole(here, on.first, on.second, under, told, chosen, car, hold) { chosen = it }
     // Without streets, or without knowing where we are.
@@ -175,9 +175,9 @@ private fun Whole(here: Location, area: Area, nearEdge: Boolean, under: String, 
             Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
                 val n = Model.pins.size
                 if (n > 0) Pill(if (pinned) "Hide pins" else if (n == 1) "1 pin" else "$n pins") { pinned = !pinned; spread = false }
-                if (pinned) {} else if (all.isEmpty()) Pill(told ?: "No warnings. $how")
+                if (pinned) {} else if (all.isEmpty() && told != null) Pill(told)
                 else if (more) Pill(if (spread) "Show less" else if (all.size > 1) "All ${all.size} warnings" else "Your car") { spread = !spread }
-                else if (told == null) Pill(how)
+                else if (told == null && !Model.heldMap) Pill(how)
             }
             Credit(Modifier.padding(start = 8.dp))
         }
