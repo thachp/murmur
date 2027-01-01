@@ -322,7 +322,9 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
     var film by remember { mutableStateOf<ByteArray?>(null) }
     var large by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<Report?>(null) }
     if (replacing) Ask("Replace the parking spot you saved?", "Replace it" to { keep(l) }) { replacing = false }
+    report?.let { Reporting(it) { report = null } }
     val find by rememberUpdatedState(tag)
     if (!l.mine) Say(l.from, 13, if (hide == null) Sky else Quiet, bold = true, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
     val held = Modifier.pointerInput(l.id) { detectTapGestures(onTap = { if (image != null) large = true }, onLongPress = { asking = true }) }.semantics {
@@ -352,6 +354,7 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
             HorizontalDivider()
             DropdownMenuItem({ Say("Reply", 16, Paper, bold = true) }, { asking = false; answer() })
             if (hide != null) DropdownMenuItem({ Say("Hide ${l.from}", 16, Coral, bold = true) }, { asking = false; hide() })
+            if (!l.mine && !Model.highRisk) DropdownMenuItem({ Say("Report", 16, Coral, bold = true) }, { asking = false; report = Report("message", l.from, l.text, l.at, hide) })
         }
     }
     // On the corner of the message.

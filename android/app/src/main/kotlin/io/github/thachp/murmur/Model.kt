@@ -65,6 +65,10 @@ object Model {
     var introduced by mutableStateOf(false)
         private set
     fun gotIt() { introduced = true; settings.edit().putBoolean("introduced", true).apply() }
+    /** To the rules. */
+    var agreed by mutableStateOf(false)
+        private set
+    fun agree() { agreed = true; settings.edit().putBoolean("agreed", true).apply() }
     /** One more crowd, and on to it. In high-risk mode, in place of the one we're in. False if it didn't work. null: the open one. */
     suspend fun join(crowd: String?, name: String = ""): Boolean {
         val alone = highRisk
@@ -138,6 +142,7 @@ object Model {
         saveMaps = settings.getBoolean("saveMaps", true)
         messageAlerts = settings.getBoolean("messageAlerts", true)
         introduced = settings.getBoolean("introduced", false)
+        agreed = settings.getBoolean("agreed", false)
         publicOn = settings.getBoolean("publicOn", false)
         phoneLocked = Safe.hasKey(app)
         val k = Safe.keep(app) ?: return

@@ -58,6 +58,12 @@ struct About: View {
                     Text("What you write to people you've met is locked so that only they can read it, even when other phones pass it on.").foregroundStyle(Color.quiet)
                     Text("Public chat and warnings can be read by anyone in the crowd.").foregroundStyle(Color.quiet)
                     Text("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.").foregroundStyle(Color.quiet)
+                    Text("Help and rules").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
+                    Text("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.").foregroundStyle(Color.quiet)
+                    NavigationLink { Rules().navigationTitle("Rules") } label: { HStack { Text("Rules").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)
+                    Link(destination: URL(string: "mailto:" + Us.mail)!) { HStack { Text(Us.mail).fontWeight(.semibold); Spacer(); Image(systemName: "envelope").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.foregroundStyle(Color.paper)
+                    if let t = Us.terms { Link("Terms of use", destination: t).frame(minHeight: 44) }
+                    if let p = Us.policy { Link("Privacy policy", destination: p).frame(minHeight: 44) }
                     Text("Made with").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
                     Text("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR and Silero.").foregroundStyle(Color.quiet)
                     NavigationLink { Licenses() } label: { HStack { Text("Licenses").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)

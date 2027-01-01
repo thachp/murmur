@@ -158,12 +158,15 @@ fun PinLine(p: Pin) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)
 @Composable
 private fun PinMenu(p: Pin) {
     var more by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<Report?>(null) }
+    report?.let { Reporting(it) { report = null } }
     Box {
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { more = true }.semantics { contentDescription = "More about this" }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Quiet) }
         DropdownMenu(more, { more = false }, containerColor = Raised) {
             fun hide(all: Boolean) { more = false; Model.go { act { it.hidePin(p.id, all) } } }
             DropdownMenuItem({ Say("Hide this", 16, bold = true) }, { hide(false) })
             if (!p.mine && !p.met) DropdownMenuItem({ Say("Hide everything from ${p.from}", 16, Coral, bold = true) }, { hide(true) })
+            if (!p.mine) DropdownMenuItem({ Say("Report", 16, Coral, bold = true) }, { more = false; report = Report("pin", p.from, p.text, p.at, if (p.met) null else ({ hide(true) })) })
         }
     }
 }
@@ -246,7 +249,13 @@ private fun Comment(p: Pin, n: Note) = Box {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Say(if (n.mine) "You" else n.from, 15, if (n.mine) Paper else p.color, bold = true); Say(ago(n.at), 15, Quiet) }
         Say(n.text, 17)
     }
-    DropdownMenu(more, { more = false }, containerColor = Raised) { DropdownMenuItem({ Say(if (p.met) "Hide this comment" else "Hide everything from ${n.from}", 16, Coral, bold = true) }, { more = false; Model.go { act { it.hideNote(n.id) } } }) }
+    var report by remember { mutableStateOf<Report?>(null) }
+    report?.let { Reporting(it) { report = null } }
+    DropdownMenu(more, { more = false }, containerColor = Raised) {
+        fun hide() { more = false; Model.go { act { it.hideNote(n.id) } } }
+        DropdownMenuItem({ Say(if (p.met) "Hide this comment" else "Hide everything from ${n.from}", 16, Coral, bold = true) }, ::hide)
+        DropdownMenuItem({ Say("Report", 16, Coral, bold = true) }, { more = false; report = Report("comment", n.from, n.text, n.at, if (p.met) null else ::hide) })
+    }
 }
 
 /** Point something out on the map, for people we've met or everyone nearby. Straight to the camera, with the words on the same screen. */

@@ -78,7 +78,7 @@ fun Root() {
     Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
         // What's covered is still there, but not for a screen reader.
         Box(if (overs.isEmpty()) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            when { m.waiting -> LockScreen(); m.opening -> {}; !m.running -> Welcome(); m.now.locked -> LockScreen(); else -> Tabs() }
+            when { m.waiting -> LockScreen(); m.opening -> {}; (m.introduced || m.running) && !m.agreed && Main.demo == null -> Rules(m::agree); !m.running -> Welcome(); m.now.locked -> LockScreen(); else -> Tabs() }
         }
         for (a in overs) key(a) {
             BackHandler(onBack = a.close)

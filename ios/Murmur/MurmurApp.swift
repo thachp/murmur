@@ -60,6 +60,7 @@ struct Root: View {
             Color.ink.ignoresSafeArea()
             if model.waiting { LockScreen() }
             else if model.opening { Flock().frame(width: 120, height: 120).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if model.introduced || model.running, !model.agreed { Rules { withAnimation { model.agreed = true } } }
             else if !model.running { Welcome() }
             else if model.now.locked { LockScreen() }
             else { Tabs() }

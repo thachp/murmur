@@ -89,12 +89,14 @@ struct PinLine: View {
 }
 private struct PinMenu: View {
     @Environment(Model.self) private var model
+    @State private var report: Report?
     let p: Pin
     var body: some View {
         Menu {
             Button("Hide this", systemImage: "eye.slash") { hide(all: false) }
             if !p.mine, !p.met { Button("Hide everything from \(p.from)", systemImage: "person.slash", role: .destructive) { hide(all: true) } }
-        } label: { Image(systemName: "ellipsis").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.accessibilityLabel("More about this")
+            if !p.mine { Button("Report", systemImage: "exclamationmark.bubble", role: .destructive) { report = Report(what: "pin", from: p.from, text: p.text, at: p.at, hide: p.met ? nil : { await model.act { try $0.hidePin(id: p.id, all: true) } }) } }
+        } label: { Image(systemName: "ellipsis").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.accessibilityLabel("More about this").reporting($report)
     }
     private func hide(all: Bool) { Task { await model.act { try $0.hidePin(id: p.id, all: all) } } }
 }
@@ -106,6 +108,7 @@ struct PinPage: View {
     let id: String, position: Position
     @State private var large = false
     @State private var picking = false
+    @State private var report: Report?
     @State private var text = ""
     @State private var busy = false
     @FocusState private var typing: Bool
@@ -135,6 +138,7 @@ struct PinPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink)
         // Hidden, or its 3 hours are over.
         .onChange(of: pin == nil, initial: true) { _, gone in if gone { dismiss() } }
+        .reporting($report)
         .fullScreenCover(isPresented: $large) { if let i = model.pinShots[id] { Whole(image: i) { large = false } } }
     }
     private func about(_ p: Pin) -> some View {
@@ -167,7 +171,9 @@ struct PinPage: View {
                     Text(n.text)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).accessibilityElement(children: .combine)
-                .contextMenu { if !n.mine { Button(p.met ? "Hide this comment" : "Hide everything from \(n.from)", systemImage: "eye.slash", role: .destructive) { Task { await model.act { try $0.hideNote(id: n.id) } } } } }
+                .contextMenu { if !n.mine {
+                    Button("Report", systemImage: "exclamationmark.bubble") { report = Report(what: "comment", from: n.from, text: n.text, at: n.at, hide: p.met ? nil : { await model.act { try $0.hideNote(id: n.id) } }) }
+                    Button(p.met ? "Hide this comment" : "Hide everything from \(n.from)", systemImage: "eye.slash", role: .destructive) { Task { await model.act { try $0.hideNote(id: n.id) } } } } }
             }
             Color.clear.frame(height: 1).id("end")
         }

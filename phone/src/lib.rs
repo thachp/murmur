@@ -14,6 +14,7 @@ pub mod air;
 pub mod map;
 pub mod place;
 pub mod said;
+mod rude;
 pub mod voice;
 use air::Antenna;
 use place::{Place, Square};
@@ -506,8 +507,8 @@ impl App {
             let Body::Post { text, at, re } = &m.body else { return None };
             let mine = board.is_mine(m);
             let reacts = cheers(&m.id());
-            let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
-            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts, place: None, meet: false })
+            let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) }))).map(|mut q| { q.text = q.text.map(|t| rude::cover(&t)); q });
+            Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: rude::cover(&clean(text)), at: *at, re, photo: None, got: 0, reacts, place: None, meet: false })
         }).filter(|l| !l.text.trim().is_empty()).collect();
         let e = &self.here.s.engine;
         st.pins = e.pins.all().filter(|m| !board.is_hidden(&m.author)).filter_map(|m| {
@@ -515,8 +516,8 @@ impl App {
             let (id, mine, of) = (m.id(), board.is_mine(m), *pieces as u32);
             let have = e.pins.have(&id) as u32;
             let photo = (of > 0).then(|| Photo { have, of, sending: e.pinning(&id) as u32, lost: have < of && t >= at + seal::CARRY_FOR, video: false });
-            Some(Pin { id: letters(&id), from: if mine { String::new() } else { guest(&m.author) }, mine, text: clean(text).replace('\n', " ").trim().into(), square: Square { x: square.0, y: square.1 }, at: *at, photo, met: false,
-                reacts: cheers(&id), notes: board.notes(id).filter_map(|m| { let Body::PinNote { text, at, .. } = &m.body else { return None }; let mine = board.is_mine(m); Some(Note { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, text: clean(text), at: *at }) }).filter(|n| !n.text.trim().is_empty()).collect() })
+            Some(Pin { id: letters(&id), from: if mine { String::new() } else { guest(&m.author) }, mine, text: rude::cover(clean(text).replace('\n', " ").trim()), square: Square { x: square.0, y: square.1 }, at: *at, photo, met: false,
+                reacts: cheers(&id), notes: board.notes(id).filter_map(|m| { let Body::PinNote { text, at, .. } = &m.body else { return None }; let mine = board.is_mine(m); Some(Note { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, text: rude::cover(&clean(text)), at: *at }) }).filter(|n| !n.text.trim().is_empty()).collect() })
         }).collect();
         st.pins.extend(e.node.chats().iter().filter_map(|m| {
             let Body::Mark { text, square, at, pieces, .. } = &m.body else { return None };

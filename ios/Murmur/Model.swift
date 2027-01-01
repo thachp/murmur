@@ -62,6 +62,15 @@ final class Model {
     /// It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new.
     var savesMaps: Bool { saveMaps && !highRisk && now.quiet == nil }
     /// How it works has been shown. Not a secret, and gone after a wipe.
+    /// To the rules. A screenshot run only asks when told to.
+    var agreed = UserDefaults.standard.bool(forKey: "agreed") || Model.posing { didSet { UserDefaults.standard.set(agreed, forKey: "agreed") } }
+    private static var posing: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "demo") != nil && UserDefaults.standard.object(forKey: "agreed") == nil
+        #else
+        false
+        #endif
+    }
     var introduced = UserDefaults.standard.bool(forKey: "introduced") { didSet { UserDefaults.standard.set(introduced, forKey: "introduced") } }
     var stayAwake = true { didSet { UIApplication.shared.isIdleTimerDisabled = running && stayAwake } }
 

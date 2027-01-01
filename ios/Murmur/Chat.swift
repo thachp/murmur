@@ -405,6 +405,7 @@ private struct Bubble: View {
     @Environment(Model.self) private var model
     /// Held down: reactions, and what else can be done with it.
     @State private var held = false
+    @State private var report: Report?
     @State private var replacing = false
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 3) {
@@ -426,6 +427,7 @@ private struct Bubble: View {
                 // In high-risk mode a buzz should only ever mean danger.
                 .sensoryFeedback(trigger: held) { _, on in on && !model.highRisk ? .impact : nil }
                 .popover(isPresented: $held) { options.presentationCompactAdaptation(.popover) }
+                .reporting($report)
             if !line.reacts.isEmpty {
                 // On the corner of the message.
                 Button { held = true } label: { Chips(reacts: line.reacts) }
@@ -453,6 +455,11 @@ private struct Bubble: View {
             Divider()
             option("Reply", "arrowshape.turn.up.left", .paper, answer)
             if let hide { Divider(); option("Hide \(line.from)", "eye.slash", .coral, hide) }
+            if !line.mine, !model.highRisk {
+                Divider()
+                // Once this menu is gone, as the question can't come up over it.
+                option("Report", "exclamationmark.bubble", .coral) { Task { try? await Task.sleep(for: .seconds(0.5)); report = Report(what: "message", from: line.from, text: line.text, at: line.at, hide: hide.map { h in { h() } }) } }
+            }
         }
         .frame(width: 302).foregroundStyle(Color.paper).background(Color.raised)
     }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -33,11 +34,13 @@ fun Help(close: () -> Unit) = Over("Help", close, leave = "Done") {
 @Composable
 fun About(close: () -> Unit) {
     var terms by remember { mutableStateOf(false) }
-    About(close) { terms = true }
+    var rules by remember { mutableStateOf(false) }
+    About(close, { rules = true }) { terms = true }
     if (terms) Licenses { terms = false }
+    if (rules) Over("Rules", { rules = false }, leave = "Back") { Rules(null) }
 }
 @Composable
-private fun About(close: () -> Unit, terms: () -> Unit) = Over("About", close, leave = "Done") {
+private fun About(close: () -> Unit, rules: () -> Unit, terms: () -> Unit) = Over("About", close, leave = "Done") {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Flock(100); Say("Crowdhum", 32, bold = true); Say("Version ${BuildConfig.VERSION_NAME}", 16, Quiet) }
         Say("Still being tested. Don't rely on it in an emergency.", 16, Amber, bold = true)
@@ -46,6 +49,12 @@ private fun About(close: () -> Unit, terms: () -> Unit) = Over("About", close, l
         Say("What you write to people you've met is locked so that only they can read it, even when other phones pass it on.", 16, Quiet)
         Say("Public chat and warnings can be read by anyone in the crowd.", 16, Quiet)
         Say("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.", 16, Quiet)
+        Say("Help and rules", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
+        Say("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.", 16, Quiet)
+        Big("Rules", Raised, Paper, tap = rules)
+        val c = LocalContext.current
+        Big(Us.MAIL, Raised, Paper) { c.write("No email app here. Write to ${Us.MAIL}.") }
+        Papers()
         Say("Made with", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
         Say("Streets: © OpenStreetMap contributors, from Protomaps, drawn with MapLibre. Voice typing: TinyASR and Silero.", 16, Quiet)
         Big("Licenses", Raised, Paper, tap = terms)

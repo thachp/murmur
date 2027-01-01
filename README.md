@@ -379,6 +379,18 @@ except for the moment it takes to make a new one small.
 
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
+## Rules, reports and rude words
+
+The phone apps ask everyone to agree to a few rules before they start. They're under About too.
+
+**Report** is in the menu of a message, pin or comment from someone else, in everyday mode. There's no server to report to, so it
+opens an email to the makers, with the text and the passing name in it, and nothing goes out unless you send it. A stranger is also hidden
+right away. The makers can't take anything back from other phones.
+
+In the public chat, and on lilac pins and their comments, each phone covers up slurs and the strongest swearing with stars, in a few
+languages. It's a short list and easy to get around. Nothing is held back, so that "s***, fire!" still gets through. Warnings and
+what people you've met write are left as they are.
+
 ## Licenses
 
 About has a Licenses page on both phones, with the license of everything the apps are made from. Run
