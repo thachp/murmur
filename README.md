@@ -271,7 +271,8 @@ and a private message that ends in `geo:` and the place, which older versions sh
 "Share something nice" in the + menu opens the camera with a text box on the same screen, and pins what you share where you
 are. Holding a place on the map offers it too, next to a warning. Share a photo, a few words like "Best peaches, $4", or both.
 No videos. Pins are round, never buzz and can't be confirmed, so nobody takes one for a warning. They're off in high-risk
-mode, as they show where you were. You pick who sees each one:
+mode, as they show where you were. With Public on, you pick who sees each
+one. With it off, they go to people you've met:
 
 - **People you've met** (blue, with your name). Sealed like a message to all of them, so phones that pass it on can't read it.
   Works with the public chat off. The photo can be as large as in the chat.

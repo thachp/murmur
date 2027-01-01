@@ -267,10 +267,8 @@ fun Share(first: Spot, close: () -> Unit) = Full(close) {
     // As it goes to people we've met, and smaller for everyone, as every phone around carries that.
     var shots by remember { mutableStateOf<Pair<Shot, Shot>?>(null) }
     val lonely = Model.now.contacts.isEmpty()
-    // To strangers too. None: still to be picked.
+    // To strangers too. None: there's nobody to share with.
     var everyone by remember { mutableStateOf(if (!lonely) false else if (Model.publicOn) true else null) }
-    // Strangers are off until asked for.
-    var opening by remember { mutableStateOf(false) }
     val shot = if (everyone == true) shots?.second else shots?.first
     var busy by remember { mutableStateOf(false) }
     var allowed by remember { mutableStateOf(c.may(Manifest.permission.CAMERA)) }
@@ -330,9 +328,10 @@ fun Share(first: Spot, close: () -> Unit) = Full(close) {
             if (shot == null && can && both) Disc(Icons.Filled.Cameraswitch, "Switch camera", !busy) { back = !back } else Spacer(Modifier.size(48.dp))
         }
         GoesTo()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // With Public off it can only go to people we've met.
+        if (Model.publicOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Audience("People you've met", Icons.Filled.People, everyone == false, Sky, !lonely) { everyone = false }
-            Audience("Everyone nearby", Icons.Filled.Public, everyone == true, Lilac) { if (Model.publicOn) everyone = true else opening = true }
+            Audience("Everyone nearby", Icons.Filled.Public, everyone == true, Lilac) { everyone = true }
         }
         // All of what will be sent, with nothing cut off at the sides.
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
@@ -356,12 +355,11 @@ fun Share(first: Spot, close: () -> Unit) = Full(close) {
             if (text.isNotBlank()) Box(Modifier.align(Alignment.CenterEnd)) { Small("Words only", Paper, Ink, on = !busy && here != null && everyone != null) { send() } }
         }
         Text(when (everyone) {
-            null -> "You haven't met anyone yet. Meet someone first, or share with everyone nearby."
+            null -> "You haven't met anyone yet. Meet someone first, or turn on Public in Settings."
             true -> "Everyone nearby can see this for up to 3 hours. You can't take it back. Your name isn't on it, but a photo can show who you are."
             false -> "Only people you've met can see this, with your name on it, for up to 3 hours. You can't take it back."
         }, color = Quiet, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
     }
-    if (opening) Ask("Share with everyone nearby?\n\nThis goes with the public chat: strangers see what you share, and you see what they do. You can turn that off in Settings.", "Turn on Public" to { Model.public(true); everyone = true }, ink = Sky) { opening = false }
 }
 @Composable
 private fun RowScope.Audience(name: String, icon: ImageVector, on: Boolean, color: Color, can: Boolean = true, tap: () -> Unit) =

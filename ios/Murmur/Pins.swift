@@ -211,10 +211,8 @@ struct Share: View {
     @State private var text = ""
     /// As it goes to people we've met, and smaller for everyone, as every phone around carries that.
     @State private var shots: (met: Shot, all: Shot)?
-    /// To strangers too. None: still to be picked.
+    /// To strangers too. None: there's nobody to share with.
     @State private var everyone: Bool?
-    /// Strangers are off until asked for.
-    @State private var opening = false
     @State private var busy = false
     @State private var choosing = false
     @State private var item: PhotosPickerItem?
@@ -235,10 +233,11 @@ struct Share: View {
             GoesTo()
             // The usual place for it is behind this screen.
             if let note = model.note { Text(note).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.raised, in: .rect(cornerRadius: 14)).onTapGesture { model.note = nil } }
-            HStack(spacing: 8) {
+            // With Public off it can only go to people we've met.
+            if model.publicOn { HStack(spacing: 8) {
                 audience("People you've met", "person.2.fill", false).disabled(model.now.contacts.isEmpty).opacity(model.now.contacts.isEmpty ? 0.4 : 1)
                 audience("Everyone nearby", "globe", true)
-            }
+            } }
             // All of what will be sent, with nothing cut off at the sides.
             ZStack {
                 if let shot { Image(uiImage: shot.image).resizable().scaledToFit().clipShape(.rect(cornerRadius: 18)).accessibilityLabel("Photo to share") }
@@ -266,11 +265,10 @@ struct Share: View {
                 }
                 .frame(minHeight: 72)
             }
-            Text(everyone == nil ? "You haven't met anyone yet. Meet someone first, or share with everyone nearby." : everyone == true ? "Everyone nearby can see this for up to 3 hours. You can't take it back. Your name isn't on it, but a photo can show who you are." : "Only people you've met can see this, with your name on it, for up to 3 hours. You can't take it back.").font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            Text(everyone == nil ? "You haven't met anyone yet. Meet someone first, or turn on Public in Settings." : everyone == true ? "Everyone nearby can see this for up to 3 hours. You can't take it back. Your name isn't on it, but a photo can show who you are." : "Only people you've met can see this, with your name on it, for up to 3 hours. You can't take it back.").font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 16).padding(.vertical, 8).foregroundStyle(Color.paper).background(Color.ink)
         .onAppear { everyone = !model.now.contacts.isEmpty ? false : model.publicOn ? true : nil }
-        .confirmationDialog("Share with everyone nearby?", isPresented: $opening, titleVisibility: .visible) { Button("Turn on Public") { model.publicOn = true; everyone = true } } message: { Text("This goes with the public chat: strangers see what you share, and you see what they do. You can turn that off in Settings.") }
         .task { if allowed == .notDetermined { _ = await AVCaptureDevice.requestAccess(for: .video); allowed = AVCaptureDevice.authorizationStatus(for: .video) } }
         .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
         .onChange(of: item) { _, i in
@@ -283,7 +281,7 @@ struct Share: View {
     }
     private func audience(_ name: String, _ icon: String, _ all: Bool) -> some View {
         let on = everyone == all, color = all ? Color.lilac : .sky
-        return Button { if all, !model.publicOn { opening = true } else { everyone = all } } label: {
+        return Button { everyone = all } label: {
             Label(name, systemImage: icon).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(on ? Color.ink : .paper).background(on ? color : .raised, in: .capsule)
         }
