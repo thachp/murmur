@@ -241,7 +241,7 @@ fun SaveStreets(here: Location, edge: Area? = null) = Column(Modifier.padding(ve
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Your maps", Paper, Ink) { listing = true }; if (edge != null) Small("Not now") { Streets.notNow = edge.id } }
     } else {
         Say(if (edge == null) "Save the streets here" else "Your map ends near here. Save the next area?", 18, bold = true)
-        Say((if (Model.savesMaps && !Streets.paused) "Saves by itself when there's internet, or tap Save. " else "Needs internet once. ") + "The map server sees your internet address and which 20 km area you're in.", 15, Quiet)
+        Say((if (Model.savesMaps && !Streets.paused) "Saves by itself when there's internet, or tap Save. " else "Needs internet once. ") + "The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum.", 15, Quiet)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Small("Save", Paper, Ink) { Streets.save(here) }; if (edge != null) Small("Not now") { Streets.notNow = edge.id } else Small("I have the file", tap = open) }
     }
     if (listing) YourMaps(here) { listing = false }

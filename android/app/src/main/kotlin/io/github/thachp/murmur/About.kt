@@ -23,6 +23,7 @@ fun Help(close: () -> Unit) = Over("Help", close, leave = "Done") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Say("What Crowdhum may use", 18, bold = true, modifier = Modifier.semantics { heading() }); Permissions() }
         Point(Icons.Filled.Bluetooth, "Can't find each other", "Both phones need Bluetooth on, Crowdhum open on the screen, and the same crowd. Stand close together and give it up to a minute.")
         Point(Icons.Filled.ChatBubble, "Messages don't arrive", "You may be out of range. A message waits for an hour, and arrives if they come near, or if phones in between can pass it on.")
+        Point(Icons.Filled.Mic, "Talk instead of typing", "In a chat, hold the microphone to send a voice message of up to ${uniffi.murmur_phone.talkSeconds()} seconds. Let go to send, or slide left to cancel. Tap it once to have your words written down instead.")
         Point(Icons.Filled.Notifications, "No alerts", "Check that Notifications is on, above. While Crowdhum is locked, nothing can alert you.")
         Point(Icons.Filled.Navigation, "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
         Point(Icons.Filled.TouchApp, "Point at a place", "Hold a spot on the map to send a warning about it" + if (Model.highRisk) "." else ", or to share something nice there.")
@@ -49,7 +50,7 @@ private fun About(close: () -> Unit, rules: () -> Unit, terms: () -> Unit) = Ove
         Say("No account, no phone number, and no company in the middle. Phones talk to each other directly.", 16, Quiet)
         Say("What you write to people you've met is locked so that only they can read it, even when other phones pass it on.", 16, Quiet)
         Say("Public chat and warnings can be read by anyone in the crowd.", 16, Quiet)
-        Say("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.", 16, Quiet)
+        Say("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum.", 16, Quiet)
         Say("Help and rules", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
         Say("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.", 16, Quiet)
         Big("Rules", Raised, Paper, tap = rules)

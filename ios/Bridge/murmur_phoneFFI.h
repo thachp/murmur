@@ -591,6 +591,11 @@ void uniffi_murmur_phone_fn_method_phone_save(uint64_t ptr, RustCallStatus *_Non
 uint32_t uniffi_murmur_phone_fn_method_phone_send_photo(uint64_t ptr, RustBuffer jpeg, RustBuffer to, RustBuffer re, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SEND_TALK
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SEND_TALK
+uint32_t uniffi_murmur_phone_fn_method_phone_send_talk(uint64_t ptr, RustBuffer mp4, uint32_t secs, RustBuffer to, RustBuffer re, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SEND_VIDEO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SEND_VIDEO
 uint32_t uniffi_murmur_phone_fn_method_phone_send_video(uint64_t ptr, RustBuffer mp4, RustBuffer to, RustBuffer re, RustCallStatus *_Nonnull out_status
@@ -898,6 +903,11 @@ RustBuffer uniffi_murmur_phone_fn_func_looks(RustCallStatus *_Nonnull out_status
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_LOUDER
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_LOUDER
+RustBuffer uniffi_murmur_phone_fn_func_louder(RustBuffer sound, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
 uint32_t uniffi_murmur_phone_fn_func_max_photo(RustCallStatus *_Nonnull out_status
@@ -950,6 +960,12 @@ RustBuffer uniffi_murmur_phone_fn_func_resume(RustBuffer keep, RustBuffer pass, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_SPLIT_TAGS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_SPLIT_TAGS
 RustBuffer uniffi_murmur_phone_fn_func_split_tags(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_TALK_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_TALK_SECONDS
+uint32_t uniffi_murmur_phone_fn_func_talk_seconds(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_VIDEO_SECONDS
@@ -1293,6 +1309,12 @@ uint16_t uniffi_murmur_phone_checksum_func_looks(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_LOUDER
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_LOUDER
+uint16_t uniffi_murmur_phone_checksum_func_louder(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PHOTO
 uint16_t uniffi_murmur_phone_checksum_func_max_photo(void
@@ -1350,6 +1372,12 @@ uint16_t uniffi_murmur_phone_checksum_func_resume(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_SPLIT_TAGS
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_SPLIT_TAGS
 uint16_t uniffi_murmur_phone_checksum_func_split_tags(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_TALK_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_TALK_SECONDS
+uint16_t uniffi_murmur_phone_checksum_func_talk_seconds(void
     
 );
 #endif
@@ -1656,6 +1684,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_save(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_PHOTO
 uint16_t uniffi_murmur_phone_checksum_method_phone_send_photo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_TALK
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_TALK
+uint16_t uniffi_murmur_phone_checksum_method_phone_send_talk(void
     
 );
 #endif

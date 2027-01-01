@@ -90,7 +90,9 @@ pub struct Photo { /// Pieces here so far, out of `of`. Once they're all here, a
     pub sending: u32, /// The rest won't come any more.
     pub lost: bool, /// A short video with sound instead, as MP4.
     #[uniffi(default = false)]
-    pub video: bool }
+    pub video: bool, /// A voice message instead, of this many seconds, as MP4. 0 if it isn't one.
+    #[uniffi(default = 0)]
+    pub talk: u32 }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Quote { /// Empty if it's ours, or if we can't see it.
     pub from: String, pub mine: bool, /// The beginning. None if we don't have it, e.g. from someone we haven't met, or no longer.
@@ -284,6 +286,21 @@ pub fn max_pin_photo() -> u32 { pins::MAX_PIN_PHOTO as u32 }
 pub fn max_video() -> u32 { film::MAX_FILM as u32 }
 #[uniffi::export]
 pub fn video_seconds() -> u32 { 5 }
+/// How many seconds a voice message may last.
+#[uniffi::export]
+pub fn talk_seconds() -> u32 { film::MAX_TALK as u32 }
+/// Recorded speech made loud enough to hear in a crowd, if it was quiet. 16-bit sound, one channel.
+#[uniffi::export]
+pub fn louder(sound: Vec<u8>) -> Vec<u8> {
+    let s: Vec<i16> = sound.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    // One click shouldn't decide how loud the rest may be.
+    let mut by: Vec<u16> = s.iter().map(|v| v.unsigned_abs()).collect();
+    let n = by.len() * 999 / 1000;
+    let top = if by.is_empty() { 0 } else { *by.select_nth_unstable(n).1 };
+    // Silence stays silence.
+    let gain = if top < 200 { 1.0 } else { (24_000.0 / top as f32).clamp(1.0, 12.0) };
+    s.iter().flat_map(|v| ((*v as f32 * gain) as i16).to_le_bytes()).collect()
+}
 /// What one can react with. Only add at the end: the place in here is what's sent.
 const FACES: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "❓"];
 #[uniffi::export]
@@ -478,11 +495,11 @@ impl App {
             let mine = m.author == me;
             // Only from the same conversation, so nothing private can be made to turn up elsewhere.
             let between = |m: &Msg| m.body.chat().and_then(|c| c.1).map(|to| if m.author == me { to } else { m.author });
-            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else if matches!(o.body, Body::Film { .. }) { "Video" } else { o.body.chat()?.0 }))))).map(|mut q| { q.text = q.text.map(|t| place::split_place(&t).0); q });
+            let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else if matches!(o.body, Body::Film { .. }) { "Video" } else if matches!(o.body, Body::Talk { .. }) { "Voice message" } else { o.body.chat()?.0 }))))).map(|mut q| { q.text = q.text.map(|t| place::split_place(&t).0); q });
             let photo = if let Some((pieces, _)) = m.body.shot() {
                 let (e, id) = (&self.here.s.engine, m.id());
                 let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
-                Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: matches!(m.body, Body::Film { .. }) })
+                Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: matches!(m.body, Body::Film { .. }), talk: if let Body::Talk { secs, .. } = m.body { secs as u32 } else { 0 } })
             } else { None };
             let (e, id) = (&self.here.s.engine, m.id());
             // Only from people in this conversation.
@@ -515,7 +532,7 @@ impl App {
             let Body::Pin { text, square, at, pieces, .. } = &m.body else { return None };
             let (id, mine, of) = (m.id(), board.is_mine(m), *pieces as u32);
             let have = e.pins.have(&id) as u32;
-            let photo = (of > 0).then(|| Photo { have, of, sending: e.pinning(&id) as u32, lost: have < of && t >= at + seal::CARRY_FOR, video: false });
+            let photo = (of > 0).then(|| Photo { have, of, sending: e.pinning(&id) as u32, lost: have < of && t >= at + seal::CARRY_FOR, video: false, talk: 0 });
             Some(Pin { id: letters(&id), from: if mine { String::new() } else { guest(&m.author) }, mine, text: rude::cover(clean(text).replace('\n', " ").trim()), square: Square { x: square.0, y: square.1 }, at: *at, photo, met: false,
                 reacts: cheers(&id), notes: board.notes(id).filter_map(|m| { let Body::PinNote { text, at, .. } = &m.body else { return None }; let mine = board.is_mine(m); Some(Note { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, text: rude::cover(&clean(text)), at: *at }) }).filter(|n| !n.text.trim().is_empty()).collect() })
         }).collect();
@@ -523,7 +540,7 @@ impl App {
             let Body::Mark { text, square, at, pieces, .. } = &m.body else { return None };
             let (id, mine, of) = (m.id(), m.author == me, *pieces as u32);
             let have = (e.album.have(&m.author, &id) as u32).min(of);
-            let photo = (of > 0).then(|| Photo { have, of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: false });
+            let photo = (of > 0).then(|| Photo { have, of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: false, talk: 0 });
             Some(Pin { id: letters(&id), from: self.who(&m.author), mine, text: clean(text).replace('\n', " ").trim().into(), square: Square { x: square.0, y: square.1 }, at: *at, photo, met: true,
                 reacts: tally(e.reacts.to(&id).filter(|(r, _)| r.author == me || self.names.contains_key(&r.author)).map(|(r, kind)| (kind, (r.author != me).then(|| self.who(&r.author)))).collect()),
                 notes: { let mut all: Vec<Note> = e.node.chats().iter().filter_map(|m| { let Body::Note { text, at, pin } = &m.body else { return None }; (*pin == id).then(|| Note { id: letters(&m.id()), from: self.who(&m.author), mine: m.author == me, text: clean(text), at: *at }) }).filter(|n| !n.text.trim().is_empty()).collect(); all.sort_by_key(|n| n.at); all } })
@@ -690,14 +707,20 @@ impl App {
     fn send_video(&mut self, mp4: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
         let Some(mp4) = film::strip(mp4) else { return oops("That video can't be used. Try another.") };
         if mp4.len() > film::MAX_FILM { return oops("That video is too big to send."); }
-        if self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+        if self.here.s.engine.busy() { return oops("Your last photo, video or voice message is still on its way. Try again in a few seconds."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
         match self.here.s.film(&mp4, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+    }
+    fn send_talk(&mut self, mp4: &[u8], secs: u32, to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
+        let Some(mp4) = film::strip_talk(mp4).filter(|m| m.len() <= film::MAX_FILM) else { return oops("That recording can't be used. Try again.") };
+        if self.here.s.engine.busy() { return oops("Your last photo, video or voice message is still on its way. Try again in a few seconds."); }
+        let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
+        match self.here.s.talk(&mp4, secs.clamp(1, film::MAX_TALK as u32) as u8, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
     fn send_photo(&mut self, jpeg: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
         let Some(jpeg) = photo::strip(jpeg) else { return oops("That photo can't be used. Try another.") };
         if jpeg.len() > photo::MAX_PHOTO { return oops("That photo is too big to send."); }
-        if self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+        if self.here.s.engine.busy() { return oops("Your last photo, video or voice message is still on its way. Try again in a few seconds."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
         match self.here.s.photo(&jpeg, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
@@ -747,7 +770,7 @@ impl App {
         if text.len() > pins::MAX_PIN { return oops("That's too long for a pin. Shorten it."); }
         let jpeg = match jpeg { None => vec![], Some(p) => match photo::strip(&p) { None => return oops("That photo can't be used. Try another."), Some(p) if p.len() > most => return oops("That photo is too big to send."), Some(p) => p } };
         if !everyone {
-            if !jpeg.is_empty() && self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+            if !jpeg.is_empty() && self.here.s.engine.busy() { return oops("Your last photo, video or voice message is still on its way. Try again in a few seconds."); }
             return match self.here.s.mark(text.into(), (at.x, at.y), &jpeg) { Some(away) => Ok(Pinning::Sent(away as u32)), None => oops("Meet someone first, or nobody will get this.") };
         }
         if let Some(m) = self.here.s.engine.draft_pin(text.into(), (at.x, at.y), &jpeg, now()) { Ok(Pinning::Draft(self.here.id(), Box::new(m), jpeg)) } else { oops("Your last pin is still on its way. Try again in a minute.") }
@@ -1208,7 +1231,9 @@ impl Phone {
     pub fn send_photo(&self, jpeg: Vec<u8>, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_photo(&jpeg, to, re.as_deref().and_then(key))) }
     /// The same for a video, as MP4 of at most `max_video()` bytes.
     pub fn send_video(&self, mp4: Vec<u8>, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_video(&mp4, to, re.as_deref().and_then(key))) }
-    /// The photo or video in this message, or None while it isn't all here.
+    /// The same for a voice message, as MP4 with sound alone, of at most `talk_seconds()`.
+    pub fn send_talk(&self, mp4: Vec<u8>, secs: u32, to: Option<String>, re: Option<String>) -> Result<u32, Oops> { self.send(move |a| a.send_talk(&mp4, secs, to, re.as_deref().and_then(key))) }
+    /// The photo, video or voice message in this message, or None while it isn't all here.
     pub fn photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.send(move |a| Ok(a.photo(&id))) }
     /// Remember where we parked, in place of the spot before. Stays on this phone.
     pub fn park(&self, place: Option<Place>, note: String, photo: Option<Vec<u8>>) -> Result<(), Oops> {

@@ -194,6 +194,12 @@ final class Model {
     /// The photo in this message, once all of it is here.
     func photo(_ id: String) async -> Data? {
         #if DEBUG
+        // A recording, packed as if it came from the microphone. Also left next to it, for the core to check.
+        if phone == nil, id == "talk", let f = UserDefaults.standard.string(forKey: "talk") {
+            let d = (try? Data(contentsOf: URL(filePath: f))).flatMap { pack(Data($0.dropFirst(78))) }?.file
+            try? d?.write(to: URL(filePath: f + ".m4a"))
+            return d
+        }
         if phone == nil, id == "film" { return UserDefaults.standard.string(forKey: "film").flatMap { try? Data(contentsOf: URL(filePath: $0)) } }
         if phone == nil { return Model.sunset }
         #endif
@@ -489,10 +495,14 @@ extension Model {
             }
         }
         if show == "alone" { (now.chat, now.alerts, now.plans) = ([], [], []) }
-        tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds", "pinline", "chatlong", "alone"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
+        tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds", "pinline", "chatlong", "alone", "talk"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         if show == "film" {
             tab = .chat
             now.chat = [Line(id: "1", from: "Leila", mine: false, only: nil, text: "How's the crowd by the stage?", at: t - 90, re: nil, photo: nil, got: 0), Line(id: "film", from: "", mine: true, only: nil, text: "", at: t - 60, re: nil, photo: Photo(have: 38, of: 38, sending: 0, lost: false, video: true), got: 2), Line(id: "f2", from: "Omid", mine: false, only: nil, text: "", at: t - 10, re: nil, photo: Photo(have: 14, of: 37, sending: 0, lost: false, video: true), got: 0)]
+        }
+        if show == "talk" {
+            tab = .chat
+            now.chat = [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Where did you all go?", at: t - 90, re: nil, photo: nil, got: 0), Line(id: "talk", from: "", mine: true, only: nil, text: "", at: t - 60, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false, talk: 11), got: 2), Line(id: "t2", from: "Omid", mine: false, only: nil, text: "", at: t - 30, re: Quote(from: "", mine: true, text: "Voice message"), photo: Photo(have: 9, of: 9, sending: 0, lost: false, talk: 6), got: 0), Line(id: "t3", from: "Sara", mine: false, only: nil, text: "", at: t - 10, re: nil, photo: Photo(have: 5, of: 17, sending: 0, lost: false, talk: 14), got: 0)]
         }
         if show == "meet" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "Meet back here.", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878), meet: true)) }
         if show == "shared" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "I parked here: Level 3, row C12", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878))) }

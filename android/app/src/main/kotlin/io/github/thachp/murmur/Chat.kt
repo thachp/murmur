@@ -71,6 +71,8 @@ fun Chat() {
     var text by remember { mutableStateOf("") }
     // About to be sent, to whoever is in front. Never kept for later.
     var shot by remember { mutableStateOf<Shot?>(null) }
+    // A voice message that couldn't go.
+    var unsent by remember { mutableStateOf<Said?>(null) }
     // The message being answered, by id.
     var answering by remember { mutableStateOf<String?>(null) }
     val typing = remember { FocusRequester() }
@@ -81,16 +83,16 @@ fun Chat() {
     val drafts = remember { mutableMapOf<To, String>() }
     val c = LocalContext.current
     val ear = remember { Ear(c.applicationContext) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ear.cancel() }
-    DisposableEffect(Unit) { onDispose { ear.cancel() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ear.cancel(); Speaker.stop() }
+    DisposableEffect(Unit) { onDispose { ear.cancel(); Speaker.stop() } }
     val person = (to as? To.One)?.let { t -> now.contacts.find { it.code == t.code } }
     fun go(next: To) {
-        if (next != to) { ear.cancel(); answering = null; shot = null; drafts[to] = text; text = drafts[next] ?: ""; to = next }
+        if (next != to) { ear.cancel(); answering = null; shot = null; unsent = null; drafts[to] = text; text = drafts[next] ?: ""; to = next }
         tag = null
     }
     // They're gone. What was meant for them alone must not go to everyone. And in high-risk mode there's no
     // public chat: strangers could use it to send people into a trap.
-    if (to is To.One && person == null || to == To.Anyone && (still || !Model.publicOn)) { text = ""; shot = null; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
+    if (to is To.One && person == null || to == To.Anyone && (still || !Model.publicOn)) { text = ""; shot = null; unsent = null; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
     if (still || !Model.publicOn) drafts.remove(To.Anyone)
     val said = if (to == To.Anyone) now.posts else now.chat.filter { it.only == person?.name }
     val lines = remember(now, to, tag, Model.highRisk) {
@@ -157,6 +159,20 @@ fun Chat() {
     Guiding(meeting)
     if (meeting) Ask(if (person == null) "Send exactly where you are to everyone you've met here?" else "Send exactly where you are to ${person.name}?", "Send it" to { Model.here?.let { quickly("", uniffi.murmur_phone.Place(it.latitude, it.longitude)) } }) { meeting = false }
     going?.let { ToSpot(it) { going = null } }
+    /** A voice message goes as soon as the microphone is let go. */
+    fun talk(s: Said) {
+        val whom = to
+        if (whom == To.Anyone) return
+        unsent = null
+        val re = answered?.id
+        Model.go {
+            // Kept if it couldn't go, e.g. as a photo is still on its way.
+            val away = act { it.sendTalk(s.file, s.seconds.toUInt(), (whom as? To.One)?.code, re) } ?: run { if (to == whom) unsent = s; return@go }
+            if (answering == re) answering = null
+            tag = null
+            reached(away)
+        }
+    }
     // Takes a moment for everyone nearby, which keeps spam down.
     var posting by remember { mutableStateOf(false) }
     fun send() {
@@ -231,14 +247,21 @@ fun Chat() {
             Link("Write there") { Model.go { show(there, person.code) } }
         }
         if (answered != null) Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Quoted(Quote(answered.from, answered.mine, answered.photo?.let { if (it.video) "Video" else "Photo" } ?: answered.text), Paper, Sky, Modifier.weight(1f))
+            Quoted(Quote(answered.from, answered.mine, answered.photo?.name ?: answered.text), Paper, Sky, Modifier.weight(1f))
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { answering = null }.semantics { contentDescription = "Don't reply to this" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
         }
         shot?.let { Waiting(it, if (person != null) "Only for ${person.name}" else "For everyone you've met") { shot = null } }
+        unsent?.takeIf { to != To.Anyone }?.let { s ->
+            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Say("Voice message not sent yet", 15, Quiet, modifier = Modifier.weight(1f))
+                Link("Send again") { talk(s) }
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { unsent = null }.semantics { contentDescription = "Don't send this voice message" }, Alignment.Center) { Icon(Icons.Filled.Close, null, Modifier.size(20.dp), Quiet) }
+            }
+        }
         // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
         val shape = RoundedCornerShape(24.dp)
         val quiet = ear.doing == Ear.Doing.NOTHING
-        if (to != To.Anyone && heard && !keyboardUp() && text.isEmpty() && shot == null && quiet) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
+        if (to != To.Anyone && heard && !keyboardUp() && text.isEmpty() && shot == null && unsent == null && quiet) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
             Quick("I'm OK", Icons.Filled.Check, !quick) { quickly("I'm OK.") }
             Quick("On my way", Icons.AutoMirrored.Filled.DirectionsWalk, !quick) { quickly("On my way.") }
             // In high-risk mode a place never leaves the phone this easily.
@@ -247,14 +270,14 @@ fun Chat() {
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (keyboardUp()) 8.dp else 26.dp).fillMaxWidth().background(Panel, shape).border(1.dp, if (to == To.Anyone && quiet) Amber else Edge, shape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
             if (quiet) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, bare = true) { text = it }
             else Row(Modifier.weight(1f).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
-                if (ear.doing == Ear.Doing.LISTENING) Link("Cancel") { ear.cancel() }
+                Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else if (ear.talking) "${ear.left} s left. Slide left to cancel" else "Listening, ${ear.left} seconds left", 16, lines = 1, modifier = Modifier.weight(1f))
+                if (ear.doing == Ear.Doing.LISTENING && (!ear.talking || touring(c))) Link("Cancel") { ear.cancel() }
             }
             val was = to
             if (text.isEmpty() && shot == null) {
                 // Strangers can't be sent pictures, or send them.
                 if (to != To.Anyone && heard && quiet) Attach { if (was == to) shot = it }
-                Microphone(ear, heard) { if (was == to) text = it }
+                Microphone(ear, heard, if (to == To.Anyone) null else ({ s -> if (was == to) talk(s) })) { if (was == to) text = it }
             } else Box(Modifier.size(44.dp, 50.dp).alpha(if (ready) 1f else 0.4f).clickable(ready, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) {
                 Box(Modifier.size(32.dp).background(Sky, CircleShape), Alignment.Center) { if (posting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), OnSky, 2.dp) else Icon(Icons.Filled.ArrowUpward, null, Modifier.size(20.dp), OnSky) }
             }
@@ -262,6 +285,8 @@ fun Chat() {
     }
 }
 
+/** Is the screen being read aloud? Then there's no sliding. */
+private fun touring(c: android.content.Context) = c.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
 @Composable
 private fun Quick(text: String, icon: ImageVector, on: Boolean, tap: () -> Unit) = Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).background(Raised).alpha(if (on) 1f else 0.5f).clickable(on, role = Role.Button, onClick = tap).padding(horizontal = 11.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
     Icon(icon, null, Modifier.size(18.dp), Paper)
@@ -344,7 +369,8 @@ private fun Bubble(l: Line, hide: (() -> Unit)?, answer: () -> Unit, news: Strin
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             l.re?.let { Quoted(it, if (l.mine) OnSky else Paper, if (l.mine) OnSky else if (hide == null) Sky else Quiet) }
             val p = l.photo
-            if (p != null) Picture(l, p) { i, f -> film = f; image = i }
+            if (p != null && p.talk > 0u) Spoken(l, p)
+            else if (p != null) Picture(l, p) { i, f -> film = f; image = i }
             else Text(words, color = if (l.mine) OnSky else Paper, fontSize = 17.sp, lineHeight = 23.sp)
             if (l.meet && !Model.highRisk) Small("Show the way", if (l.mine) OnSky else Panel, tap = way)
             else if (l.place != null && !l.mine && !Model.highRisk) Small("Save on my map", Panel) { if (Model.now.parked == null) keep(l) else replacing = true }

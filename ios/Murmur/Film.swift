@@ -43,10 +43,10 @@ struct Picked: Transferable {
         }
     }
 }
-/// Videos left behind if the app was stopped halfway.
+/// Videos and voice messages left behind if the app was stopped halfway.
 func sweepFilms() {
     let all = (try? FileManager.default.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
-    for f in all where ["mov", "mp4", "m4v"].contains(f.pathExtension.lowercased()) { try? FileManager.default.removeItem(at: f) }
+    for f in all where ["mov", "mp4", "m4v", "m4a"].contains(f.pathExtension.lowercased()) { try? FileManager.default.removeItem(at: f) }
 }
 
 /// A video on the whole screen: plays once with sound, then again when tapped.

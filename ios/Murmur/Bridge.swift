@@ -1778,7 +1778,7 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func parkedPhoto() throws  -> Data?
     
     /**
-     * The photo or video in this message, or None while it isn't all here.
+     * The photo, video or voice message in this message, or None while it isn't all here.
      */
     func photo(id: String) throws  -> Data?
     
@@ -1848,6 +1848,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * where it was taken, is removed.
      */
     func sendPhoto(jpeg: Data, to: String?, re: String?) throws  -> UInt32
+    
+    /**
+     * The same for a voice message, as MP4 with sound alone, of at most `talk_seconds()`.
+     */
+    func sendTalk(mp4: Data, secs: UInt32, to: String?, re: String?) throws  -> UInt32
     
     /**
      * The same for a video, as MP4 of at most `max_video()` bytes.
@@ -2344,7 +2349,7 @@ open func parkedPhoto()throws  -> Data?  {
 }
     
     /**
-     * The photo or video in this message, or None while it isn't all here.
+     * The photo, video or voice message in this message, or None while it isn't all here.
      */
 open func photo(id: String)throws  -> Data?  {
     return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2517,6 +2522,22 @@ open func sendPhoto(jpeg: Data, to: String?, re: String?)throws  -> UInt32  {
     uniffi_murmur_phone_fn_method_phone_send_photo(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(jpeg),
+        FfiConverterOptionString.lower(to),
+        FfiConverterOptionString.lower(re),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The same for a voice message, as MP4 with sound alone, of at most `talk_seconds()`.
+     */
+open func sendTalk(mp4: Data, secs: UInt32, to: String?, re: String?)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_send_talk(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(mp4),
+        FfiConverterUInt32.lower(secs),
         FfiConverterOptionString.lower(to),
         FfiConverterOptionString.lower(re),uniffiCallStatus
     )
@@ -4696,6 +4717,10 @@ public struct Photo: Equatable, Hashable {
      * A short video with sound instead, as MP4.
      */
     public var video: Bool
+    /**
+     * A voice message instead, of this many seconds, as MP4. 0 if it isn't one.
+     */
+    public var talk: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4711,12 +4736,16 @@ public struct Photo: Equatable, Hashable {
          */lost: Bool, 
         /**
          * A short video with sound instead, as MP4.
-         */video: Bool = false) {
+         */video: Bool = false, 
+        /**
+         * A voice message instead, of this many seconds, as MP4. 0 if it isn't one.
+         */talk: UInt32 = UInt32(0)) {
         self.have = have
         self.of = of
         self.sending = sending
         self.lost = lost
         self.video = video
+        self.talk = talk
     }
 
     
@@ -4739,7 +4768,8 @@ public struct FfiConverterTypePhoto: FfiConverterRustBuffer {
                 of: FfiConverterUInt32.read(from: &buf), 
                 sending: FfiConverterUInt32.read(from: &buf), 
                 lost: FfiConverterBool.read(from: &buf), 
-                video: FfiConverterBool.read(from: &buf)
+                video: FfiConverterBool.read(from: &buf), 
+                talk: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -4749,6 +4779,7 @@ public struct FfiConverterTypePhoto: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.sending, into: &buf)
         FfiConverterBool.write(value.lost, into: &buf)
         FfiConverterBool.write(value.video, into: &buf)
+        FfiConverterUInt32.write(value.talk, into: &buf)
     }
 }
 
@@ -7508,6 +7539,17 @@ public func looks() -> [String]  {
 })
 }
 /**
+ * Recorded speech made loud enough to hear in a crowd, if it was quiet. 16-bit sound, one channel.
+ */
+public func louder(sound: Data) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_louder(
+        FfiConverterData.lower(sound),uniffiCallStatus
+    )
+})
+}
+/**
  * The most bytes a photo may have.
  */
 public func maxPhoto() -> UInt32  {
@@ -7606,6 +7648,16 @@ public func splitTags(text: String) -> [Bit]  {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_split_tags(
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * How many seconds a voice message may last.
+ */
+public func talkSeconds() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_talk_seconds(uniffiCallStatus
     )
 })
 }
@@ -7767,6 +7819,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_looks() != 31534) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_louder() != 41820) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_max_photo() != 38618) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7795,6 +7850,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_split_tags() != 12270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_talk_seconds() != 842) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_video_seconds() != 44232) {
@@ -7908,7 +7966,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_parked_photo() != 47830) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_photo() != 39196) {
+    if (uniffi_murmur_phone_checksum_method_phone_photo() != 57682) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_pin() != 21620) {
@@ -7948,6 +8006,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_send_photo() != 58634) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_send_talk() != 43388) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_send_video() != 6101) {

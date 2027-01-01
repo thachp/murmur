@@ -378,6 +378,12 @@ phone next to you. Everything in the file that isn't picture or sound is removed
 away too**: voices, announcements, a passing train. They're played from memory and never saved on the phone unencrypted,
 except for the moment it takes to make a new one small.
 
+**Voice messages**: hold the microphone in a chat, speak for up to 30 seconds and let go to send, or slide left to cancel. A
+single tap still writes your words down instead. They only go to people you've met, are at most 72 KB and usually far less,
+and quiet speech is made louder. They play from memory and are never saved on the phone unencrypted, except for the moment it
+takes to make a new one small. In high-risk mode a phone on silent doesn't play them out loud. **A voice can be recognized**, and so
+can what's heard behind it. Older versions can't show them, and laptops only say that there is one.
+
 Hashtags like `#food` can be tapped to see only the messages with them. They're just text, found on your own phone.
 
 ## Rules, reports and rude words

@@ -1,12 +1,15 @@
 import AVFoundation
 import SwiftUI
 
-/// Typing by speaking. The sound stays in memory, becomes text on this phone, and is gone.
+/// The microphone: for typing by speaking, where the sound becomes text on this phone and is gone, and for voice messages.
 @MainActor @Observable
 final class Ear {
     enum Doing { case nothing, listening, writing }
     private(set) var doing = Doing.nothing
     private(set) var seconds = 0
+    /// It's going to be a voice message, rather than text.
+    private(set) var talking = false
+    var left: Int { (talking ? Int(talkSeconds()) : Self.longest) - seconds }
     static let longest = 60
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var heard: Heard?
@@ -17,9 +20,10 @@ final class Ear {
         guard doing == .nothing else { return }
         switch AVAudioApplication.shared.recordPermission {
         case .undetermined: Task { _ = await AVAudioApplication.requestRecordPermission() }; return
-        case .denied: return model.say("Turn on the microphone for Crowdhum in Settings to type by speaking.")
+        case .denied: return model.say("Turn on the microphone for Crowdhum in Settings.")
         default: break
         }
+        Speaker.one.stop()
         do {
             let s = AVAudioSession.sharedInstance()
             try s.setCategory(.record, mode: .measurement)
@@ -31,14 +35,23 @@ final class Ear {
             try engine.start()
         } catch { end(); return model.say("The microphone didn't start.") }
         doing = .listening
-        seconds = 0
-        // Ready by the time they've finished speaking.
-        voice = Task.detached(priority: .userInitiated) {
-            try Self.load()
-        }
+        (seconds, talking) = (0, false)
         clock = Task {
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; seconds += 1; if seconds >= Self.longest { return full() } }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; seconds += 1; if left <= 0 { return full() } }
         }
+    }
+    /// It's for typing. Ready by the time they've finished speaking.
+    func type() { if doing == .listening, voice == nil { voice = Task.detached(priority: .userInitiated) { try Self.load() } } }
+    func talk() { if doing == .listening, voice == nil { talking = true } }
+    /// Stop listening. The voice message, or nil if it's too short to be one.
+    func said(_ model: Model) async -> Said? {
+        guard doing == .listening, talking, let sound = heard?.done() else { return nil }
+        end()
+        doing = .nothing
+        guard sound.count > 24_000 else { model.say("That was too short. Hold the microphone while you speak."); return nil }
+        let s = await Task.detached(priority: .userInitiated) { pack(sound) }.value
+        if s == nil { model.say("That couldn't be recorded. Try again.") }
+        return s
     }
     private nonisolated static func load() throws -> Voice {
         guard let w = Bundle.main.path(forResource: "words", ofType: "pack"), let s = Bundle.main.path(forResource: "speech", ofType: "pack") else { throw Oops.Say(text: "The files for voice typing are missing.") }
@@ -53,6 +66,7 @@ final class Ear {
     #endif
     /// Stop listening. The words, or nil if there weren't any.
     func finish(_ model: Model) async -> String? {
+        type()
         guard doing == .listening, let voice, let sound = heard?.done() else { return nil }
         end()
         doing = .writing
@@ -60,7 +74,7 @@ final class Ear {
         do {
             let v = try await voice.value
             let t = try await Task.detached(priority: .userInitiated) { try v.text(sound: sound, language: "en") }.value
-            if t.isEmpty { model.say("No words heard. Hold the button while you speak.") }
+            if t.isEmpty { model.say("No words heard. Tap the microphone, then speak.") }
             return t.isEmpty ? nil : t
         } catch { model.tell(error); return nil }
     }
@@ -99,32 +113,48 @@ private final class Heard: @unchecked Sendable {
     func done() -> Data { lock.withLock { defer { data.resetBytes(in: 0..<data.count); data = Data() }; return Data(data) } }
 }
 
-/// Hold it while speaking, or tap once to start and once to stop.
+/// Tap once to start typing by speaking, and once to stop. Hold it for a voice message, if there's anyone to send one to. Otherwise holding it types too.
 struct Mic: View {
     @Environment(Model.self) private var model
     let ear: Ear, on: Bool
+    var talk: ((Said) -> Void)?
     let words: (String) -> Void
     @State private var since: Date?
+    /// Slid away from it, so it isn't sent.
+    @State private var away = false
+    @GestureState private var down = false
     var body: some View {
         let busy = ear.doing == .listening
         ZStack {
-            if ear.doing == .writing { ProgressView() } else { Image(systemName: busy ? "stop.fill" : "mic").font(busy ? .subheadline.bold() : .title3) }
+            if ear.doing == .writing { ProgressView() } else { Image(systemName: busy ? (ear.talking ? "mic.fill" : "stop.fill") : "mic").font(busy ? .subheadline.bold() : .title3) }
         }
         .frame(width: 32, height: 32).foregroundStyle(busy ? Color.onCoral : Color.quiet).background(busy ? Color.coral : Color.clear, in: .circle).scaleEffect(busy && since != nil ? 1.25 : 1)
         .frame(width: 44, height: 48).contentShape(.rect)
         .animation(.snappy, value: since)
+        .sensoryFeedback(trigger: ear.talking) { _, on in on && !model.highRisk ? .impact : nil }
         .opacity(on ? 1 : 0.4)
-        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+        .gesture(DragGesture(minimumDistance: 0).updating($down) { _, d, _ in d = true }.onChanged { g in
+            if since != nil, ear.talking, !away, g.translation.width < -90 { away = true; ear.cancel() }
             guard on, since == nil else { return }
-            since = .now
-            if ear.doing == .nothing { ear.start(model, full: stop) } else { stop() }
+            let now = Date.now
+            (since, away) = (now, false)
+            if ear.doing == .nothing {
+                ear.start(model, full: stop)
+                if talk == nil { ear.type() } else { Task { try? await Task.sleep(for: .seconds(0.5)); if since == now { ear.talk() } } }
+            } else { stop() }
         }.onEnded { _ in
             // A quick tap leaves it on.
-            if let s = since, s.timeIntervalSinceNow < -0.6 { stop() }
+            if ear.talking || talk == nil && since.map({ $0.timeIntervalSinceNow < -0.6 }) == true { stop() } else { ear.type() }
             since = nil
         })
-        .accessibilityElement().accessibilityLabel(busy ? "Stop and write it down" : "Type by speaking").accessibilityAddTraits(.isButton)
-        .accessibilityAction { if !on { return }; if busy { stop() } else { ear.start(model, full: stop) } }
+        // Something else took over the screen, e.g. a call, so it isn't sent.
+        .onChange(of: down) { _, d in if !d, since != nil { ear.cancel(); since = nil } }
+        .accessibilityElement().accessibilityLabel(busy ? (ear.talking ? "Send voice message" : "Stop and write it down") : "Type by speaking").accessibilityAddTraits(.isButton)
+        .accessibilityAction { if !on { return }; if busy { stop() } else { ear.start(model, full: stop); ear.type() } }
+        .accessibilityActions { if talk != nil, on, ear.doing == .nothing { Button("Record a voice message") { ear.start(model, full: stop); ear.talk() } } }
     }
-    private func stop() { Task { if let t = await ear.finish(model) { words(t) } } }
+    private func stop() {
+        if ear.talking { guard ear.doing == .listening else { return }; Task { if let s = await ear.said(model) { talk?(s) } }; return }
+        Task { if let t = await ear.finish(model) { words(t) } }
+    }
 }

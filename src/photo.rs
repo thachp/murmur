@@ -75,12 +75,13 @@ impl Album {
     }
     pub fn have(&self, author: &Key, photo: &Id) -> usize { self.shots.get(&(*author, *photo)).map_or(0, |s| s.got.len()) }
     pub fn pieces(&self, author: &Key, photo: &Id) -> Vec<(u8, Vec<u8>)> { self.shots.get(&(*author, *photo)).map_or(vec![], |s| s.got.iter().map(|(n, d)| (*n, d.clone())).collect()) }
-    /// The photo or video, if all of it is here and it's what was announced in `said`.
+    /// The photo, video or voice message, if all of it is here and it's what was announced in `said`.
     pub fn whole(&self, author: &Key, photo: &Id, said: &Body) -> Option<Vec<u8>> {
         let (pieces, print) = said.shot()?;
         let s = self.shots.get(&(*author, *photo))?;
         let all = (0..pieces).map(|n| s.got.get(&n).map(|d| &d[..])).collect::<Option<Vec<_>>>()?.concat();
         // Stripped again: the sender's app may not have.
+        if matches!(said, Body::Talk { .. }) { return (film::talk_fingerprint(&all) == *print).then(|| film::strip_talk(&all)).flatten(); }
         if matches!(said, Body::Film { .. }) { return (film::fingerprint(&all) == *print).then(|| film::strip(&all)).flatten(); }
         (fingerprint(&all) == *print).then(|| strip(&all)).flatten()
     }

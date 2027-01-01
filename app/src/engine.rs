@@ -517,6 +517,12 @@ impl Engine {
         if !(1..=film::MAX_PIECES).contains(&pieces) { return (None, Out::default()); }
         self.send_shot(mp4, Body::Film { to, at: now, re, pieces: pieces as u8, print: film::fingerprint(mp4) }, to, now)
     }
+    /// The same for a voice message of `secs` seconds, after `film::strip_talk`.
+    pub fn talk(&mut self, mp4: &[u8], secs: u8, to: Option<Key>, re: Option<Id>, now: u64) -> (Option<usize>, Out) {
+        let pieces = mp4.len().div_ceil(PIECE);
+        if !(1..=film::MAX_PIECES).contains(&pieces) { return (None, Out::default()); }
+        self.send_shot(mp4, Body::Talk { to, at: now, re, pieces: pieces as u8, print: film::talk_fingerprint(mp4), secs }, to, now)
+    }
     /// Point something out on the map to everyone we've met. `jpeg` as in `photo`, or empty.
     pub fn mark(&mut self, text: String, square: (i16, i16), jpeg: &[u8], now: u64) -> (Option<usize>, Out) {
         let pieces = jpeg.len().div_ceil(PIECE);

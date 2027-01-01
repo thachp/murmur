@@ -74,12 +74,12 @@ import java.io.File
 import kotlin.coroutines.resume
 
 private const val NAME = "film"
-private fun scrap(c: Context) = File.createTempFile(NAME, ".mp4", c.cacheDir)
-/** Videos left behind if the app was stopped halfway. */
+fun scrap(c: Context) = File.createTempFile(NAME, ".mp4", c.cacheDir)
+/** Videos and voice messages left behind if the app was stopped halfway. */
 fun sweepFilms(c: Context) { c.cacheDir.listFiles()?.filter { it.name.startsWith(NAME) && it.name.endsWith(".mp4") }?.forEach { it.delete() } }
 
 /** A video in memory, so it never lies around on the phone unencrypted. */
-private class Kept(val b: ByteArray) : MediaDataSource() {
+class Kept(val b: ByteArray) : MediaDataSource() {
     override fun getSize() = b.size.toLong()
     override fun readAt(at: Long, to: ByteArray, from: Int, n: Int): Int {
         if (at >= b.size) return -1

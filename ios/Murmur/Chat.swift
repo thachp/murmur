@@ -14,6 +14,8 @@ struct Chat: View {
     @State private var text = ""
     /// About to be sent, to whoever is in front. Never kept for later.
     @State private var shot: Shot?
+    /// A voice message that couldn't go.
+    @State private var unsent: Said?
     /// Takes a moment for everyone nearby, which keeps spam down.
     @State private var posting = false
     /// What's typed stays with whom it was for, so it can't go to strangers by mistake.
@@ -140,7 +142,7 @@ struct Chat: View {
             }
             if let l = answered {
                 HStack(spacing: 8) {
-                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.photo.map { $0.video ? "Video" : "Photo" } ?? l.text), ink: .paper, name: .sky)
+                    Quoted(q: Quote(from: l.from, mine: l.mine, text: l.photo?.name ?? l.text), ink: .paper, name: .sky)
                     Button { answering = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't reply to this")
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
@@ -160,7 +162,16 @@ struct Chat: View {
                 }
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
-            if to != .anyone, heard, !typing, text.isEmpty, shot == nil, ear.doing == .nothing {
+            if let unsent, to != .anyone {
+                HStack(spacing: 4) {
+                    Label("Voice message not sent yet", systemImage: "mic.fill").font(.subheadline).foregroundStyle(Color.quiet)
+                    Spacer(minLength: 0)
+                    Button("Send again") { talk(unsent) }.font(.subheadline.bold()).foregroundStyle(Color.sky).frame(minHeight: 44)
+                    Button { self.unsent = nil } label: { Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Don't send this voice message")
+                }
+                .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
+            }
+            if to != .anyone, heard, !typing, text.isEmpty, shot == nil, unsent == nil, ear.doing == .nothing {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         say("I'm OK", "checkmark") { quickly("I'm OK.") }
@@ -180,16 +191,16 @@ struct Chat: View {
                         .autocorrectionDisabled().lineLimit(1...5).focused($typing).padding(.vertical, 12)
                 } else {
                     HStack {
-                        Text(ear.doing == .writing ? "Writing it down..." : "Listening, \(Ear.longest - ear.seconds) seconds left").monospacedDigit()
+                        Text(ear.doing == .writing ? "Writing it down..." : ear.talking ? "\(ear.left) s left. Slide left to cancel" : "Listening, \(ear.left) seconds left").monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                         Spacer(minLength: 0)
-                        if ear.doing == .listening { Button("Cancel") { ear.cancel() }.padding(.trailing, 8) }
+                        if ear.doing == .listening, !ear.talking || UIAccessibility.isVoiceOverRunning { Button("Cancel") { ear.cancel() }.padding(.trailing, 8) }
                     }
                     .frame(minHeight: 48)
                 }
                 if text.isEmpty && shot == nil {
                     // Strangers can't be sent pictures, or send them.
                     if to != .anyone && heard && ear.doing == .nothing { Attach { [was = to] s in if was == to { shot = s } } }
-                    Mic(ear: ear, on: heard) { [was = to] t in if was == to { text = t } }
+                    Mic(ear: ear, on: heard, talk: to == .anyone ? nil : { [was = to] s in if was == to { talk(s) } }) { [was = to] t in if was == to { text = t } }
                 } else {
                     Button(action: send) { Group { if posting { ProgressView().tint(.onSky) } else { Image(systemName: "arrow.up").font(.subheadline.bold()) } }.frame(width: 32, height: 32).foregroundStyle(Color.onSky).background(Color.sky, in: .circle).frame(width: 44, height: 48).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityLabel("Send").disabled(!ready).opacity(ready ? 1 : 0.4)
@@ -211,10 +222,10 @@ struct Chat: View {
             Button("Send it") { if let h = position.here { quickly(nil, at: Place(lat: h.latitude, lon: h.longitude)) } }
         }
         .fullScreenCover(isPresented: Binding { going != nil } set: { if !$0 { going = nil } }) { if let going { ToSpot(place: going, position: position) { self.going = nil } } }
-        .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
+        .onChange(of: phase) { _, p in if p == .background { ear.cancel(); Speaker.one.stop() } }
         .onChange(of: model.highRisk) { _, on in if on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
         .onChange(of: model.publicOn) { _, on in if !on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
-        .onChange(of: model.now.locked) { _, on in if on { (drafts, shot) = ([:], nil) } }
+        .onChange(of: model.now.locked) { _, on in if on { (drafts, shot, unsent) = ([:], nil, nil); ear.cancel(); Speaker.one.stop() } }
         .onChange(of: model.now.contacts) { _, all in
             drafts = drafts.filter { d in if case .one(let c) = d.key { all.contains { $0.code == c } } else { true } }
             // They're gone. What was meant for them alone must not go to everyone.
@@ -250,7 +261,7 @@ struct Chat: View {
     private var answered: Line? { answering.flatMap { id in said.first { $0.id == id } } }
     private func go(_ next: To) {
         guard next != to else { tag = nil; return }
-        (answering, shot) = (nil, nil)
+        (answering, shot, unsent) = (nil, nil, nil)
         ear.cancel()
         drafts[to] = text.isEmpty ? nil : text
         text = drafts[next] ?? ""
@@ -327,6 +338,20 @@ struct Chat: View {
     }
     private func reached(_ away: UInt32) {
         if away > 0 { model.say(away == 1 ? "One person is out of reach. They'll get it if they come near within the hour." : "\(away) people are out of reach. They'll get it if they come near within the hour.") }
+    }
+    /// A voice message goes as soon as the microphone is let go.
+    private func talk(_ s: Said) {
+        let (whom, code, re) = (to, person?.code, answered?.id)
+        if case .one = whom, code == nil { return }
+        guard whom != .anyone else { return }
+        unsent = nil
+        Task {
+            // Kept if it couldn't go, e.g. as a photo is still on its way.
+            guard let away = await model.act({ try $0.sendTalk(mp4: s.file, secs: UInt32(s.seconds), to: code, re: re) }) else { if to == whom { unsent = s }; return }
+            if answering == re { answering = nil }
+            tag = nil
+            reached(away)
+        }
     }
     private func send() {
         let (t, whom, code, re, pic) = (text, to, person?.code, answered?.id, shot)
@@ -412,7 +437,7 @@ private struct Bubble: View {
             if !line.mine { Text(line.from).font(.footnote.weight(.semibold)).foregroundStyle(hide == nil ? Color.sky : .quiet).padding(.leading, 14) }
             VStack(alignment: .leading, spacing: 6) {
                 if let q = line.re { Quoted(q: q, ink: line.mine ? .onSky : .paper, name: line.mine ? .onSky : hide == nil ? .sky : .quiet) }
-                if let p = line.photo { Picture(line: line, photo: p) } else { Text(words) }
+                if let p = line.photo, p.talk > 0 { Spoken(line: line, photo: p) } else if let p = line.photo { Picture(line: line, photo: p) } else { Text(words) }
                 if line.meet, !model.highRisk { Button("Show the way", action: way).buttonStyle(Small(fill: line.mine ? .onSky : .panel)) }
                 else if line.place != nil, !line.mine, !model.highRisk {
                     Button("Save on my map") { if model.now.parked == nil { keep() } else { replacing = true } }.buttonStyle(Small(fill: .panel))

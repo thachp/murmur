@@ -133,6 +133,8 @@ pub enum Body {
     Note { text: String, at: u64, pin: Id },
     /// A comment on a `Pin`, for anyone in the crowd. Signed with a passing key like `Post`, with the same limits.
     PinNote { text: String, at: u64, pin: Id },
+    /// `Photo`, for a voice message of this many seconds. Its pieces are `Part`s too. See `film`.
+    Talk { to: Option<Key>, at: u64, re: Option<Id>, pieces: u8, print: [u8; 32], secs: u8 },
 }
 
 impl Body {
@@ -141,14 +143,14 @@ impl Body {
         match self {
             Body::Chat { text, to, at } => Some((text, *to, *at, None)),
             Body::Reply { text, to, at, re } => Some((text, *to, *at, Some(*re))),
-            Body::Photo { to, at, re, .. } | Body::Film { to, at, re, .. } => Some(("", *to, *at, *re)),
+            Body::Photo { to, at, re, .. } | Body::Film { to, at, re, .. } | Body::Talk { to, at, re, .. } => Some(("", *to, *at, *re)),
             Body::Mark { text, at, .. } => Some((text, None, *at, None)),
             Body::Note { text, at, pin } => Some((text, None, *at, Some(*pin))),
             _ => None,
         }
     }
     /// In how many pieces the photo or video comes, and its fingerprint, if this is one.
-    pub fn shot(&self) -> Option<(u8, &[u8; 32])> { match self { Body::Photo { pieces, print, .. } | Body::Film { pieces, print, .. } => Some((*pieces, print)), Body::Mark { pieces, print, .. } if *pieces > 0 => Some((*pieces, print)), _ => None } }
+    pub fn shot(&self) -> Option<(u8, &[u8; 32])> { match self { Body::Photo { pieces, print, .. } | Body::Film { pieces, print, .. } | Body::Talk { pieces, print, .. } => Some((*pieces, print)), Body::Mark { pieces, print, .. } if *pieces > 0 => Some((*pieces, print)), _ => None } }
     fn texts(&self) -> Vec<&str> {
         match self {
             Body::Proposal { what, area, .. } => vec![what, area],
@@ -693,9 +695,10 @@ impl Node {
             }
             Body::Photo { pieces, .. } if !(1..=photo::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
             Body::Film { pieces, .. } if !(1..=film::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
+            Body::Talk { pieces, secs, .. } if !(1..=film::MAX_PIECES).contains(&(*pieces as usize)) || !(1..=film::MAX_TALK).contains(secs) => return Err(Reject::TooLong),
             Body::Mark { text, pieces, .. } if text.len() > pins::MAX_PIN || text.trim().is_empty() && *pieces == 0 || *pieces as usize > photo::MAX_PIECES => return Err(Reject::TooLong),
             Body::Note { text, .. } if text.len() > pins::MAX_PIN || text.trim().is_empty() => return Err(Reject::TooLong),
-            Body::Chat { .. } | Body::Reply { .. } | Body::Photo { .. } | Body::Film { .. } | Body::Mark { .. } | Body::Note { .. } => {
+            Body::Chat { .. } | Body::Reply { .. } | Body::Photo { .. } | Body::Film { .. } | Body::Talk { .. } | Body::Mark { .. } | Body::Note { .. } => {
                 let Some((_, to, at, _)) = m.body.chat() else { return Err(Reject::NotForUs) };
                 let me = self.key();
                 if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }

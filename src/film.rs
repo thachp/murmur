@@ -1,4 +1,4 @@
-//! Short videos between people who've met. They travel like photos, in more pieces.
+//! Short videos and voice messages between people who've met. They travel like photos, in more pieces.
 use crate::{photo::PIECE, seal::hash};
 
 pub const MAX_PIECES: usize = 40;
@@ -7,8 +7,11 @@ pub const MAX_FILM: usize = PIECE * MAX_PIECES;
 /// Longest side, and how long it may say it is. As for photos, so nobody's phone has to open something huge.
 const MAX_SIDE: u16 = 2000;
 const MAX_SECONDS: u64 = 10;
+/// How long a voice message may be. Its file may say a little more, as sound is stored in blocks.
+pub const MAX_TALK: u8 = 30;
 
 pub fn fingerprint(mp4: &[u8]) -> [u8; 32] { hash("murmur/film/v0", &[mp4]) }
+pub fn talk_fingerprint(mp4: &[u8]) -> [u8; 32] { hash("murmur/talk/v0", &[mp4]) }
 
 fn u32_at(b: &[u8], i: usize) -> Option<u32> { Some(u32::from_be_bytes(b.get(i..i.checked_add(4)?)?.try_into().ok()?)) }
 fn u64_at(b: &[u8], i: usize) -> Option<u64> { Some(u64::from_be_bytes(b.get(i..i.checked_add(8)?)?.try_into().ok()?)) }
@@ -69,13 +72,13 @@ fn described(b: &[u8], picture: bool) -> Option<Vec<u8>> {
 
 /// A track with only what's needed to play it. `chunks`: where its pieces are in the old file, and how long each is.
 struct Track { own: Vec<u8>, media: Vec<u8>, kind: Vec<u8>, tables: Vec<u8>, chunks: Vec<(usize, usize)>, picture: bool }
-fn track(b: &[u8]) -> Option<Option<Track>> {
+fn track(b: &[u8], longest: u64) -> Option<Option<Track>> {
     let all = boxes(b)?;
     let mdia = boxes(one(&all, b"mdia")?)?;
     let hdlr = one(&mdia, b"hdlr")?;
     let picture = match hdlr.get(8..12)? { b"vide" => true, b"soun" => false, _ => return Some(None) };
     let mdhd = one(&mdia, b"mdhd")?;
-    if seconds(mdhd)? > MAX_SECONDS { return None; }
+    if seconds(mdhd)? > longest { return None; }
     let minf = boxes(one(&mdia, b"minf")?)?;
     let stbl = boxes(one(&minf, b"stbl")?)?;
     // How long each piece of the track is, from how the samples are spread over them.
@@ -115,14 +118,17 @@ fn track(b: &[u8]) -> Option<Option<Track>> {
 
 /// The moving picture and its sound, and nothing else: no place, time or phone model, and no bytes in the file
 /// that aren't played. None if it isn't a sound MP4.
-pub fn strip(b: &[u8]) -> Option<Vec<u8>> {
+pub fn strip(b: &[u8]) -> Option<Vec<u8>> { clean(b, true, MAX_SECONDS) }
+/// The same for a voice message: one track of sound, and no picture.
+pub fn strip_talk(b: &[u8]) -> Option<Vec<u8>> { clean(b, false, MAX_TALK as u64 + 1) }
+fn clean(b: &[u8], picture: bool, longest: u64) -> Option<Vec<u8>> {
     let all = boxes(b)?;
     let moov = boxes(one(&all, b"moov")?)?;
     let mvhd = one(&moov, b"mvhd")?;
-    if seconds(mvhd)? > MAX_SECONDS { return None; }
+    if seconds(mvhd)? > longest { return None; }
     let mut tracks = vec![];
-    for (k, t) in &moov { if k == b"trak" { tracks.extend(track(t)?); } }
-    if tracks.iter().filter(|t| t.picture).count() != 1 || tracks.len() > 2 { return None; }
+    for (k, t) in &moov { if k == b"trak" { tracks.extend(track(t, longest)?); } }
+    if tracks.iter().filter(|t| t.picture).count() != picture as usize || !(1..=1 + picture as usize).contains(&tracks.len()) { return None; }
     // In the order they're in now, so picture and sound stay next to each other.
     let mut order: Vec<(usize, usize, usize, usize)> = tracks.iter().enumerate().flat_map(|(t, k)| k.chunks.iter().enumerate().map(move |(n, c)| (c.0, c.1, t, n))).collect();
     order.sort();
@@ -171,6 +177,17 @@ mod tests {
         let all = boxes(&out).unwrap();
         assert_eq!(all.iter().map(|b| &b.0).collect::<Vec<_>>(), [b"ftyp", b"moov", b"mdat"]);
         assert_eq!(seconds(one(&boxes(all[1].1).unwrap(), b"mvhd").unwrap()), Some(5));
+    }
+    #[test]
+    fn a_voice_message_is_sound_alone() {
+        const TALK: &[u8] = include_bytes!("talk-test.m4a");
+        let out = strip_talk(TALK).unwrap();
+        assert!(out.len() < TALK.len() && out.len() <= MAX_FILM && strip_talk(&out).unwrap() == out);
+        for s in [&b"udta"[..], b"meta", b"Core Media", b"com.apple"] { assert!(!has(&out, s), "{}", String::from_utf8_lossy(s)); }
+        // Neither can pass for the other.
+        assert!(strip(TALK).is_none() && strip_talk(FILM).is_none());
+        let data = out.windows(4).position(|w| w == b"mdat").unwrap();
+        for i in 0..data { for v in [0, 1, 0x7f, 0xff] { let mut b = out.clone(); b[i] = v; if let Some(o) = strip_talk(&b) { assert!(o.len() <= 2 * b.len()); } } }
     }
     #[test]
     fn broken_files_are_refused_and_never_crash() {

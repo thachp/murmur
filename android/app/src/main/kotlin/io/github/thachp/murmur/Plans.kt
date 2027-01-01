@@ -137,7 +137,7 @@ fun NewPlanScreen(close: () -> Unit) {
             GoesTo()
             Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).border(1.dp, Edge, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks", Modifier.weight(1f), bare = true) { what = it }
-                Microphone(ear, ear.doing != Ear.Doing.WRITING, ::fill)
+                Microphone(ear, ear.doing != Ear.Doing.WRITING, words = ::fill)
             }
             Say(when {
                 ear.doing == Ear.Doing.LISTENING -> "Listening. Tap again when you're done."

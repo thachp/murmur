@@ -301,7 +301,7 @@ struct SaveStreets: View {
                 }
             } else {
                 Text(edge == nil ? "Save the streets here" : "Your map ends near here. Save the next area?").font(.headline)
-                Text((model.savesMaps && streets.trying ? "Saves by itself when there's internet, or tap Save. " : "Needs internet once. ") + "The map server sees your internet address and which 20 km area you're in.").font(.subheadline).foregroundStyle(Color.quiet)
+                Text((model.savesMaps && streets.trying ? "Saves by itself when there's internet, or tap Save. " : "Needs internet once. ") + "The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum.").font(.subheadline).foregroundStyle(Color.quiet)
                 HStack {
                     Button("Save") { streets.save(around: here, model) }.buttonStyle(Small(fill: .paper, text: .ink))
                     if let edge { Button("Not now") { streets.notNow = edge.id }.buttonStyle(Small()) }

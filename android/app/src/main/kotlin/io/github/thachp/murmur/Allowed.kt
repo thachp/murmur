@@ -74,6 +74,6 @@ private fun uses(c: Context): List<Use> {
         Use("Location", "For the map, warnings near you, and the arrow.", Icons.Filled.LocationOn, listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), precise, if (finds) null else Settings.ACTION_LOCATION_SOURCE_SETTINGS,
             if (precise && !finds) "Location is off on this phone." else if (!precise && c.may(Manifest.permission.ACCESS_COARSE_LOCATION)) "Precise location is off, so the arrow can't point the way." else null),
         Use("Notifications", "Without them, warnings don't show while you're in another app.", Icons.Filled.Notifications, if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else listOf(), NotificationManagerCompat.from(c).areNotificationsEnabled()),
-        Use("Microphone", "To type by speaking, and for sound in videos.", Icons.Filled.Mic, listOf(Manifest.permission.RECORD_AUDIO), c.may(Manifest.permission.RECORD_AUDIO)),
+        Use("Microphone", "For voice messages, typing by speaking, and sound in videos.", Icons.Filled.Mic, listOf(Manifest.permission.RECORD_AUDIO), c.may(Manifest.permission.RECORD_AUDIO)),
         Use("Camera", "To scan codes, and take photos and videos.", Icons.Filled.PhotoCamera, listOf(Manifest.permission.CAMERA), c.may(Manifest.permission.CAMERA)))
 }

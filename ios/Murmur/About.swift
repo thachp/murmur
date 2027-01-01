@@ -11,6 +11,7 @@ struct Help: View {
                     VStack(alignment: .leading, spacing: 10) { Text("What Crowdhum may use").font(.headline).accessibilityAddTraits(.isHeader); Permissions() }
                     tip("antenna.radiowaves.left.and.right", "Can't find each other", "Both phones need Bluetooth on, Crowdhum open on the screen, and the same crowd. Stand close together and give it up to a minute.")
                     tip("bubble.left.fill", "Messages don't arrive", "You may be out of range. A message waits for an hour, and arrives if they come near, or if phones in between can pass it on.")
+                    tip("mic.fill", "Talk instead of typing", "In a chat, hold the microphone to send a voice message of up to \(talkSeconds()) seconds. Let go to send, or slide left to cancel. Tap it once to have your words written down instead.")
                     tip("bell.fill", "No alerts", "Check that Notifications is on, above. While Crowdhum is locked, nothing can alert you.")
                     tip("location.north.line.fill", "The arrow is off", "Step outside, hold the phone flat and turn around once. Indoors, the phone is often wrong about where it is.")
                     tip("hand.tap.fill", "Point at a place", "Hold a spot on the map to send a warning about it" + (model.highRisk ? "." : ", or to share something nice there."))
@@ -58,7 +59,7 @@ struct About: View {
                     Text("No account, no phone number, and no company in the middle. Phones talk to each other directly.").foregroundStyle(Color.quiet)
                     Text("What you write to people you've met is locked so that only they can read it, even when other phones pass it on.").foregroundStyle(Color.quiet)
                     Text("Public chat and warnings can be read by anyone in the crowd.").foregroundStyle(Color.quiet)
-                    Text("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in.").foregroundStyle(Color.quiet)
+                    Text("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum.").foregroundStyle(Color.quiet)
                     Text("Help and rules").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
                     Text("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.").foregroundStyle(Color.quiet)
                     NavigationLink { Rules().navigationTitle("Rules") } label: { HStack { Text("Rules").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)

@@ -75,7 +75,7 @@ struct Permissions: View {
         case .network: ("wifi", "Local network", "Faster when you share a Wi-Fi.")
         case .location: ("location.fill", "Location", "For the map, warnings near you, and the arrow.")
         case .alerts: ("bell.fill", "Notifications", "Without them, warnings don't show while you're in another app.")
-        case .microphone: ("mic.fill", "Microphone", "To type by speaking, and for sound in videos.")
+        case .microphone: ("mic.fill", "Microphone", "For voice messages, typing by speaking, and sound in videos.")
         case .camera: ("camera.fill", "Camera", "To scan codes, and take photos and videos.")
         }
         return HStack(spacing: 14) {

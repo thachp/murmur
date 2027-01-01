@@ -883,6 +883,31 @@ fn a_video_reaches_only_whom_it_is_for_and_carries_no_place() {
     until("answer", || v[0].see().chat.iter().any(|l| l.re.as_ref().is_some_and(|q| q.text.as_deref() == Some("Video"))));
 }
 #[test]
+fn a_voice_message_reaches_only_whom_it_is_for() {
+    let talk = include_bytes!("../../src/talk-test.m4a").to_vec();
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    assert!(v[0].p.send_talk(talk.clone(), 7, None, None).is_err(), "nobody met yet");
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    assert!(v[0].p.send_talk(include_bytes!("../../src/film-test.mp4").to_vec(), 5, None, None).is_err() && v[0].p.send_talk(vec![], 1, None, None).is_err() && v[0].p.send_video(talk.clone(), None, None).is_err());
+    v[0].p.send_talk(talk, 7, Some(v[1].see().my_code), None).unwrap();
+    until("Ben has it", || v[1].see().chat.iter().any(|l| l.photo.as_ref().is_some_and(|p| p.talk == 7 && !p.video && p.have == p.of)));
+    let l = v[1].see().chat.into_iter().find(|l| l.photo.is_some()).unwrap();
+    assert_eq!(v[0].p.photo(l.id.clone()).unwrap(), v[1].p.photo(l.id.clone()).unwrap());
+    assert!(v[1].p.photo(l.id.clone()).unwrap().is_some() && v[2].see().chat.iter().all(|l| l.photo.is_none()));
+    v[1].p.chat("coming".into(), Some(v[0].see().my_code), Some(l.id)).unwrap();
+    until("answer", || v[0].see().chat.iter().any(|l| l.re.as_ref().is_some_and(|q| q.text.as_deref() == Some("Voice message"))));
+}
+#[test]
+fn quiet_speech_is_made_louder_and_silence_is_not() {
+    let pcm = |v: &[i16]| v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+    let peak = |b: Vec<u8>| b.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs()).max().unwrap_or(0);
+    let wave = |top: f32| pcm(&(0..16_000).map(|i| ((i as f32 * 0.1).sin() * top) as i16).collect::<Vec<_>>());
+    assert!((23_000..25_000).contains(&peak(louder(wave(3000.0)))) && peak(louder(wave(30_000.0))) >= 29_900 && peak(louder(wave(100.0))) <= 100);
+    let mut click = wave(3000.0); click[..2].copy_from_slice(&i16::MIN.to_le_bytes());
+    assert!(peak(louder(click)) == 32_768 && louder(vec![]).is_empty() && louder(vec![1]).is_empty());
+}
+#[test]
 fn a_photo_reaches_someone_who_turns_up_later_and_survives_a_lock() {
     let (_rt, v) = room(2, 2);
     until("connected", || v.iter().all(|a| a.see().near == 1));

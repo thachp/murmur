@@ -69,7 +69,7 @@ struct Intro: View {
                 }
             }.tag(0)
             slide("Find your people", "When the signal is jammed and nobody gets your texts.") { big("location.north.fill", .sky) } below: {
-                point("bubble.left.fill", "Chat with your group", "Words, photos and 5-second videos. Hold your phones together once to add each other.")
+                point("bubble.left.fill", "Chat with your group", "Words, voice messages, photos and 5-second videos. Hold your phones together once to add each other.")
                 point("location.north.line.fill", "Find a friend", "An arrow points the way, once they say yes.")
                 point("car.fill", "Find your car", "Save where you parked, and share it.")
             }.tag(1)

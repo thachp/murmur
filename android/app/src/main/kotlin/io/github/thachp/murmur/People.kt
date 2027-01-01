@@ -138,7 +138,7 @@ fun Options(close: () -> Unit) {
                 Say("A soft buzz and who it's from, for people you've met. Not for Public or reactions. Warnings always alert you." + (if (now.canLock && m.lockOnLeaving) " While Crowdhum is locked, nothing can alert you." else ""), 14, Quiet)
             }
             Section { Toggle("Save maps automatically", m.saveMaps, !m.highRisk) { m.mapsByThemselves(it) } }
-            Say("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.", 14, Quiet)
+            Say("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum. Never by itself in high-risk mode.", 14, Quiet)
             Section {
                 Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
                 Act("Bluetooth status") { m.go { act { it.status() } } }
@@ -466,7 +466,7 @@ fun Intro(end: String, done: () -> Unit) = Column(Modifier.fillMaxSize()) {
                 }
             }
             1 -> Slide("Find your people", "When the signal is jammed and nobody gets your texts.", { Round(Icons.Filled.Navigation, Sky) }) {
-                Point(Icons.Filled.ChatBubble, "Chat with your group", "Words, photos and 5-second videos. Hold your phones together once to add each other.")
+                Point(Icons.Filled.ChatBubble, "Chat with your group", "Words, voice messages, photos and 5-second videos. Hold your phones together once to add each other.")
                 Point(Icons.Filled.Navigation, "Find a friend", "An arrow points the way, once they say yes.")
                 Point(Icons.Filled.DirectionsCar, "Find your car", "Save where you parked, and share it.")
             }

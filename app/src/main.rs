@@ -126,7 +126,7 @@ impl App {
         };
         // What it answers, if we have it.
         let what = re.and_then(|id| self.node().chats().iter().find(|m| m.id() == id)).and_then(|m| Some(format!("(to {}: \"{}\") ", self.who(&m.author), clean(m.body.chat()?.0).chars().take(40).collect::<String>())));
-        format!("\x1b[36m{who}:\x1b[0m {}{}", what.unwrap_or_default(), if matches!(m.body, Body::Film { .. }) { "[a video, which only the phone apps can show]".into() } else if matches!(m.body, Body::Photo { .. }) { "[a photo, which only the phone app can show]".into() } else if matches!(m.body, Body::Mark { .. }) { format!("[on the map, which only the phone apps can show] {}", clean(text)) } else { clean(text) })
+        format!("\x1b[36m{who}:\x1b[0m {}{}", what.unwrap_or_default(), if let Body::Talk { secs, .. } = m.body { format!("[a voice message of {secs} seconds, which only the phone apps can play]") } else if matches!(m.body, Body::Film { .. }) { "[a video, which only the phone apps can show]".into() } else if matches!(m.body, Body::Photo { .. }) { "[a photo, which only the phone app can show]".into() } else if matches!(m.body, Body::Mark { .. }) { format!("[on the map, which only the phone apps can show] {}", clean(text)) } else { clean(text) })
     }
     fn chat(&mut self, text: &str, to: Option<Key>) -> Result<bool, String> {
         if text.is_empty() { return Err("Nothing to send.".into()); }
