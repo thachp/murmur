@@ -62,7 +62,7 @@ private fun tags(text: String): Set<String> = if ('#' in text) splitTags(text).m
 fun Chat() {
     val now = Model.now
     val still = Model.highRisk
-    var to by remember { mutableStateOf<To>(Model.calling?.also { Model.calling = null }?.let { To.One(it) } ?: if (Main.demo == "public" || (Model.nearby && !Model.highRisk && (Model.publicOn || now.contacts.isEmpty()))) To.Anyone else To.Met) }
+    var to by remember { mutableStateOf<To>(Model.calling?.also { Model.calling = null }?.let { To.One(it) } ?: if (Main.demo == "public" || (Model.nearby && !Model.highRisk && Model.publicOn)) To.Anyone else To.Met) }
     // Only messages with this hashtag.
     var tag by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
@@ -87,12 +87,10 @@ fun Chat() {
     }
     // They're gone. What was meant for them alone must not go to everyone. And in high-risk mode there's no
     // public chat: strangers could use it to send people into a trap.
-    if (to is To.One && person == null || to == To.Anyone && still) { text = ""; shot = null; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
-    if (still) drafts.remove(To.Anyone)
-    // Looking at Public without having turned it on.
-    val off = to == To.Anyone && !Model.publicOn
-    val said = if (off) listOf() else if (to == To.Anyone) now.posts else now.chat.filter { it.only == person?.name }
-    val lines = remember(now, to, tag, off) {
+    if (to is To.One && person == null || to == To.Anyone && (still || !Model.publicOn)) { text = ""; shot = null; drafts.remove(to); to = To.Met; tag = null; ear.cancel() }
+    if (still || !Model.publicOn) drafts.remove(To.Anyone)
+    val said = if (to == To.Anyone) now.posts else now.chat.filter { it.only == person?.name }
+    val lines = remember(now, to, tag) {
         val t = tag
         val all = (if (t == null) said else said.filter { t in tags(it.text) }).map { Entry("l" + it.id, it.at, it) }.toMutableList()
         if (to == To.Met && t == null) {
@@ -105,7 +103,7 @@ fun Chat() {
         all.sortedByDescending { it.at }
     }
     // Hashtags in use here, those from the most people first, so one person can't fill the row.
-    val tagged = remember(now, to, off) {
+    val tagged = remember(now, to) {
         said.flatMap { l -> tags(l.text).map { it to l } }.groupBy({ it.first }, { it.second }).entries
             .sortedWith(compareByDescending<Map.Entry<String, List<Line>>> { e -> e.value.map { it.from }.toSet().size }.thenByDescending { e -> e.value.maxOf { it.at } }).take(8).map { it.key }
     }
@@ -147,14 +145,15 @@ fun Chat() {
             }.horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 20.dp), Arrangement.spacedBy(4.dp)) {
                 Face("Everyone", to == To.Met, Icons.Filled.Groups, to != To.Met && "" in now.unread, spoken = "Everyone you've met") { go(To.Met) }
                 // Strangers could use it to send people into a trap, so not when that matters.
-                if (!still) Face("Public", to == To.Anyone, Icons.Filled.Public, spoken = if (Model.publicOn) "Public" else "Public, off", dim = !Model.publicOn && to != To.Anyone) { go(To.Anyone) }
+                if (!still && Model.publicOn) Face("Public", to == To.Anyone, Icons.Filled.Public) { go(To.Anyone) }
                 now.contacts.forEach { c -> Face(c.name, to == To.One(c.code), who = c, new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
             }
             if (!still) Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp)) { Modes(plain = true) }
         }
         HorizontalDivider()
         if (tagged.isNotEmpty() || tag != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), Arrangement.spacedBy(4.dp)) { (listOfNotNull(tag.takeIf { it !in tagged }) + tagged).forEach { t -> Label(t, tag == t) { tag = if (tag == t) null else t } } }
-        if (off) TurnOn(Modifier.weight(1f))
+        // With nobody met yet, strangers are who's left to talk to.
+        if (lines.isEmpty() && tag == null && now.contacts.isEmpty() && !Model.publicOn && !still) TurnOn(Modifier.weight(1f).then(away)) { Model.public(true); go(To.Anyone) }
         else if (lines.isEmpty()) Say(when { tag != null -> "Nothing with this hashtag any more."; to == To.Anyone -> "No messages yet. They're erased after 3 hours."; now.contacts.isEmpty() -> "Meet someone first: tap +, then Meet someone."; to == To.Met -> "Only people you've met can read this. Messages are erased after 3 hours."; else -> "Only the two of you can read this. Messages are erased after 3 hours." },
             color = Quiet, modifier = Modifier.weight(1f).fillMaxWidth().then(away).padding(horizontal = 40.dp, vertical = 60.dp))
         // Another chat is another list, not lots of messages coming in.
@@ -174,10 +173,10 @@ fun Chat() {
                 }
             }
         }
-        if (to == To.Anyone && !off) Row(Modifier.padding(start = 20.dp, end = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        if (to == To.Anyone) Row(Modifier.padding(start = 20.dp, end = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(Icons.Filled.Public, null, Modifier.size(16.dp), Amber)
             Say(if (now.crowd == null) "Anyone nearby can read and write here" else "Anyone in your crowd can read and write here", 13, Amber, bold = true, modifier = Modifier.weight(1f))
-            Link("Turn off") { ear.cancel(); focus.clearFocus(); text = ""; answering = null; tag = null; Model.public(false) }
+            Link("Turn off") { focus.clearFocus(); answering = null; Model.public(false) }
         }
         // They aren't in this crowd right now, but in another one of ours.
         val there = person?.let { p -> now.crowds.find { it.id == p.elsewhere } }
@@ -193,7 +192,7 @@ fun Chat() {
         // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
         val shape = RoundedCornerShape(24.dp)
         val quiet = ear.doing == Ear.Doing.NOTHING
-        if (!off) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (keyboardUp()) 8.dp else 26.dp).fillMaxWidth().background(Panel, shape).border(1.dp, if (to == To.Anyone && quiet) Amber else Edge, shape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (keyboardUp()) 8.dp else 26.dp).fillMaxWidth().background(Panel, shape).border(1.dp, if (to == To.Anyone && quiet) Amber else Edge, shape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
             if (quiet) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, bare = true) { text = it }
             else Row(Modifier.weight(1f).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
@@ -212,18 +211,17 @@ fun Chat() {
 }
 
 @Composable
-private fun TurnOn(modifier: Modifier) = Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 40.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-    val now = Model.now
-    Icon(Icons.Filled.Public, null, Modifier.size(48.dp), Quiet)
-    Say("Public is off", 22, bold = true)
-    androidx.compose.material3.Text((if (now.crowd == null) "Turn it on to read and write with anyone nearby, strangers too." else "Turn it on to read and write with anyone in your crowd, also people you haven't met.") + " They see a made-up name, not yours." + if (now.crowds.size > 1) " This counts for all your crowds." else "", color = Quiet, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    Big("Turn on Public", Sky, OnSky, modifier = Modifier.padding(top = 6.dp)) { Model.public(true) }
-    Say("Warnings reach you either way.", 15, Quiet)
+private fun TurnOn(modifier: Modifier, tap: () -> Unit) = Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 60.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+    @Composable fun Middle(t: String) = androidx.compose.material3.Text(t, color = Quiet, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Middle("Meet someone first: tap +, then Meet someone.")
+    Say("Or chat in Public", 20, bold = true, modifier = Modifier.padding(top = 22.dp))
+    Middle("Read and write with anyone around, strangers too. They see a made-up name, not yours.")
+    Big("Turn on Public", Raised, Paper, tap = tap)
 }
 /** Someone to talk to, with the name under it. */
 @Composable
-private fun Face(name: String, on: Boolean, icon: ImageVector? = null, new: Boolean = false, who: Contact? = null, spoken: String = name, dim: Boolean = false, tap: () -> Unit) = Column(
-    Modifier.width(66.dp).alpha(if (dim) 0.6f else 1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = tap).clearAndSetSemantics { contentDescription = if (new) "$spoken, new messages" else spoken; selected = on; role = Role.Button; onClick { tap(); true } }.padding(top = 2.dp, bottom = 2.dp),
+private fun Face(name: String, on: Boolean, icon: ImageVector? = null, new: Boolean = false, who: Contact? = null, spoken: String = name, tap: () -> Unit) = Column(
+    Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = tap).clearAndSetSemantics { contentDescription = if (new) "$spoken, new messages" else spoken; selected = on; role = Role.Button; onClick { tap(); true } }.padding(top = 2.dp, bottom = 2.dp),
     Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
     Box {
         // A gap inside the ring, so it shows on every colour.

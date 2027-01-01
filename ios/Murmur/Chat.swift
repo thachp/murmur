@@ -28,9 +28,7 @@ struct Chat: View {
         var at: UInt64 { switch self { case .line(let l): l.at; case .alert(let a): a.at; case .plan(let p): p.at } }
     }
     private var person: Contact? { if case .one(let c) = to { model.now.contacts.first { $0.code == c } } else { nil } }
-    /// Looking at Public without having turned it on.
-    private var off: Bool { to == .anyone && !model.publicOn }
-    private var said: [Line] { off ? [] : to == .anyone ? model.now.posts : model.now.chat.filter { $0.only == person?.name } }
+    private var said: [Line] { to == .anyone ? model.now.posts : model.now.chat.filter { $0.only == person?.name } }
     private var lines: [Entry] {
         if let tag { return said.filter { tags(in: $0.text).contains(tag) }.map(Entry.line) }
         var all = said.map(Entry.line)
@@ -60,7 +58,7 @@ struct Chat: View {
                     HStack(alignment: .top, spacing: 4) {
                         face("Everyone", icon: "person.3.fill", on: to == .met, new: to != .met && model.now.unread.contains(""), spoken: "Everyone you've met") { go(.met) }
                         // Strangers could use it to send people into a trap, so not when that matters.
-                        if !model.highRisk { face("Public", icon: "globe", on: to == .anyone, spoken: model.publicOn ? nil : "Public, off") { go(.anyone) }.opacity(model.publicOn || to == .anyone ? 1 : 0.6) }
+                        if model.publicOn, !model.highRisk { face("Public", icon: "globe", on: to == .anyone) { go(.anyone) } }
                         ForEach(model.now.contacts) { c in face(c.name, who: c, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
                     }
                     .padding(.leading, 8).padding(.trailing, 20)
@@ -84,7 +82,9 @@ struct Chat: View {
             }
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    if off { turnOn } else if lines.isEmpty { Text(empty).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 30) }
+                    if lines.isEmpty { Text(empty).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 30) }
+                    // With nobody met yet, strangers are who's left to talk to.
+                    if lines.isEmpty, tag == nil, model.now.contacts.isEmpty, !model.publicOn, !model.highRisk { turnOn }
                     ForEach(lines) { e in
                         Group {
                             switch e {
@@ -106,11 +106,11 @@ struct Chat: View {
             .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if lines.isEmpty, $0.translation.height > 24 { typing = false } })
             // Another chat is another list, not lots of messages coming in.
             .id("\(to)\(tag ?? "")")
-            if to == .anyone, !off {
+            if to == .anyone {
                 HStack {
                     Label(model.now.crowd == nil ? "Anyone nearby can read and write here" : "Anyone in your crowd can read and write here", systemImage: "globe").foregroundStyle(Color.amber)
                     Spacer(minLength: 8)
-                    Button("Turn off") { ear.cancel(); (text, answering, tag, typing) = ("", nil, nil, false); model.publicOn = false }.foregroundStyle(Color.sky).frame(minHeight: 44).accessibilityLabel("Turn off Public")
+                    Button("Turn off") { typing = false; model.publicOn = false }.foregroundStyle(Color.sky).frame(minHeight: 44).accessibilityLabel("Turn off Public")
                 }
                 .font(.footnote.weight(.semibold)).padding(.horizontal, 20)
             }
@@ -146,7 +146,7 @@ struct Chat: View {
                 .padding(.leading, 20).padding(.trailing, 8).padding(.top, 8)
             }
             // Everything inside one box, so the words get the width. Once there's something to send, only the arrow is left.
-            if !off { HStack(alignment: .bottom, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 0) {
                 if ear.doing == .nothing {
                     TextField(hint, text: $text, axis: .vertical)
                         // Off, so the phone doesn't learn words from here.
@@ -170,16 +170,17 @@ struct Chat: View {
             }
             .padding(.leading, 18).padding(.trailing, 4)
             .background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(to == .anyone && ear.doing == .nothing ? Color.amber : .edge).allowsHitTesting(false) }
-            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22) }
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
         .onAppear { if let c = model.calling { model.calling = nil; if model.now.contacts.contains(where: { $0.code == c }) { to = .one(c) } } }
-        .onChange(of: model.nearby, initial: true) { _, on in if on, !model.highRisk, model.publicOn || model.now.contacts.isEmpty { to = .anyone } }
+        .onChange(of: model.nearby, initial: true) { _, on in if on, !model.highRisk, model.publicOn { to = .anyone } }
         .onChange(of: looking, initial: true) { _, l in if let l { Task { await model.read(l) } } }
         .onChange(of: typing) { _, on in model.typing = on }
         .onDisappear { model.typing = false; ear.cancel() }
         .onChange(of: phase) { _, p in if p == .background { ear.cancel() } }
         .onChange(of: model.highRisk) { _, on in if on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
+        .onChange(of: model.publicOn) { _, on in if !on { drafts[.anyone] = nil; if to == .anyone { text = ""; go(.met) } } }
         .onChange(of: model.now.locked) { _, on in if on { (drafts, shot) = ([:], nil) } }
         .onChange(of: model.now.contacts) { _, all in
             drafts = drafts.filter { d in if case .one(let c) = d.key { all.contains { $0.code == c } } else { true } }
@@ -187,19 +188,16 @@ struct Chat: View {
             if case .one = to, person == nil { text = ""; go(.met) }
         }
         #if DEBUG
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "public", !model.highRisk { to = .anyone } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "public", model.publicOn, !model.highRisk { to = .anyone } }
         #endif
     }
     private var turnOn: some View {
         VStack(spacing: 14) {
-            Image(systemName: "globe").font(.system(size: 40)).foregroundStyle(Color.quiet).accessibilityHidden(true)
-            Text("Public is off").font(.title2.bold())
-            Text((model.now.crowd == nil ? "Turn it on to read and write with anyone nearby, strangers too." : "Turn it on to read and write with anyone in your crowd, also people you haven't met.") + " They see a made-up name, not yours." + (model.now.crowds.count > 1 ? " This counts for all your crowds." : ""))
-                .foregroundStyle(Color.quiet).multilineTextAlignment(.center)
-            Button("Turn on Public") { model.publicOn = true }.buttonStyle(Big(fill: .sky, text: .onSky)).padding(.top, 6)
-            Text("Warnings reach you either way.").font(.subheadline).foregroundStyle(Color.quiet)
+            Text("Or chat in Public").font(.title3.bold())
+            Text("Read and write with anyone around, strangers too. They see a made-up name, not yours.").foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            Button("Turn on Public") { model.publicOn = true; go(.anyone) }.buttonStyle(Big(fill: .raised, text: .paper))
         }
-        .padding(.top, 40).padding(.horizontal, 16)
+        .padding(.top, 36).padding(.horizontal, 16)
     }
     /// The chat in front, if it has new messages: they're being read now.
     private var looking: String? {

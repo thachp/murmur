@@ -118,6 +118,8 @@ fun Options(close: () -> Unit) {
             Say(if (!now.canLock && m.highRisk) "Without a lock, everything is gone when Crowdhum closes." else if (!now.canLock) "Saved on this phone, encrypted: your people, crowd and messages. Anyone who can open your phone can open Crowdhum too, unless you lock it." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
                 (if (!m.phoneLocked) "" else if (m.highRisk) " Someone could make you unlock with your face or finger. A passphrase is safer." else " If you turn off your phone's lock, what's saved can't be opened again."), 14, Quiet)
             if (!m.highRisk) {
+                Section { Toggle("Public chat", m.publicOn) { m.public(it) } }
+                Say("Read and write with anyone around, strangers too. They see a made-up name, not yours. Off, you don't see those messages. Warnings reach you either way." + if (now.crowds.size > 1) " This counts for all your crowds." else "", 14, Quiet)
                 Section { Toggle("Message alerts", m.messageAlerts) { m.alertMessages(it) } }
                 Say("A soft buzz and who it's from, for people you've met. Not for Public or reactions. Warnings always alert you." + (if (now.canLock && m.lockOnLeaving) " While Crowdhum is locked, nothing can alert you." else ""), 14, Quiet)
             }
