@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Android app on this Mac, signs it with the usual key, and puts it on the phone that's plugged in.
 # Needs: brew install --cask temurin@17 android-commandlinetools
-#        android --no-metrics sdk install platform-tools platforms/android-35 build-tools/34.0.0 ndk/27.0.12077973
+#        android --no-metrics sdk install platform-tools platforms/android-36 build-tools/34.0.0 build-tools/35.0.0 ndk/27.0.12077973
 #        cargo install --locked cargo-ndk --version 3.5.4
 # The key stays outside this folder. MURMUR_KEY says where, if it isn't in ~/murmur-signing-key.
 set -eu

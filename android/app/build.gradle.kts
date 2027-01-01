@@ -5,11 +5,11 @@ plugins {
 }
 android {
     namespace = "io.github.thachp.murmur"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "io.github.thachp.murmur"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1"
         // Real phones only, unless asked for the pretend ones: -Pabis=x86_64
