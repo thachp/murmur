@@ -37,6 +37,8 @@ which erases what's in it.
 - `phone/` (Rust): the shared rules and encryption. `phone/src/air.rs` is where Android's Bluetooth plugs in.
 - `android/app/src/main/kotlin/io/github/thachp/murmur/`: the screens, and `Chip.kt` for the Bluetooth.
   `kotlin/uniffi/` is generated; run `android/make-bridge.sh` after changing `phone/src`.
+- On a Mac with the signing key: `android/install.sh` builds it, signs it and puts it on the phone that's plugged in. What it
+  needs is listed at its top.
 - To build it yourself: Android Studio with the NDK, Rust, and `cargo install cargo-ndk`. Run
   `android/build-core.sh`, then `./gradlew assembleRelease` in `android/`. Your own build has your own key, so it
   can't replace one from GitHub, or the other way around.

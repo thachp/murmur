@@ -249,7 +249,7 @@ fun Warn(first: Spot, close: () -> Unit) {
                 }
                 if (looking && here != null) Box(Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
                     val on = Streets.here(here)
-                    if (on != null) StreetMap(on.first, here, mapOf(), place, 260, null) {} else Grid7(mapOf(), place, null, null)
+                    if (on != null) StreetMap(on.first, here, mapOf(), place, 260, null) {} else Grid7(mapOf(), place, null, tap = null)
                 }
             }
             Say("Who can read it?", 18, bold = true, modifier = Modifier.padding(top = 8.dp))
