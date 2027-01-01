@@ -276,10 +276,22 @@ first screen goes straight there, without a code:
   it on without showing it.
 
 From there you can start your own crowd, or join one with a code, without closing the app: tap +, then
-"Start or join a crowd". The people you've met and your messages come along; public messages stay behind.
-Others can only reach you once they've joined the same crowd. On an iPhone, someone who
-connects by Bluetooth can still find the old crowd's random-looking name until the app is closed.
-To go back, tap +, then "Back to people nearby" (not in high-risk mode).
+"Start or join a crowd". Others can only reach you there once they've joined the same crowd.
+
+**Several crowds.** A phone can be in up to three at once, say people nearby, your family and a hiking club.
+Switch at the top of the screen; everything below it, and everything you send, belongs to the crowd picked there.
+- Each crowd has its own messages, warnings, plans and connections, and nothing passes from one to another.
+  You're the same person in all of them, with the same people you've met.
+- A number shows unread messages in the other crowds, and a triangle a new warning there. The phone alerts you for all of them.
+- Leaving a crowd erases its messages from your phone. If it's the only one, you're back with people nearby and they come along.
+- **It can be noticed.** A phone announces all its crowds from the same Bluetooth address. Someone who is in two of
+  them can tell it's the same phone, and anyone recording can see it's in several, though not which.
+  High-risk mode therefore keeps only the crowd on screen.
+- Each crowd gets fewer Bluetooth connections (6 with one, 4 each with two, 3 each with three), and it takes more battery.
+- The laptop app is in one crowd at a time.
+
+To leave, tap +, then "Leave this crowd" (not in high-risk mode). On an iPhone, someone who connects by
+Bluetooth can still find the crowd's random-looking name until the app is closed.
 
 Hold a message to reply to it; your answer shows who and what it's about, under the name each person
 knows them by. Versions from before replies don't show them.

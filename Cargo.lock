@@ -2692,6 +2692,7 @@ version = "0.1.0"
 dependencies = [
  "data-encoding",
  "flate2",
+ "futures",
  "murmur",
  "murmur-app",
  "postcard",

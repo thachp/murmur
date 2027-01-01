@@ -17,6 +17,7 @@ import android.os.ParcelUuid
 import uniffi.murmur_phone.Air
 import uniffi.murmur_phone.Antenna
 import uniffi.murmur_phone.Call
+import uniffi.murmur_phone.runCall
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
@@ -43,12 +44,21 @@ class Chip(private val app: Context) : Antenna {
     private val hand = Handler(HandlerThread("bluetooth").apply { start() }.looper)
     private val wifi = app.getSystemService(WifiManager::class.java)?.createMulticastLock("murmur")?.apply { setReferenceCounted(false) }
 
-    // Read on Bluetooth's own threads too, and replaced when we move to another crowd.
-    @Volatile private lateinit var air: Air
-    @Volatile private lateinit var service: UUID
-    @Volatile private lateinit var inbox: UUID
-    @Volatile private lateinit var outbox: UUID
-    @Volatile private var wanted = false
+    /** One we're in, by the names it goes by in the air. Each is announced on its own. */
+    private class Crowd(val air: Air) {
+        private val n = air.names()
+        val service: UUID = UUID.fromString(n.service)
+        val inbox: UUID = UUID.fromString(n.inbox)
+        val outbox: UUID = UUID.fromString(n.outbox)
+        val shown = object : AdvertiseCallback() {
+            override fun onStartFailure(code: Int) { if (code != ADVERTISE_FAILED_ALREADY_STARTED) Model.later { say("Others can't find this phone by Bluetooth (reason $code). It can still find them.") } }
+        }
+    }
+    // Read on Bluetooth's own threads too, and replaced when we join, leave or move. Empty: be silent.
+    @Volatile private var crowds: List<Crowd> = listOf()
+    /** Goes up each time, so that calls from before stop. */
+    @Volatile private var round = 0
+    private var listening = false
     @Volatile private var running = false
     private var server: BluetoothGattServer? = null
     private var scanning = 0
@@ -62,27 +72,23 @@ class Chip(private val app: Context) : Antenna {
     // Phones handle one connection attempt at a time badly enough.
     private val connecting = Semaphore(1)
 
-    override fun ready(air: Air) {
-        name(air)
-        val f = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
-        val heard = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { hand.post(::settle) } }
-        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(heard, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(heard, f)
-        hand.post(::watch)
-    }
-    private fun name(air: Air) {
-        this.air = air
-        val n = air.names()
-        service = UUID.fromString(n.service); inbox = UUID.fromString(n.inbox); outbox = UUID.fromString(n.outbox)
-    }
     /** Stop under the old names, start under the new. */
-    override fun moved(air: Air) {
+    override fun tuned(airs: List<Air>) {
+        val new = airs.map(::Crowd)
         hand.post {
+            if (!listening) { listening = true; listen() }
             if (running) { running = false; end() }
-            name(air)
+            round++
+            crowds = new
             settle()
         }
     }
-    override fun power(on: Boolean) { wanted = on; hand.post(::settle) }
+    private fun listen() {
+        val f = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        val heard = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { hand.post(::settle) } }
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(heard, f, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(heard, f)
+        watch()
+    }
     override fun near(on: Boolean) {
         hand.post {
             nearSince = if (on) System.currentTimeMillis() else 0L
@@ -93,10 +99,11 @@ class Chip(private val app: Context) : Antenna {
     }
     override fun wifi() = true
     /** After a permission was given, for example. */
-    fun check() { if (::air.isInitialized) hand.post(::settle) }
+    fun check() { hand.post(::settle) }
 
     /** Make things as they should be. */
     private fun settle() {
+        val wanted = crowds.isNotEmpty()
         if (wanted) wifi?.acquire() else if (wifi?.isHeld == true) wifi.release()
         val can = wanted && bluetooth?.adapter?.isEnabled == true && bluetoothPermissions.all(app::may)
         if (can == running) return
@@ -110,7 +117,7 @@ class Chip(private val app: Context) : Antenna {
     }
     private fun end() {
         val a = bluetooth?.adapter
-        runCatching { a?.bluetoothLeAdvertiser?.stopAdvertising(shown) }
+        for (c in crowds) runCatching { a?.bluetoothLeAdvertiser?.stopAdvertising(c.shown) }
         runCatching { a?.bluetoothLeScanner?.stopScan(seen) }
         scanning = 0
         runCatching { server?.close() }
@@ -131,49 +138,56 @@ class Chip(private val app: Context) : Antenna {
     private fun beFound() {
         val s = bluetooth.openGattServer(app, called) ?: return Model.later { say("Others can't find this phone by Bluetooth. It can still find them.") }
         server = s
-        s.addService(BluetoothGattService(service, BluetoothGattService.SERVICE_TYPE_PRIMARY).apply {
-            addCharacteristic(BluetoothGattCharacteristic(inbox, BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE))
-            addCharacteristic(BluetoothGattCharacteristic(outbox, BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ))
-        })
+        crowds.firstOrNull()?.let(::offer)
     }
-    private val shown = object : AdvertiseCallback() {
-        override fun onStartFailure(code: Int) { if (code != ADVERTISE_FAILED_ALREADY_STARTED) Model.later { say("Others can't find this phone by Bluetooth (reason $code). It can still find them.") } }
+    /** One at a time: the next once this one is there. */
+    private fun offer(c: Crowd) {
+        server?.addService(BluetoothGattService(c.service, BluetoothGattService.SERVICE_TYPE_PRIMARY).apply {
+            addCharacteristic(BluetoothGattCharacteristic(c.inbox, BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE))
+            addCharacteristic(BluetoothGattCharacteristic(c.outbox, BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ))
+        })
     }
     private val called = object : BluetoothGattServerCallback() {
         /** Long answers are fetched in parts, which must all be of the same answer. */
-        private val last = ConcurrentHashMap<String, ByteArray>()
+        private val last = ConcurrentHashMap<Pair<String, UUID>, ByteArray>()
         // Only once callers would find something there.
         override fun onServiceAdded(status: Int, s: BluetoothGattService) {
             hand.post {
-                if (running) bluetooth.adapter.bluetoothLeAdvertiser?.startAdvertising(
+                val at = crowds.indexOfFirst { it.service == s.uuid }
+                if (!running || at < 0) return@post
+                val c = crowds[at]
+                bluetooth.adapter.bluetoothLeAdvertiser?.startAdvertising(
                     AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED).setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).setTimeout(0).build(),
                     // Never the phone's name.
-                    AdvertiseData.Builder().setIncludeDeviceName(false).addServiceUuid(ParcelUuid(service)).build(), shown)
+                    AdvertiseData.Builder().setIncludeDeviceName(false).addServiceUuid(ParcelUuid(c.service)).build(), c.shown)
+                crowds.getOrNull(at + 1)?.let(::offer)
             }
         }
-        override fun onConnectionStateChange(d: BluetoothDevice, status: Int, state: Int) { if (state == BluetoothProfile.STATE_DISCONNECTED) last.remove(d.address) }
+        override fun onConnectionStateChange(d: BluetoothDevice, status: Int, state: Int) { if (state == BluetoothProfile.STATE_DISCONNECTED) last.keys.removeAll { it.first == d.address } }
         override fun onCharacteristicWriteRequest(d: BluetoothDevice, id: Int, c: BluetoothGattCharacteristic, prepared: Boolean, answer: Boolean, offset: Int, value: ByteArray) {
-            if (prepared || offset != 0 || c.uuid != inbox) { if (answer) server?.sendResponse(d, id, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null); return }
+            val crowd = crowds.find { it.inbox == c.uuid }
+            if (prepared || offset != 0 || crowd == null) { if (answer) server?.sendResponse(d, id, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null); return }
             // First pass it on: the next thing they do is read the answer.
-            if (running) air.written(d.address, value)
+            if (running) crowd.air.written(d.address, value)
             if (answer) server?.sendResponse(d, id, BluetoothGatt.GATT_SUCCESS, 0, null)
         }
         override fun onCharacteristicReadRequest(d: BluetoothDevice, id: Int, offset: Int, c: BluetoothGattCharacteristic) {
-            if (c.uuid != outbox || !running) { server?.sendResponse(d, id, BluetoothGatt.GATT_FAILURE, offset, null); return }
-            val all = if (offset == 0) air.read(d.address).also { last[d.address] = it } else last[d.address] ?: ByteArray(0)
+            val crowd = crowds.find { it.outbox == c.uuid }
+            if (crowd == null || !running) { server?.sendResponse(d, id, BluetoothGatt.GATT_FAILURE, offset, null); return }
+            val all = if (offset == 0) crowd.air.read(d.address).also { last[d.address to c.uuid] = it } else last[d.address to c.uuid] ?: ByteArray(0)
             server?.sendResponse(d, id, BluetoothGatt.GATT_SUCCESS, offset, if (offset >= all.size) ByteArray(0) else all.copyOfRange(offset, all.size))
         }
     }
 
     // --- Finding others, and calling them.
 
-    private fun mode() = if (air.alone() || nearSince != 0L) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER
+    private fun mode() = if (crowds.all { it.air.alone() } || nearSince != 0L) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER
     private fun look() {
         val s = bluetooth.adapter.bluetoothLeScanner ?: return
         if (scanning != 0) s.stopScan(seen)
         scanning = mode()
         scanSince = System.currentTimeMillis()
-        s.startScan(listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(service)).build()), ScanSettings.Builder().setScanMode(scanning).build(), seen)
+        s.startScan(crowds.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it.service)).build() }, ScanSettings.Builder().setScanMode(scanning).build(), seen)
     }
     private val seen = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) {
@@ -190,16 +204,17 @@ class Chip(private val app: Context) : Antenna {
         override fun onScanFailed(code: Int) { scanning = 0; if (code != SCAN_FAILED_ALREADY_STARTED) Model.later { say("Can't look for others by Bluetooth (reason $code).") } }
     }
 
-    /** One call to another device. */
-    private inner class Talk(private val device: BluetoothDevice) : BluetoothGattCallback(), Call {
+    /** One call to another device, for all the crowds we share. */
+    private inner class Talk(private val device: BluetoothDevice) : BluetoothGattCallback() {
+        private val mine = round
+        private val on get() = !dead && running && mine == round
         /** Android answers later, on another thread. One question at a time. */
         private val answers = ArrayBlockingQueue<Result<ByteArray>>(16)
         /** Apart, so one that comes late isn't taken for the answer to something else. */
         private val strengths = ArrayBlockingQueue<Short>(4)
         @Volatile private var dead = false
         private lateinit var gatt: BluetoothGatt
-        private lateinit var inn: BluetoothGattCharacteristic
-        private lateinit var out: BluetoothGattCharacteristic
+        private var shared = listOf<Pair<Air, Call>>()
         private var room = 20
 
         /** Seconds to leave them alone. */
@@ -207,7 +222,7 @@ class Chip(private val app: Context) : Antenna {
             if (!connecting.tryAcquire(30, TimeUnit.SECONDS)) return 5
             var ok = false
             try { ok = connect() } finally { connecting.release() }
-            try { return if (ok && running) air.called(this, room.toUInt()).toInt() else Random.nextInt(5, 20) } finally { if (::gatt.isInitialized) { runCatching { gatt.disconnect() }; Thread.sleep(200); runCatching { gatt.close() } } }
+            try { return if (ok && on) runCall(shared.map { it.first }, shared.map { it.second }, room.toUInt()).toInt() else Random.nextInt(5, 20) } finally { if (::gatt.isInitialized) { runCatching { gatt.disconnect() }; Thread.sleep(200); runCatching { gatt.close() } } }
         }
         private fun connect(): Boolean {
             gatt = device.connectGatt(app, false, this, BluetoothDevice.TRANSPORT_LE) ?: return false
@@ -215,27 +230,31 @@ class Chip(private val app: Context) : Antenna {
             // Bigger chunks, if they can. Without it, twenty bytes at a time.
             if (gatt.requestMtu(247)) answer(5)?.let { room = (it[0].toInt() and 255 shl 8 or (it[1].toInt() and 255)) - 3 }
             if (dead || !gatt.discoverServices() || answer(15) == null) return false
-            val s = gatt.getService(service) ?: return false
-            inn = s.getCharacteristic(inbox) ?: return false
-            out = s.getCharacteristic(outbox) ?: return false
-            return true
+            shared = crowds.mapNotNull { c ->
+                val s = gatt.getService(c.service) ?: return@mapNotNull null
+                c.air to Line(s.getCharacteristic(c.inbox) ?: return@mapNotNull null, s.getCharacteristic(c.outbox) ?: return@mapNotNull null)
+            }
+            return shared.isNotEmpty()
         }
         private fun answer(seconds: Long): ByteArray? = answers.poll(seconds, TimeUnit.SECONDS)?.getOrNull()
         private fun put(ok: Boolean, value: ByteArray = ByteArray(0)) { answers.offer(if (ok) Result.success(value) else Result.failure(Exception())) }
 
-        @Suppress("DEPRECATION")
-        override fun write(chunk: ByteArray): Boolean {
-            if (dead || !running) return false
-            val started = if (Build.VERSION.SDK_INT >= 33) gatt.writeCharacteristic(inn, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
-            else { inn.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; inn.value = chunk; gatt.writeCharacteristic(inn) }
-            return started && answer(8) != null
-        }
-        override fun read(): ByteArray? = if (dead || !running || !gatt.readCharacteristic(out)) null else answer(8)
+        /** One crowd on this connection. The core uses them in turn, never two at once. */
+        private inner class Line(private val inn: BluetoothGattCharacteristic, private val out: BluetoothGattCharacteristic) : Call {
+            @Suppress("DEPRECATION")
+            override fun write(chunk: ByteArray): Boolean {
+                if (!on) return false
+                val started = if (Build.VERSION.SDK_INT >= 33) gatt.writeCharacteristic(inn, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
+                else { inn.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; inn.value = chunk; gatt.writeCharacteristic(inn) }
+                return started && answer(8) != null
+            }
+            override fun read(): ByteArray? = if (!on || !gatt.readCharacteristic(out)) null else answer(8)
 
-        override fun strength(): Short? {
-            strengths.clear()
-            if (dead || !running || !gatt.readRemoteRssi()) return null
-            return strengths.poll(2, TimeUnit.SECONDS)
+            override fun strength(): Short? {
+                strengths.clear()
+                if (!on || !gatt.readRemoteRssi()) return null
+                return strengths.poll(2, TimeUnit.SECONDS)
+            }
         }
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) { if (status == BluetoothGatt.GATT_SUCCESS) strengths.offer(rssi.coerceIn(-127, 0).toShort()) }
 

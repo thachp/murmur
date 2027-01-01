@@ -110,9 +110,11 @@ struct Tabs: View {
         if let until = model.now.quiet { Hushed(until: until) }
         // In high-risk mode nobody gets to follow a signal to us.
         else if !model.highRisk, let s = model.now.sought.first { LookedFor(who: s) }
+        if model.now.crowds.count > 1 { CrowdBar() }
         TabView(selection: $model.tab) {
             Around(position: position, warning: $warning, streets: streets).toolbar(.hidden, for: .tabBar).tag(Tab.around)
-            Chat(position: position).toolbar(.hidden, for: .tabBar).tag(Tab.chat)
+            // Another crowd is another chat. Nothing half-written comes along to it.
+            Chat(position: position).id(model.here?.id ?? 0).toolbar(.hidden, for: .tabBar).tag(Tab.chat)
             Plans().toolbar(.hidden, for: .tabBar).tag(Tab.plans)
             People().toolbar(.hidden, for: .tabBar).tag(Tab.people)
         }
@@ -124,9 +126,9 @@ struct Tabs: View {
         .sheet(isPresented: $planning) { NewPlanSheet() }
         .fullScreenCover(isPresented: $meeting) { Meet() }
         .fullScreenCover(isPresented: Binding { model.now.seeking != nil } set: { _ in }) { if let s = model.now.seeking { Finding(who: s) } }
-        .sheet(isPresented: $inviting) { Invite(crowd: model.now.crowd ?? "") }
+        .sheet(isPresented: $inviting) { Invite() }
         .sheet(isPresented: $moving) { OwnCrowd() }
-        .confirmationDialog("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.", isPresented: $leaving, titleVisibility: .visible) { Button("Back to people nearby") { Task { await model.goNearby() } } }
+        .confirmationDialog(leaveText, isPresented: $leaving, titleVisibility: .visible) { Button("Leave \(model.now.crowdName)", role: .destructive) { if let c = model.here { Task { await model.leave(c) } } } }
         // Asked only once this sheet is gone, as the next screen can't come up over it.
         .sheet(isPresented: $choosing, onDismiss: { if let c = chosen { chosen = nil; Task { await model.act { try $0.find(code: c) } } } }) { FindWho { chosen = $0 } }
         .sheet(isPresented: $parking) { Park(position: position) }
@@ -152,11 +154,15 @@ struct Tabs: View {
         .onChange(of: model.saveMaps) { streets.again() }
         .sheet(item: $warning) { Warn(spot: $0, position: position, streets: streets) }
         #if DEBUG
-        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "menu" { menu = true } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") .map({ ["menu", "crowdmenu"].contains($0) }) ?? false { menu = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "newplan" { planning = true } }
         .onAppear { if ["scan", "mycode", "met", "asked", "found", "together", "same"].contains(UserDefaults.standard.string(forKey: "demo")) { meeting = true } }
         .onAppear { if UserDefaults.standard.string(forKey: "demo") == "warn" { warning = Spot(east: 1, north: 2) } }
         #endif
+    }
+    private var leaveText: String {
+        let code = model.now.crowd == nil ? "" : " You'll need its code to come back."
+        return model.now.crowds.count > 1 ? "Leave \(model.now.crowdName)?\(code) Its messages are erased from this phone." : "Leave this crowd and go back to people nearby?\(code)\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd."
     }
     private var bar: some View {
         HStack(spacing: 0) {
@@ -189,7 +195,7 @@ struct Tabs: View {
                     choice("Meet someone", "qrcode.viewfinder") { meeting = true }
                         .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 12).padding(10).accessibilityLabel("Code shown nearby") } }
                     // An open crowd has no code to pass on, but it's a place to start one from.
-                    if model.now.crowd == nil { choice("Start or join a crowd", "person.3.fill") { moving = true } }
+                    if model.now.crowd == nil { choice("Start or join a crowd", "person.3.fill") { another() } }
                     else { choice("Invite to crowd", "person.badge.plus") { inviting = true } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -201,9 +207,13 @@ struct Tabs: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                // There's no public chat to go back to in high-risk mode.
-                if model.now.crowd != nil && !model.highRisk {
-                    Button { menu = false; leaving = true } label: { Label("Back to people nearby", systemImage: "globe").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 52).background(Color.raised, in: .rect(cornerRadius: 18)) }
+                // In high-risk mode it's one crowd, and there's no public chat to go back to.
+                if !model.highRisk && (model.now.crowd != nil || model.now.crowds.count > 1) {
+                    HStack(spacing: 10) {
+                        if model.now.crowd != nil { row("Start or join another", "person.3.fill") { another() } }
+                        row("Leave this crowd", "rectangle.portrait.and.arrow.right") { leaving = true }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 Button { menu = false } label: {
                     Image(systemName: "plus").font(.system(size: 30, weight: .semibold)).foregroundStyle(turned ? Color.paper : .onSky).rotationEffect(.degrees(turned ? 45 : 0))
@@ -217,6 +227,7 @@ struct Tabs: View {
         .onDisappear { turned = false }
         .transition(.opacity).accessibilityAddTraits(.isModal)
     }
+    private func another() { if model.now.crowds.count < 3 { moving = true } else { model.say("You can be in three crowds at once. Leave one first.") } }
     private var codeNearby: Bool { !model.now.nearby.isEmpty || !model.now.asking.isEmpty }
     private func choice(_ name: String, _ icon: String, on: Bool = true, _ go: @escaping () -> Void) -> some View {
         Button { menu = false; go() } label: {
@@ -238,6 +249,40 @@ struct Tabs: View {
         }
         .buttonStyle(.plain).accessibilityLabel(new ? "\(name), new messages" : name).accessibilityAddTraits(on ? .isSelected : [])
     }
+}
+/// All crowds we're in. The one picked is what every screen shows, and where everything goes.
+struct CrowdBar: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        ScrollViewReader { to in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) { ForEach(model.now.crowds, id: \.id) { one($0).id($0.id) } }.padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: model.here?.id, initial: true) { _, id in if let id { withAnimation { to.scrollTo(id) } } }
+        }
+        .padding(.vertical, 6)
+        .background { Color.ink.ignoresSafeArea(edges: .top).overlay(alignment: .bottom) { Color.raised.frame(height: 1) } }
+    }
+    private func one(_ c: Joined) -> some View {
+        Button { Task { await model.show(c) } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: c.danger ? "exclamationmark.triangle.fill" : c.code == nil ? "globe" : "person.3.fill").foregroundStyle(c.danger ? Color.amber : c.here ? .onSky : .quiet)
+                Text(c.name).lineLimit(1)
+                // Of the one on screen, the chat says it already.
+                if c.unread > 0 && !c.here { Text(c.unread > 99 ? "99+" : "\(c.unread)").font(.caption.bold().monospacedDigit()).foregroundStyle(Color.ink).padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20).background(Color.paper, in: .capsule) }
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(c.here ? Color.onSky : .paper).padding(.horizontal, 14).frame(maxWidth: 220, minHeight: 44).fixedSize()
+            .background(c.here ? Color.sky : .raised, in: .capsule)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(c.here ? .isSelected : [])
+        .accessibilityLabel(c.name + (c.danger ? ", new warning" : "") + (c.unread > 0 ? ", \(c.unread) unread" : ""))
+    }
+}
+/// Where something goes that's about to be sent. Only said when there's a choice.
+struct GoesTo: View {
+    @Environment(Model.self) private var model
+    var body: some View { if model.now.crowds.count > 1 { Label("Goes to \(model.now.crowdName)", systemImage: model.now.crowd == nil ? "globe" : "person.3.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.sky) } }
 }
 /// Someone nearby is showing their code.
 struct Dot: View {

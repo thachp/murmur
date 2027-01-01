@@ -106,10 +106,10 @@ fun ToCar(close: () -> Unit) = Full(close) {
 @Composable
 fun FindWho(close: () -> Unit) = Over("Find someone", close) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-        for (p in Model.now.contacts) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable(p.reachable, role = Role.Button) { close(); Model.go { act { it.find(p.code) } } }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        for (p in Model.now.contacts) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).clickable(p.reachable || p.elsewhere != null, role = Role.Button) { close(); Model.go { act { it.find(p.code) } } }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Who(p)
-            Say(p.name, 17, if (p.reachable) Paper else Quiet, bold = true, modifier = Modifier.weight(1f))
-            if (!p.reachable) Say("Can't reach them now", 15, Quiet)
+            Say(p.name, 17, if (p.reachable || p.elsewhere != null) Paper else Quiet, bold = true, modifier = Modifier.weight(1f))
+            if (!p.reachable) Say(Model.away(p), 15, Quiet)
         }
         Say("They have to say yes each time.", 15, Quiet)
     }

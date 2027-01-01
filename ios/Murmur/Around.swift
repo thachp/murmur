@@ -316,6 +316,7 @@ struct Warn: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    GoesTo()
                     Text("What do you see?").font(.headline)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { ForEach(all.prefix(all.count / 3 * 3), content: tile) }
                     if all.count % 3 > 0 { HStack(spacing: 8) { ForEach(all.suffix(all.count % 3), content: tile) } }

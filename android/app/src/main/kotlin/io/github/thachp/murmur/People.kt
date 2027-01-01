@@ -15,13 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,13 +60,13 @@ fun People() {
                     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { dressing = p.code }.semantics { contentDescription = "Choose a picture for ${p.name}" }, Alignment.Center) { Who(p) }
                         Say(p.name, 16, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                        if (!p.reachable) Say("Can't reach them now", 15, Quiet)
-                        else if (!m.highRisk) Small("Find") { m.go { act { it.find(p.code) } } }
+                        if (!p.reachable) Say(m.away(p), 15, Quiet)
+                        if ((p.reachable || p.elsewhere != null) && !m.highRisk) Small("Find") { m.go { act { it.find(p.code) } } }
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { removing = p }.semantics { contentDescription = "Remove ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.PersonRemove, null, Modifier.size(22.dp), Quiet) }
                     }
                 }
             }
-            if (now.contacts.any { !it.reachable }) Say("If someone can't be reached, check that you're both in the same crowd and have added each other.", 14, Quiet, modifier = Modifier.padding(horizontal = 16.dp))
+            if (now.contacts.any { !it.reachable && it.elsewhere == null }) Say("If someone can't be reached, check that you're both in the same crowd and have added each other.", 14, Quiet, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
     now.contacts.find { it.code == dressing }?.let { p -> Dress(p) { dressing = null } }
@@ -104,9 +99,11 @@ fun Options(close: () -> Unit) {
     var locking by remember { mutableStateOf(false) }
     var burning by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
+    var narrowing by remember { mutableStateOf(false) }
     Over("Settings", close, leave = "Done") {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
-            Section { Toggle("High-risk mode", m.highRisk) { m.risk(it) } }
+            Section { Toggle("High-risk mode", m.highRisk) { if (it && now.crowds.size > 1) narrowing = true else m.risk(it) } }
+            if (narrowing) Ask("High-risk mode uses one crowd. Only ${now.crowdName}, the one on screen, stays. You leave the others, and their messages are erased from this phone.", "Turn it on" to { m.risk(true) }) { narrowing = false }
             Say("Hold to wipe on every screen, no public chat.", 14, Quiet)
             if (!m.highRisk) { MyName(); Say("Filled in for people you meet. Nobody else sees it.", 14, Quiet) }
             Section {
@@ -142,32 +139,46 @@ fun Options(close: () -> Unit) {
     if (locking) Passphrase { locking = false }
 }
 @Composable
-fun Invite(close: () -> Unit) = Over("Invite", close) {
+fun Invite(close: () -> Unit) {
     val crowd = Model.now.crowd ?: ""
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-        Qr(crowdQr(crowd), 280)
-        Text(crowd, color = Paper, fontSize = 20.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-        Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.", color = Quiet, fontSize = 15.sp, textAlign = TextAlign.Center)
+    fun made(n: String) = n.startsWith("Crowd ")
+    var name by remember { mutableStateOf(Model.now.crowdName.takeUnless(::made) ?: "") }
+    Over("Invite", {
+        val n = name.trim()
+        if (n != Model.now.crowdName && !(n.isEmpty() && made(Model.now.crowdName))) Model.go { act { it.nameCrowd(n) } }
+        close()
+    }, leave = "Done") {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            Field(name, "Name this crowd, e.g. Family") { name = it }
+            Qr(crowdQr(crowd, name.trim()), 280)
+            Text(crowd, color = Paper, fontSize = 20.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.", color = Quiet, fontSize = 15.sp, textAlign = TextAlign.Center)
+        }
     }
 }
-/** From the open crowd to one with a code, without closing the app. `started`: a new one, so now it's time to invite people. */
+/** One more crowd, without closing the app. `started`: a new one, so now it's time to invite people. */
 @Composable
 fun OwnCrowd(close: () -> Unit, started: () -> Unit) {
+    val m = Model
     var code by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    fun go(c: String, then: () -> Unit) {
+    fun go(c: String?, name: String = "", then: () -> Unit) {
         if (busy) return
         busy = true
-        Model.nearby = false
-        Model.go { val ok = act { it.moveTo(c); true } == true; busy = false; if (ok) then() }
+        m.go { val ok = join(c, name); busy = false; if (ok) then() }
     }
-    fun join(c: String) = go(c) { close(); Model.say("You're in. The people you've met can reach you once they join too.") }
-    Over("Your own crowd", { if (!busy) close() }) {
+    fun join(c: String, name: String = "") = go(c, name) { close(); m.say("You're in. The people you've met can reach you here once they join too.") }
+    // Decided once: joining changes it while this is still on screen.
+    val title = remember { if (m.now.crowd != null || m.now.crowds.size > 1) "Another crowd" else "Your own crowd" }
+    val open = remember { m.now.crowds.any { it.code == null } }
+    Over(title, { if (!busy) close() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-            Say("You'll leave the chat with people nearby. The people you've met stay on your list, but you can only reach each other once they join the same crowd.", color = Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
-            Big("Start a new crowd", Sky, OnSky, on = !busy) { go(newCrowdCode(), started) }
+            Say(if (m.highRisk) "You'll leave the crowd you're in. The people you've met stay on your list, but you can only reach each other once they join the same crowd." else "You stay in the crowds you're in, up to three. Switch at the top of the screen. What you send goes only to the one you picked.", color = Quiet, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            Big("Start a new crowd", Sky, OnSky, on = !busy) { go(newCrowdCode(), then = started) }
             Say("Or join one", 18, bold = true, modifier = Modifier.fillMaxWidth().padding(top = 20.dp))
+            // In high-risk mode there's no public chat.
+            if (!m.highRisk && !open) Big("People nearby", Raised, Paper, on = !busy) { go(null, then = close) }
             Big("Scan an invitation", Raised, Paper, on = !busy) { scanning = true }
             Field(code, "Crowd code", capitals = true) { code = it }
             Big("Join", Raised, Paper, on = code.isNotBlank() && !busy) { join(code) }
@@ -175,7 +186,7 @@ fun OwnCrowd(close: () -> Unit, started: () -> Unit) {
         }
     }
     if (scanning) Over("Scan the invitation", { scanning = false }) {
-        Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; join(s.code) } else Model.say("That's a different kind of code.") }
+        Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; join(s.code, s.name) } else m.say("That's a different kind of code.") }
     }
 }
 @Composable
@@ -260,7 +271,7 @@ fun Meet(close: () -> Unit) = Full(close) {
                     Lens { t ->
                         when (val s = readQr(t)) {
                             is Scanned.Person -> if (s.code == m.now.myCode) m.say("That's your own code.") else found = Someone(s.code, s.name, s.ticket)
-                            is Scanned.Crowd -> m.say(if (m.now.crowd == null) "That's a crowd invitation. Tap +, then Start or join a crowd." else "That's a crowd invitation. You're already in a crowd.")
+                            is Scanned.Crowd -> m.say("That's a crowd invitation. Tap +, then Start or join ${if (m.now.crowd == null) "a crowd" else "another"}.")
                             is Scanned.Other -> m.say("That isn't a Crowdhum code.")
                         }
                     }
@@ -380,7 +391,7 @@ fun Welcome() {
     var scanning by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var need by remember { mutableIntStateOf(3) }
-    fun go(crowd: String?) { if (!m.starting) m.start(crowd, need) }
+    fun go(crowd: String?, name: String = "") { if (!m.starting) m.start(crowd, need, name) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
@@ -414,22 +425,58 @@ fun Welcome() {
         if (m.starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
     }
     if (scanning) Over("Scan the invitation", { scanning = false }) {
-        Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; go(s.code) } else m.say("That's a different kind of code.") }
+        Lens { t -> val s = readQr(t); if (s is Scanned.Crowd) { scanning = false; go(s.code, s.name) } else m.say("That's a different kind of code.") }
     }
 }
 
-/** Once, before anything else: what to expect of it. */
+/** Once, before anything else: what it's for, in four slides. */
 @Composable
 private fun Intro() = Column(Modifier.fillMaxSize()) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp).padding(top = 24.dp), Arrangement.spacedBy(28.dp)) {
-        Flock(72)
-        Say("How Crowdhum works", 32, bold = true, modifier = Modifier.semantics { heading() })
-        Point(Icons.Filled.Bluetooth, "Phone to phone", "Works over Bluetooth and Wi-Fi. Messages need no internet or account.")
-        Point(Icons.Filled.Groups, "Only people nearby", "Everyone needs Crowdhum open. Phones in between pass messages on, so a crowd reaches further.")
-        Point(Icons.Filled.Warning, "Warnings need backing", "One person can be wrong. A warning is confirmed once several people say they see it.")
+    val last = 3
+    val pages = androidx.compose.foundation.pager.rememberPagerState(Main.slide) { last + 1 }
+    val page = pages.currentPage
+    val move = rememberCoroutineScope()
+    androidx.activity.compose.BackHandler(page > 0) { move.launch { pages.animateScrollToPage(page - 1) } }
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), Arrangement.End) { if (page < last) Link("Skip", Quiet) { Model.gotIt() } }
+    androidx.compose.foundation.pager.HorizontalPager(pages, Modifier.weight(1f)) { n ->
+        when (n) {
+            0 -> Slide("Together, even without a network", "Crowdhum links phones directly, over Bluetooth and Wi-Fi. No internet, no account.", { Flock(132) }) {
+                val all = listOf(Icons.Filled.MusicNote to "Festivals, concerts", Icons.Filled.Stadium to "Stadiums", Icons.Filled.Terrain to "Hikes, ski trips", Icons.Filled.DirectionsBoat to "Cruises", Icons.Filled.ShoppingCart to "Big stores", Icons.Filled.FlashOff to "Power cuts, storms")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (row in all.chunked(2)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+                        for ((icon, name) in row) Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 54.dp).background(Panel, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(icon, null, Modifier.size(24.dp), Sky); Say(name, 15, bold = true) }
+                    }
+                }
+            }
+            1 -> Slide("Find your people", "When the signal is jammed and nobody gets your texts.", { Round(Icons.Filled.Navigation, Sky) }) {
+                Point(Icons.Filled.ChatBubble, "Chat with your group", "Words, photos and 5-second videos. Hold your phones together once to add each other.")
+                Point(Icons.Filled.Navigation, "Find a friend", "An arrow points the way, once they say yes.")
+                Point(Icons.Filled.DirectionsCar, "Find your car", "Save where you parked, and share it.")
+            }
+            2 -> Slide("Look out for each other", "What people near you see, on your map.", { Round(Icons.Filled.Warning, Amber) }) {
+                Point(Icons.Filled.Warning, "Warn people nearby", "One person can be wrong, so a warning is confirmed once several people say they see it.")
+                Point(Icons.Filled.Flag, "Agree on a meeting place", "Propose a plan, and see who backs it.")
+            }
+            else -> Slide("Pick your crowd", "You can be in up to three at once.", { Round(Icons.Filled.Groups, Mint) }) {
+                Point(Icons.Filled.Public, "People nearby", "Anyone around with Crowdhum. They can read what you write in Public.")
+                Point(Icons.Filled.PersonAdd, "Your own crowd", "Family, friends or a club. Only people you invite.")
+                Point(Icons.Filled.Bluetooth, "Keep Crowdhum running", "Phones in between pass messages on, so the more there are, the further you reach.")
+            }
+        }
     }
-    Box(Modifier.padding(24.dp)) { Big("Got it", Sky, OnSky) { Model.gotIt() } }
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
+        Row(Modifier.clearAndSetSemantics { contentDescription = "Slide ${page + 1} of ${last + 1}" }, Arrangement.spacedBy(8.dp)) { for (i in 0..last) Box(Modifier.size(if (i == page) 24.dp else 8.dp, 8.dp).background(if (i == page) Sky else Edge, CircleShape)) }
+        Big(if (page < last) "Next" else "Get started", Sky, OnSky) { if (page < last) move.launch { pages.animateScrollToPage(page + 1) } else Model.gotIt() }
+    }
 }
+@Composable
+private fun Slide(title: String, text: String, picture: @Composable () -> Unit, below: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp), Arrangement.spacedBy(22.dp)) {
+    Box(Modifier.fillMaxWidth().height(150.dp), Alignment.Center) { picture() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Say(title, 32, bold = true, modifier = Modifier.semantics { heading() }); Say(text, 19, Quiet) }
+    below()
+}
+@Composable
+private fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, ink: androidx.compose.ui.graphics.Color) = Box(Modifier.size(132.dp).background(Raised, CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(64.dp), ink) }
 @Composable
 private fun Point(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) = Row(Modifier.fillMaxWidth().semantics(true) {}, Arrangement.spacedBy(16.dp)) {
     Icon(icon, null, Modifier.size(28.dp), Sky)

@@ -6,8 +6,9 @@
 //! only random-looking ones.
 use crate::link::{Got, Link};
 use murmur::seal::hash;
-use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}, time::{Duration, Instant}};
-use tokio::sync::{mpsc, Notify};
+use rand::Rng;
+use std::{collections::HashMap, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc, Mutex}, time::{Duration, Instant}};
+use tokio::sync::{mpsc, watch, Notify};
 
 pub type LinkId = u32;
 #[derive(Debug)]
@@ -30,6 +31,8 @@ pub struct Radio { pub cmds: mpsc::UnboundedSender<BtCmd>, pub events: mpsc::Unb
 /// No word from the other side for this long means they're gone.
 const SILENCE: Duration = Duration::from_secs(20);
 const MAX_LINKS: usize = 6;
+/// Links per crowd when we're in one, two or three: a chip can only hold so many altogether.
+const SHARE: [usize; 3] = [MAX_LINKS, 4, 3];
 /// More than that while looking for the phone next to us, which may find us full.
 const SPARE: usize = 2;
 
@@ -42,11 +45,12 @@ struct Tally { seen: u32, called: u32, answered: u32, ups: u32, wrote: u64, read
 /// All current links. Shared by the part that dials and the part that is dialled.
 #[derive(Clone)]
 pub struct Links { all: Arc<Mutex<HashMap<LinkId, One>>>, crowd: Arc<Mutex<[u8; 32]>>, tag: Arc<Mutex<[u8; 8]>>, tally: Arc<Mutex<Tally>>, /// Not for now, whoever calls.
-    off: Arc<AtomicBool>, near: Arc<AtomicBool>, measure: Arc<AtomicBool>, poke: Arc<Notify>, events: mpsc::UnboundedSender<BtEvent> }
+    off: Arc<AtomicBool>, /// The most links for now.
+    most: Arc<AtomicUsize>, near: Arc<AtomicBool>, measure: Arc<AtomicBool>, events: mpsc::UnboundedSender<BtEvent> }
 
 impl Links {
     pub fn new(crowd: [u8; 32], events: mpsc::UnboundedSender<BtEvent>) -> Self {
-        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), near: Default::default(), measure: Default::default(), poke: Default::default(), events }
+        Links { all: Default::default(), crowd: Arc::new(Mutex::new(crowd)), tag: Arc::new(Mutex::new(rand::random())), tally: Default::default(), off: Default::default(), most: Arc::new(AtomicUsize::new(MAX_LINKS)), near: Default::default(), measure: Default::default(), events }
     }
     fn tag(&self) -> [u8; 8] { *self.tag.lock().unwrap_or_else(|e| e.into_inner()) }
     fn with<R>(&self, f: impl FnOnce(&mut HashMap<LinkId, One>) -> R) -> R { f(&mut self.all.lock().unwrap_or_else(|e| e.into_inner())) }
@@ -68,7 +72,7 @@ impl Links {
         let wake = Arc::new(Notify::new());
         let one = One { link: Link::new(*self.crowd.lock().unwrap_or_else(|e| e.into_inner()), self.tag(), client.is_none()), client, peer: None, size, heard: Instant::now(), closed: false, wake: wake.clone() };
         self.with(|a| {
-            if a.len() >= MAX_LINKS + if self.near() { SPARE } else { 0 } { return None; }
+            if a.len() >= self.most.load(Ordering::Relaxed) + if self.near() { SPARE } else { 0 } { return None; }
             let id = loop { let i = rand::random(); if !a.contains_key(&i) { break i; } };
             a.insert(id, one);
             Some((id, wake))
@@ -117,7 +121,7 @@ impl Links {
                 for id in self.with(|a| a.keys().copied().collect::<Vec<_>>()) { self.close(id); }
                 if let BtCmd::Crowd(_) = c { let _ = self.events.send(BtEvent::Moved); }
             }
-            BtCmd::Near(on) => { self.near.store(*on, Ordering::Relaxed); if *on { self.poke.notify_one(); } }
+            BtCmd::Near(on) => { self.near.store(*on, Ordering::Relaxed); }
             BtCmd::Measure(on) => self.measure.store(*on, Ordering::Relaxed),
             BtCmd::On => self.off.store(false, Ordering::Relaxed),
             BtCmd::Status => { let _ = self.events.send(BtEvent::Note(self.status())); }
@@ -207,14 +211,98 @@ pub fn names(crowd: &[u8; 32]) -> [u128; 3] {
     })
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
-pub fn start(crowd: [u8; 32]) -> Radio { radio::start(crowd) }
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
-pub fn start(_: [u8; 32]) -> Radio {
-    let ((cmds, _), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
-    let _ = ev.send(BtEvent::Note("Bluetooth works on Mac and Windows only, not on Linux.".into()));
-    Radio { cmds, events }
+/// One connection to another device, on which one crowd we may share is carried. Keep at it for as
+/// long as the connection serves another crowd: whoever it is won't be called again until it ends.
+/// `busy`: how many crowds use it right now; the same for all of them.
+pub async fn carried(links: &Links, wire: &impl Wire, size: usize, busy: &AtomicUsize) -> Ended {
+    loop {
+        busy.fetch_add(1, Ordering::Relaxed);
+        let end = dialled(links, wire, size).await;
+        // Both directions can share one radio connection, so hanging up our
+        // spare call could cut the one in use. Hold it until that one ends.
+        if let Ended::Twin(peer) = end { while links.linked(peer, 0) { tokio::time::sleep(Duration::from_secs(2)).await; } }
+        busy.fetch_sub(1, Ordering::Relaxed);
+        if busy.load(Ordering::Relaxed) == 0 { return end; }
+        tokio::time::sleep(Duration::from_secs(rest(end))).await;
+        if busy.load(Ordering::Relaxed) == 0 || links.off.load(Ordering::Relaxed) { return end; }
+    }
 }
+/// How many seconds to leave someone alone after a call.
+fn rest(end: Ended) -> u64 { rand::thread_rng().gen_range(match end { Ended::Good => 5..15, Ended::Never => 20..60, Ended::Twin(_) => 5..30 }) }
+/// The same after a call that was for several crowds. The shortest, or none of them would have worked.
+pub fn rest_after(ends: &[Ended]) -> u64 { ends.iter().map(|e| rest(*e)).min().unwrap_or_else(|| rest(Ended::Never)) }
+
+/// A crowd that the radio serves.
+#[derive(Clone)]
+pub struct Channel { pub links: Links, pub names: [u128; 3], id: u32, on: bool }
+
+/// The one radio this device has, shared by all crowds we're in. Each gets a `Radio` of its own, and
+/// knows nothing of the others: other names in the air, other keys, other links.
+pub struct Mast { all: Arc<watch::Sender<Vec<Channel>>> }
+impl Mast {
+    /// The crowds that are on. Changes whenever that does.
+    pub fn new() -> (Mast, Ears) { let (all, now) = watch::channel(vec![]); (Mast { all: Arc::new(all) }, Ears(now)) }
+    /// Call from inside the async runtime. The crowd is left once the `Radio` is dropped.
+    pub fn tune(&self, crowd: [u8; 32]) -> Radio {
+        let ((cmds, mut rx), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
+        let (links, id) = (Links::new(crowd, ev), rand::random());
+        let all = self.all.clone();
+        Self::change(&all, |v| v.push(Channel { links: links.clone(), names: names(&crowd), id, on: true }), Some(id));
+        tokio::spawn(async move {
+            loop {
+                let c = match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await { Ok(Some(c)) => c, Ok(None) => break, Err(_) => { links.close_silent(); continue } };
+                // First the links, so that nobody new is met under the old name.
+                links.command(&c);
+                let set = |f: &dyn Fn(&mut Channel), new| Self::change(&all, |v| if let Some(c) = v.iter_mut().find(|c| c.id == id) { f(c) }, new);
+                match c {
+                    BtCmd::On => if !all.borrow().iter().any(|c| c.id == id && c.on) { set(&|c| c.on = true, Some(id)) },
+                    BtCmd::Off => set(&|c| c.on = false, None),
+                    // Nothing changes but how hard to look, and that starts now.
+                    BtCmd::Near(_) => set(&|_| (), None),
+                    BtCmd::Crowd(k) => set(&|c| c.names = names(&k), Some(id)),
+                    _ => {}
+                }
+            }
+            links.command(&BtCmd::Off);
+            Self::change(&all, |v| v.retain(|c| c.id != id), None);
+        });
+        Radio { cmds, events }
+    }
+    /// `new`: which crowd people we're already connected to might be in as well. They'd only find out on
+    /// a new connection, so hang up. They're back within seconds.
+    fn change(all: &watch::Sender<Vec<Channel>>, f: impl FnOnce(&mut Vec<Channel>), new: Option<u32>) {
+        all.send_modify(|v| {
+            f(v);
+            let n = v.iter().filter(|c| c.on).count();
+            for c in v.iter().filter(|c| c.on) {
+                c.links.most.store(SHARE[n.clamp(1, SHARE.len()) - 1], Ordering::Relaxed);
+                if new.is_some_and(|new| new != c.id) { c.links.command(&BtCmd::Reset); }
+            }
+        });
+    }
+}
+/// What the radio itself listens to.
+#[derive(Clone)]
+pub struct Ears(watch::Receiver<Vec<Channel>>);
+impl Ears {
+    pub fn now(&mut self) -> Vec<Channel> { self.0.borrow_and_update().iter().filter(|c| c.on).cloned().collect() }
+    /// False once there'll never be a crowd again.
+    pub async fn changed(&mut self) -> bool { self.0.changed().await.is_ok() }
+}
+/// Tell the user. Once, however many crowds there are.
+pub fn note(all: &[Channel], text: String) { if let Some(c) = all.first() { let _ = c.links.events.send(BtEvent::Note(text)); } }
+
+/// Only once per run: Bluetooth can't be started twice.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
+pub fn mast() -> Mast { radio::mast() }
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+pub fn mast() -> Mast {
+    let (m, mut ears) = Mast::new();
+    tokio::spawn(async move { while ears.now().is_empty() { if !ears.changed().await { return; } } note(&ears.now(), "Bluetooth works on Mac and Windows only, not on Linux.".into()); });
+    m
+}
+/// For those who are only ever in one crowd.
+pub fn start(crowd: [u8; 32]) -> Radio { mast().tune(crowd) }
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
 mod radio {
@@ -222,44 +310,30 @@ mod radio {
     use ble_peripheral_rust::{gatt::{characteristic::Characteristic as Slot, peripheral_event::*, properties::{AttributePermission as Allow, CharacteristicProperty as Can}, service::Service},
         Peripheral as Beacon, PeripheralImpl};
     use btleplug::{api::{Central, CentralState, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType}, platform::{Adapter, Manager, Peripheral, PeripheralId}};
-    use rand::Rng;
-    use tokio::{sync::watch, time::{sleep, timeout}};
+    use tokio::time::{sleep, timeout};
     use uuid::Uuid;
 
     type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
     const STEP: Duration = Duration::from_secs(8);
 
-    pub fn start(crowd: [u8; 32]) -> Radio {
-        let ((cmds, mut rx), (ev, events)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
-        let links = Links::new(crowd, ev.clone());
-        let ids = |crowd: &[u8; 32]| names(crowd).map(Uuid::from_u128);
-        // On or off, and the names to go by.
-        let (state, now) = watch::channel((true, ids(&crowd)));
-        let l = links.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    c = rx.recv() => { 
-                        let Some(c) = c else { state.send_modify(|s| s.0 = false); return };
-                        // First the links, so that nobody new is met under the old name.
-                        l.command(&c);
-                        match c { BtCmd::On => state.send_modify(|s| s.0 = true), BtCmd::Off => state.send_modify(|s| s.0 = false), BtCmd::Crowd(k) => state.send_modify(|s| s.1 = ids(&k)), _ => {} }
-                    }
-                    _ = sleep(Duration::from_secs(5)) => l.close_silent(),
-                }
-            }
-        });
-        let (l, e, n) = (links.clone(), ev.clone(), now.clone());
-        tokio::spawn(async move { if let Err(x) = be_found(l, n).await { let _ = e.send(BtEvent::Note(format!("Others can't find this {} by Bluetooth: {x}. It can still find them.", if PHONE { "phone" } else { "computer" }))); } });
-        tokio::spawn(async move { if let Err(x) = find(links, now).await { let _ = ev.send(BtEvent::Note(format!("Can't look for others by Bluetooth: {x}."))); } });
-        Radio { cmds, events }
+    pub fn mast() -> Mast {
+        let (m, ears) = Mast::new();
+        let (mut e, n) = (ears.clone(), ears.clone());
+        tokio::spawn(async move { if let Err(x) = be_found(n).await { note(&e.now(), format!("Others can't find this {} by Bluetooth: {x}. It can still find them.", if PHONE { "phone" } else { "computer" })); } });
+        let mut e = ears.clone();
+        tokio::spawn(async move { if let Err(x) = find(ears).await { note(&e.now(), format!("Can't look for others by Bluetooth: {x}.")); } });
+        m
     }
+    fn ids(c: &Channel) -> [Uuid; 3] { c.names.map(Uuid::from_u128) }
+    /// An announcement only has room for one name that every phone can read. With several crowds they
+    /// take turns in that place, this long each.
+    const TURN: Duration = Duration::from_secs(5);
     const OFF: &str = if PHONE { "Bluetooth is off, or Crowdhum isn't allowed to use it" } else { "Bluetooth is off, or your terminal isn't allowed to use it" };
     const PHONE: bool = cfg!(target_os = "ios");
     /// How long to wait for Bluetooth to come on. On a phone, someone may still be reading the question that asks for it.
     const PATIENCE: Duration = Duration::from_secs(if PHONE { 3600 } else { 30 });
 
-    async fn be_found(links: Links, mut state: watch::Receiver<(bool, [Uuid; 3])>) -> Res<()> {
+    async fn be_found(mut ears: Ears) -> Res<()> {
         let (tx, mut rx) = mpsc::channel(256);
         // Can only be created once per run, so it's kept and paused instead.
         let mut b = Beacon::new(tx).await?;
@@ -270,38 +344,45 @@ mod radio {
             Slot { uuid: inn, properties: vec![Can::Write], permissions: vec![Allow::Writeable], ..Default::default() },
             Slot { uuid: out, properties: vec![Can::Read], permissions: vec![Allow::Readable], ..Default::default() },
         ] };
-        while !state.borrow().0 { if state.changed().await.is_err() { return Ok(()); } }
-        let mut ids = state.borrow_and_update().1;
+        let mut on = ears.now();
+        while on.is_empty() { if !ears.changed().await { return Ok(()); } on = ears.now(); }
         // The library can't take these away again. After a move the old ones stay, unannounced and unanswered, until the app closes.
-        let mut added = vec![ids];
-        b.add_service(&slots(ids)).await?;
-        b.start_advertising("", &[ids[0]]).await?;
+        let mut added = vec![];
+        for c in &on { b.add_service(&slots(ids(c))).await?; added.push(ids(c)); }
+        b.start_advertising("", &on.iter().map(|c| ids(c)[0]).collect::<Vec<_>>()).await?;
         sleep(Duration::from_secs(1)).await;
         if !b.is_advertising().await? { return Err("the Bluetooth chip refused".into()); }
         // Long reads arrive as several requests for the same chunk.
-        let mut last: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut last: HashMap<(String, Uuid), Vec<u8>> = HashMap::new();
+        let mut turn = tokio::time::interval(TURN);
         loop {
             tokio::select! {
-                c = state.changed() => {
-                    if c.is_err() { let _ = b.stop_advertising().await; return Ok(()); }
-                    let (up, new) = *state.borrow_and_update();
-                    if new != ids {
-                        let _ = b.stop_advertising().await;
-                        ids = new;
-                        last.clear();
-                        if !added.contains(&ids) { b.add_service(&slots(ids)).await?; added.push(ids); }
-                    }
-                    let _ = if up { b.start_advertising("", &[ids[0]]).await } else { b.stop_advertising().await };
+                more = ears.changed() => {
+                    if !more { let _ = b.stop_advertising().await; return Ok(()); }
+                    let now = ears.now();
+                    // Another order is only whose turn it is.
+                    if now.len() == on.len() && now.iter().all(|c| on.iter().any(|o| o.names == c.names)) { continue; }
+                    on = now;
+                    last.clear();
+                    let _ = b.stop_advertising().await;
+                    for c in &on { let i = ids(c); if !added.contains(&i) { b.add_service(&slots(i)).await?; added.push(i); } }
+                    if !on.is_empty() { let _ = b.start_advertising("", &on.iter().map(|c| ids(c)[0]).collect::<Vec<_>>()).await; }
+                }
+                _ = turn.tick(), if on.len() > 1 => {
+                    on.rotate_left(1);
+                    let _ = b.stop_advertising().await;
+                    let _ = b.start_advertising("", &on.iter().map(|c| ids(c)[0]).collect::<Vec<_>>()).await;
                 }
                 e = rx.recv() => match e {
                     None => return Ok(()),
                     Some(PeripheralEvent::WriteRequest { request, value, responder, .. }) => {
                         let _ = responder.send(WriteRequestResponse { response: RequestResponse::Success });
-                        if state.borrow().0 && request.characteristic == ids[1] { links.written(&request.client, &value); }
+                        if let Some(c) = on.iter().find(|c| ids(c)[1] == request.characteristic) { c.links.written(&request.client, &value); }
                     }
                     Some(PeripheralEvent::ReadRequest { request, offset, responder }) => {
                         if last.len() > 32 { last.clear(); }
-                        let whole = if request.characteristic != ids[2] { vec![2] } else if offset == 0 { let v = links.read(&request.client); last.insert(request.client, v.clone()); v } else { last.get(&request.client).cloned().unwrap_or_default() };
+                        let (who, at) = (on.iter().find(|c| ids(c)[2] == request.characteristic), (request.client.clone(), request.characteristic));
+                        let whole = match who { None => vec![2], Some(c) if offset == 0 => { let v = c.links.read(&request.client); last.insert(at, v.clone()); v } Some(_) => last.get(&at).cloned().unwrap_or_default() };
                         let value = whole.get(offset as usize..).unwrap_or_default().to_vec();
                         let _ = responder.send(ReadRequestResponse { value, response: RequestResponse::Success });
                     }
@@ -318,67 +399,76 @@ mod radio {
         async fn strength(&self) -> Option<i16> { timeout(Duration::from_secs(2), self.p.read_rssi()).await.ok()?.ok() }
     }
 
-    async fn find(links: Links, mut state: watch::Receiver<(bool, [Uuid; 3])>) -> Res<()> {
+    async fn find(mut ears: Ears) -> Res<()> {
         let radio = Manager::new().await?.adapters().await?.into_iter().next().ok_or("no Bluetooth on this computer")?;
         let t = Instant::now();
         while radio.adapter_state().await? != CentralState::PoweredOn { if t.elapsed() > PATIENCE { return Err(OFF.into()); } sleep(Duration::from_millis(500)).await; }
         // Who we're talking to, and who to leave alone until when.
         let busy: Arc<Mutex<HashMap<PeripheralId, Option<Instant>>>> = Default::default();
-        let mut was = state.borrow().1;
+        let mut was: Vec<Uuid> = vec![];
         loop {
-            while !state.borrow().0 {
+            let mut on = ears.now();
+            while on.is_empty() {
                 let _ = radio.stop_scan().await;
-                if state.changed().await.is_err() { return Ok(()); }
+                if !ears.changed().await { return Ok(()); }
+                on = ears.now();
             }
-            let [service, inn, out] = state.borrow_and_update().1;
-            if was != [service, inn, out] {
+            let services: Vec<Uuid> = on.iter().map(|c| ids(c)[0]).collect();
+            let near = on.iter().any(|c| c.links.near());
+            if was != services {
                 // Those we left alone may well be in the new crowd.
-                was = [service, inn, out];
+                was = services.clone();
                 let _ = radio.stop_scan().await;
                 busy.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, u| u.is_none());
             }
-            let alone = links.none();
-            if links.near() { busy.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, u| u.is_none()); }
+            let alone = on.iter().all(|c| c.links.none());
+            if near { busy.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, u| u.is_none()); }
             // Forgetting old sightings also hangs up on them (on a Mac), so never during a call.
             let calling = busy.lock().unwrap_or_else(|e| e.into_inner()).values().any(|u| u.is_none());
-            let mut seen = look(&radio, service, !calling).await.unwrap_or_default();
-            if links.near() { seen.sort_by_key(|(_, strength)| std::cmp::Reverse(*strength)); }
-            links.count(|t| t.seen = seen.len() as u32);
+            let mut seen = look(&radio, services, !calling).await.unwrap_or_default();
+            if near { seen.sort_by_key(|(_, strength)| std::cmp::Reverse(*strength)); }
+            for c in &on { c.links.count(|t| t.seen = seen.len() as u32); }
             for (p, _) in seen {
                 let id = p.id();
                 { let mut b = busy.lock().unwrap_or_else(|e| e.into_inner()); if b.get(&id).map_or(false, |u| u.map_or(true, |u| Instant::now() < u)) { continue; } b.insert(id.clone(), None); }
-                let (links, busy) = (links.clone(), busy.clone());
+                let (on, busy) = (on.clone(), busy.clone());
                 tokio::spawn(async move {
-                    let end = call(&links, &p, inn, out).await;
-                    // Both directions can share one radio connection, so hanging up our
-                    // spare call could cut the one in use. Hold it until that one ends.
-                    if let Ended::Twin(peer) = end { while links.linked(peer, 0) { sleep(Duration::from_secs(2)).await; } }
+                    let ends = call(&on, &p).await;
                     let _ = timeout(STEP, p.disconnect()).await;
-                    let wait = Duration::from_secs(rand::thread_rng().gen_range(match end { Ended::Good => 5..15, Ended::Never => 20..60, Ended::Twin(_) => 5..30 }));
+                    let wait = Duration::from_secs(rest_after(&ends));
                     busy.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Some(Instant::now() + wait));
                 });
                 sleep(Duration::from_secs(1)).await;
             }
-            let ms = rand::thread_rng().gen_range(if alone || links.near() { 500..3_000 } else { 15_000..40_000 });
-            tokio::select! { _ = sleep(Duration::from_millis(ms)) => {} _ = links.poke.notified() => {} c = state.changed() => if c.is_err() { return Ok(()); } }
+            let ms = rand::thread_rng().gen_range(if alone || near { 500..3_000 } else { 15_000..40_000 });
+            let more = tokio::select! { _ = sleep(Duration::from_millis(ms)) => true, more = ears.changed() => more };
+            if !more { return Ok(()); }
         }
     }
     /// Each with how strong it came in.
-    async fn look(radio: &Adapter, service: Uuid, forget: bool) -> Res<Vec<(Peripheral, i16)>> {
+    async fn look(radio: &Adapter, services: Vec<Uuid>, forget: bool) -> Res<Vec<(Peripheral, i16)>> {
         // So only computers that are here now are dialled.
         if forget { let _ = radio.clear_peripherals().await; }
-        radio.start_scan(ScanFilter { services: vec![service] }).await?;
+        radio.start_scan(ScanFilter { services: services.clone() }).await?;
         sleep(Duration::from_secs(4)).await;
         // A phone in the background is only woken by a search that's still on.
         if !PHONE { let _ = radio.stop_scan().await; }
         let mut v = vec![];
-        for p in radio.peripherals().await? { if let Some(x) = p.properties().await.ok().flatten().filter(|x| x.services.contains(&service)) { v.push((p, x.rssi.unwrap_or(i16::MIN))); } }
+        for p in radio.peripherals().await? { if let Some(x) = p.properties().await.ok().flatten().filter(|x| x.services.iter().any(|s| services.contains(s))) { v.push((p, x.rssi.unwrap_or(i16::MIN))); } }
         Ok(v)
     }
-    async fn call(links: &Links, p: &Peripheral, inn: Uuid, out: Uuid) -> Ended {
-        let ready = async { p.connect().await.ok()?; p.discover_services().await.ok()?; let c = p.characteristics(); let slot = |u| c.iter().find(|c| c.uuid == u).cloned(); Some((slot(inn)?, slot(out)?)) };
-        let Ok(Some((inn, out))) = timeout(Duration::from_secs(25), ready).await else { return Ended::Never };
-        dialled(links, &Call { p: p.clone(), inn, out }, (p.mtu() as usize).saturating_sub(3)).await
+    /// One connection for all crowds we share with them, as they can't be connected to twice.
+    async fn call(on: &[Channel], p: &Peripheral) -> Vec<Ended> {
+        let ready = async { p.connect().await.ok()?; p.discover_services().await.ok() };
+        if !matches!(timeout(Duration::from_secs(25), ready).await, Ok(Some(()))) { return vec![]; }
+        let (all, size, busy) = (p.characteristics(), (p.mtu() as usize).saturating_sub(3), AtomicUsize::new(0));
+        let shared = on.iter().filter_map(|c| {
+            let [_, inn, out] = ids(c);
+            let slot = |u| all.iter().find(|c| c.uuid == u).cloned();
+            Some((&c.links, Call { p: p.clone(), inn: slot(inn)?, out: slot(out)? }))
+        });
+        let busy = &busy;
+        futures::future::join_all(shared.map(|(links, wire)| async move { carried(links, &wire, size, busy).await })).await
     }
 }
 
@@ -410,7 +500,7 @@ pub mod pretend {
             }
             let l = links.clone();
             // The same clearing up of dead links as the real radio does.
-            tokio::spawn(async move { loop { match tokio::time::timeout(Duration::from_secs(1), rx.recv()).await { Ok(Some(c)) => l.command(&c), Ok(None) => return, Err(_) => l.close_silent() } } });
+            tokio::spawn(async move { loop { match tokio::time::timeout(Duration::from_secs(1), rx.recv()).await { Ok(Some(c)) => l.command(&c), Ok(None) => return l.command(&BtCmd::Off), Err(_) => l.close_silent() } } });
             Radio { cmds, events }
         }
     }

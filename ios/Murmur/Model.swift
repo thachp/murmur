@@ -30,6 +30,8 @@ final class Model {
             // Everyday mode keeps people without a lock. Here that's erased at once.
             let on = !highRisk
             Task { await act { $0.remember(on: on) } }
+            // The same signals in several crowds would give away that it's one phone.
+            if highRisk, now.crowds.count > 1 { Task { await act { try $0.onlyHere() } } }
             say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") + (now.canLock ? "" : " Without a lock, Crowdhum now forgets everyone when it closes.") : "Everyday mode. Erasing everything is in Settings now.")
         }
     }
@@ -66,7 +68,7 @@ final class Model {
     // One at a time, off the screen's thread; some calls take up to a second.
     @ObservationIgnored private let work = DispatchQueue(label: "murmur", qos: .userInitiated)
 
-    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], touching: [], together: nil, seeking: nil, sought: [], chat: [], posts: [], alerts: [], plans: [], unread: [], unreadCount: 0, parked: nil)
+    static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, crowdName: "", crowds: [], contacts: [], nearby: [], asking: [], touching: [], together: nil, seeking: nil, sought: [], chat: [], posts: [], alerts: [], plans: [], unread: [], unreadCount: 0, parked: nil)
 
     init() {
         sweepFilms()
@@ -94,7 +96,7 @@ final class Model {
         opening = false
     }
 
-    func start(crowd: String?, need: Int) async {
+    func start(crowd: String?, name: String = "", need: Int) async {
         guard phone == nil, !starting else { return }
         starting = true
         defer { starting = false }
@@ -104,6 +106,7 @@ final class Model {
             phone = try await onWork {
                 let p = try Phone.start(crowd: crowd, need: UInt32(need), watcher: eyes, keep: Safe.keep, antenna: nil)
                 p.remember(on: keeps)
+                if !name.isEmpty { try? p.nameCrowd(name: name) }
                 return p
             }
             nearby = crowd == nil && !highRisk
@@ -185,22 +188,41 @@ final class Model {
         #endif
         return await act { try $0.parkedPhoto() } ?? nil
     }
-    /// To another crowd, with the people we've met. False if it didn't work.
-    /// nil: back to the open crowd.
-    func move(to crowd: String?) async -> Bool {
+    /// One more crowd, and on to it. In high-risk mode, in place of the one we're in. False if it didn't work.
+    /// nil: the open one.
+    func join(_ crowd: String?, name: String = "") async -> Bool {
         #if DEBUG
-        if phone == nil { (now.crowd, now.posts, now.near) = (crowd, [], 0); return true }
+        if phone == nil { return true }
         #endif
-        guard await act({ try $0.moveTo(crowd: crowd) }) != nil else { return false }
+        let alone = highRisk
         nearby = false
-        return true
+        return await act { (p: Phone) -> Bool in
+            if alone { try p.moveTo(crowd: crowd); if !name.isEmpty { try p.nameCrowd(name: name) } } else { try p.joinCrowd(crowd: crowd, name: name) }
+            return true
+        } != nil
     }
-    /// Out of our own crowd, back to chatting with whoever is near.
-    func goNearby() async {
-        guard await move(to: nil) else { return }
-        (nearby, tab) = (true, .chat)
-        say("You're back with people nearby.")
+    /// Look at another crowd we're in. Everything we send goes there from then on.
+    /// `person`: open the chat with them.
+    func show(_ c: Joined, person: String? = nil) async {
+        // First, as the chat starts afresh the moment the crowd changes.
+        (nearby, calling) = (c.code == nil && c.unread == 0 && person == nil && !highRisk, person)
+        #if DEBUG
+        if phone == nil { for i in now.crowds.indices { now.crowds[i].here = now.crowds[i].id == c.id }; (now.crowd, now.crowdName) = (c.code, c.name); return }
+        #endif
+        await act { try $0.showCrowd(id: c.id) }
     }
+    /// Whose chat to open once the crowd has changed.
+    @ObservationIgnored var calling: String?
+    /// The crowd on screen.
+    var here: Joined? { now.crowds.first { $0.here } }
+    func leave(_ c: Joined) async {
+        let last = now.crowds.count < 2
+        nearby = last
+        guard await act({ try $0.leaveCrowd(id: c.id) }) != nil else { nearby = false; return }
+        say(last ? "You're back with people nearby." : "You've left \(c.name).")
+    }
+    /// Why someone can't be written to right now.
+    func away(_ c: Contact) -> String { now.crowds.first { $0.id == c.elsewhere }.map { "In \($0.name)" } ?? "Can't reach them now" }
     /// Off this phone only. It comes back if it's confirmed later.
     func clear(_ a: Alert) async {
         #if DEBUG
@@ -286,8 +308,9 @@ private final class Eyes: Watcher, @unchecked Sendable {
     }
     func changed(now: Snapshot) { later { $0.now = now } }
     /// Three for danger, two when a meeting place opens, one for anything else.
-    func buzz(why: Buzz) {
+    func buzz(why: Buzz, crowd: String?) {
         later { m in
+            if let crowd, UIApplication.shared.applicationState == .active { if case .danger = why { m.say("Warning in \(crowd)") } else { m.say("Something new in \(crowd)") } }
             var times = switch why { case .danger: 3; case .placeOpen: 2; case .news: 1 }
             // Far away, it's worth knowing but no reason to jump.
             if case .danger(let at) = why, let here = m.position?.here, away(square: at, lat: here.latitude, lon: here.longitude).map({ $0.meters > 1500 }) ?? false { times = 1 }
@@ -309,14 +332,14 @@ private final class Eyes: Watcher, @unchecked Sendable {
         }
     }
     /// One soft buzz, and who it's from. Not what they wrote: it's readable on a locked phone.
-    func message(from: String, code: String) {
+    func message(from: String, code: String, crowd: String?) {
         later { m in
             guard m.messageAlerts, !m.highRisk else { return }
-            let text = "New message from \(from)"
+            let text = "New message from \(from)" + (crowd.map { " in \($0)" } ?? "")
             if UIApplication.shared.applicationState == .active {
                 // Looking at that chat already: then it's read within a moment.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                    guard m.now.unread.contains(code) else { return }
+                    guard crowd != nil || m.now.unread.contains(code) else { return }
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     m.say(text)
                 }
@@ -364,8 +387,8 @@ extension Model {
         guard let show = args.string(forKey: "demo") else { return false }
         let t = UInt64(Date.now.timeIntervalSince1970)
         let code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
-        now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, myName: "Patrick", crowd: show == "nearby" ? nil : "K7QJ-2MBX-W4TN-6PZD",
-            contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara", colour: ["Leila": 0, "Omid": 4][$0] ?? 6, look: "") }, nearby: [code], asking: show == "asked" ? [Asking(code: "z", name: "Liz", touched: false)] : [], touching: show == "same" ? [Touching(id: 1, pictures: ["🐘", "🍋", "🚲"], waiting: false)] : [], together: nil, seeking: show == "finding" ? Seeking(code: "Leila", name: "Leila", agreed: true, level: 3, trend: 1) : show == "arrow" ? Seeking(code: "Leila", name: "Leila", agreed: true, level: 1, trend: 0, place: Place(lat: 35.6899, lon: 51.3899), placed: t, off: 8) : show == "asking" ? Seeking(code: "Leila", name: "Leila", agreed: true, level: nil, trend: 0) : nil, sought: ["sought", "agreed"].contains(show) ? [Sought(code: "Leila", name: "Leila", agreed: show == "agreed")] : [],
+        now = Snapshot(locked: show == "lock", triesLeft: 5, canLock: show != "met", near: show == "quiet" ? 0 : 4, need: 3, quiet: show == "quiet" ? t + 1140 : nil, myCode: code, myName: "Patrick", crowd: show == "nearby" ? nil : "K7QJ-2MBX-W4TN-6PZD", crowdName: "Family", crowds: ["crowds", "crowdmenu"].contains(show) ? [Joined(id: 1, name: "People nearby", code: nil, near: 6, unread: 3, danger: true, here: false), Joined(id: 2, name: "Family", code: "K7QJ-2MBX-W4TN-6PZD", near: 4, unread: 1, danger: false, here: true), Joined(id: 3, name: "Hiking club", code: "W4TN-6PZD-K7QJ-2MBX", near: 2, unread: 0, danger: false, here: false)] : [],
+            contacts: ["Leila", "Omid", "Sara"].map { Contact(code: $0, name: $0, reachable: $0 != "Sara", elsewhere: show == "crowds" && $0 == "Sara" ? 1 : nil, colour: ["Leila": 0, "Omid": 4][$0] ?? 6, look: "") }, nearby: [code], asking: show == "asked" ? [Asking(code: "z", name: "Liz", touched: false)] : [], touching: show == "same" ? [Touching(id: 1, pictures: ["🐘", "🍋", "🚲"], waiting: false)] : [], together: nil, seeking: show == "finding" ? Seeking(code: "Leila", name: "Leila", agreed: true, level: 3, trend: 1) : show == "arrow" ? Seeking(code: "Leila", name: "Leila", agreed: true, level: 1, trend: 0, place: Place(lat: 35.6899, lon: 51.3899), placed: t, off: 8) : show == "asking" ? Seeking(code: "Leila", name: "Leila", agreed: true, level: nil, trend: 0) : nil, sought: ["sought", "agreed"].contains(show) ? [Sought(code: "Leila", name: "Leila", agreed: show == "agreed")] : [],
             chat: [Line(id: "1", from: "Leila", mine: false, only: nil, text: "Is anyone near the #station?", at: t - 300, re: nil, photo: nil, got: 0), Line(id: "2", from: "", mine: true, only: nil, text: "Two streets from the #station. It's quiet here.", at: t - 240, re: nil, photo: nil, got: 2, reacts: [Reaction(face: "👍", count: 2, mine: false, who: ["Leila", "Omid"]), Reaction(face: "❤️", count: 1, mine: false, who: ["Sara"])]), Line(id: "3", from: "Omid", mine: false, only: nil, text: "Don't take the bridge, it's packed.", at: t - 60, re: nil, photo: nil, got: 0, reacts: [Reaction(face: "😮", count: 2, mine: true, who: ["Sara"])]), Line(id: "7", from: "Leila", mine: false, only: nil, text: "", at: t - 20, re: nil, photo: Photo(have: 15, of: 15, sending: 0, lost: false), got: 0), Line(id: "8", from: "Omid", mine: false, only: "Omid", text: "", at: t - 15, re: nil, photo: Photo(have: 6, of: 15, sending: 0, lost: false), got: 0)],
             posts: [Line(id: "4", from: "Guest K7QJ", mine: false, only: nil, text: "Best spot for the #fireworks?", at: t - 400, re: nil, photo: nil, got: 0), Line(id: "5", from: "Guest WX4T", mine: false, only: nil, text: "By the clock tower. There's #food there too.", at: t - 340, re: nil, photo: nil, got: 0, reacts: [Reaction(face: "👍", count: 12, mine: true, who: [])]), Line(id: "6", from: "", mine: true, only: nil, text: "Thanks! Heading there for the #fireworks.", at: t - 200, re: Quote(from: "Guest WX4T", mine: false, text: "By the clock tower. There's #food there too."), photo: nil, got: 2)],
             alerts: [Alert(id: "a", danger: .police, square: squareAt(lat: 35.6892, lon: 51.389, east: 0, north: 2), sure: true, text: "two vans by the fountain", from: "Leila", at: t - 120, backed: true),
@@ -374,7 +397,7 @@ extension Model {
                      Alert(id: "b", danger: .gas, square: squareAt(lat: 35.6892, lon: 51.389, east: 2, north: 0), sure: false, text: "", from: "Omid", at: t - 30, backed: false)],
             plans: [Plan(id: "p", what: "Silent vigil", area: "old bazaar", starts: t + 5400, opens: t + 3600, spot: nil, sure: true, from: "Omid", backed: true, holding: true, trouble: nil, at: t - 150),
                     Plan(id: "q", what: "March downtown", area: "river side", starts: t + 90000, opens: t + 88200, spot: nil, sure: false, from: "Someone you haven't met", backed: false, holding: false, trouble: "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at: t - 20)], unread: ["Omid"], unreadCount: 0, parked: ["parked", "car", "menu"].contains(show) ? Parked(place: Place(lat: 35.6905, lon: 51.3878), note: "Level 3, row C12", at: t - 5400, photo: true) : nil)
-        tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
+        tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         if show == "film" {
             tab = .chat
             now.chat = [Line(id: "1", from: "Leila", mine: false, only: nil, text: "How's the crowd by the stage?", at: t - 90, re: nil, photo: nil, got: 0), Line(id: "film", from: "", mine: true, only: nil, text: "", at: t - 60, re: nil, photo: Photo(have: 38, of: 38, sending: 0, lost: false, video: true), got: 2), Line(id: "f2", from: "Omid", mine: false, only: nil, text: "", at: t - 10, re: nil, photo: Photo(have: 14, of: 37, sending: 0, lost: false, video: true), got: 0)]

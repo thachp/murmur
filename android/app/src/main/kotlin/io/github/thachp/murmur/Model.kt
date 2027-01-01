@@ -20,7 +20,7 @@ enum class Tab { AROUND, CHAT, PLANS, PEOPLE }
 
 /** Holds what the core last said, and passes on what the person does. Lives as long as the app does. */
 object Model {
-    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", "", null, listOf(), listOf(), listOf(), listOf(), null, null, listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), 0u, null)
+    private val nothing = Snapshot(false, 0u, false, 0u, 0u, null, "", "", null, "", listOf(), listOf(), listOf(), listOf(), listOf(), null, null, listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), 0u, null)
     var now by mutableStateOf(nothing)
     var running by mutableStateOf(false)
     var starting by mutableStateOf(false)
@@ -50,20 +50,39 @@ object Model {
         settings.edit().putBoolean("highRisk", on).apply()
         // Everyday mode keeps people without a lock. Here that's erased at once.
         go { act { it.remember(!on) } }
+        // The same signals in several crowds would give away that it's one phone.
+        if (on && now.crowds.size > 1) go { act { it.onlyHere() } }
         say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") + (if (now.canLock) "" else " Without a lock, Crowdhum now forgets everyone when it closes.") else "Everyday mode. Erasing everything is in Settings now.")
     }
     /** How it works has been shown. Not a secret, and gone after a wipe. */
     var introduced by mutableStateOf(false)
         private set
     fun gotIt() { introduced = true; settings.edit().putBoolean("introduced", true).apply() }
-    /** Out of our own crowd, back to chatting with whoever is near. */
-    suspend fun goNearby() {
-        // First, as the chat starts afresh the moment the crowd changes.
-        nearby = true
-        if (act { it.moveTo(null); true } != true) { nearby = false; return }
-        tab = Tab.CHAT
-        say("You're back with people nearby.")
+    /** One more crowd, and on to it. In high-risk mode, in place of the one we're in. False if it didn't work. null: the open one. */
+    suspend fun join(crowd: String?, name: String = ""): Boolean {
+        val alone = highRisk
+        nearby = crowd == null && !alone
+        return act { if (alone) { it.moveTo(crowd); if (name.isNotEmpty()) it.nameCrowd(name) } else it.joinCrowd(crowd, name); true } == true
     }
+    /** Look at another crowd we're in. Everything we send goes there from then on. `person`: open the chat with them. */
+    suspend fun show(c: Joined, person: String? = null) {
+        // First, as the chat starts afresh the moment the crowd changes.
+        nearby = c.code == null && c.unread == 0u && person == null && !highRisk
+        calling = person
+        act { it.showCrowd(c.id) }
+    }
+    /** Whose chat to open once the crowd has changed. */
+    var calling: String? = null
+    /** The crowd on screen. */
+    val crowd get() = now.crowds.find { it.here }
+    suspend fun leave(c: Joined) {
+        val last = now.crowds.size < 2
+        nearby = last
+        if (act { it.leaveCrowd(c.id); true } != true) { nearby = false; return }
+        say(if (last) "You're back with people nearby." else "You've left ${c.name}.")
+    }
+    /** Why someone can't be written to right now. */
+    fun away(c: Contact) = now.crowds.find { it.id == c.elsewhere }?.let { "In ${it.name}" } ?: "Can't reach them now"
     /** Say so when someone we've met writes. Never in high-risk mode, where a buzz should only mean danger. */
     var messageAlerts by mutableStateOf(true)
         private set
@@ -126,13 +145,13 @@ object Model {
     }
     fun later(f: Model.() -> Unit) { main.launch { f() } }
 
-    fun start(crowd: String?, need: Int) = main.launch {
+    fun start(crowd: String?, need: Int, name: String = "") = main.launch {
         if (phone != null || starting) return@launch
         starting = true
         try {
             val c = Chip(app)
             val keeps = !highRisk
-            phone = withContext(work) { Phone.start(crowd, need.toUInt(), Eyes, Safe.keep(app), c).also { it.remember(keeps) } }
+            phone = withContext(work) { Phone.start(crowd, need.toUInt(), Eyes, Safe.keep(app), c).also { it.remember(keeps); if (name.isNotEmpty()) runCatching { it.nameCrowd(name) } } }
             nearby = crowd == null && !highRisk
             tab = if (nearby) Tab.CHAT else Tab.PEOPLE
             up(c)
@@ -250,7 +269,8 @@ object Model {
     }
 
     /** Three long for danger, two when a meeting place opens, one for anything else. */
-    fun buzz(why: Buzz) {
+    fun buzz(why: Buzz, crowd: String?) {
+        if (crowd != null && onScreen) say(if (why is Buzz.Danger) "Warning in $crowd" else "Something new in $crowd")
         val at = here
         // Far away, it's worth knowing but no reason to jump.
         val far = why is Buzz.Danger && at != null && (away(why.at, at.latitude, at.longitude)?.meters ?: 0u) > 1500u
@@ -264,14 +284,14 @@ object Model {
     }
 
     /** One soft buzz, and who it's from. Not what they wrote: it's readable on a locked phone. */
-    fun message(from: String, code: String) {
+    fun message(from: String, code: String, crowd: String?) {
         if (!messageAlerts || highRisk) return
-        val text = "New message from $from"
+        val text = "New message from $from" + if (crowd != null) " in $crowd" else ""
         if (onScreen) {
             main.launch {
                 // Looking at that chat already: then it's read within a moment.
                 delay(700)
-                if (code !in now.unread) return@launch
+                if (crowd == null && code !in now.unread) return@launch
                 @Suppress("DEPRECATION")
                 app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(90, VibrationEffect.DEFAULT_AMPLITUDE), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
                 say(text)
@@ -303,9 +323,9 @@ object Model {
             if (BuildConfig.DEBUG && now.near != this.now.near) { Log.i("murmur", "near: ${now.near}"); go { act { it.status() } } }
             this.now = now
         }
-        override fun buzz(why: Buzz) = later { this.buzz(why) }
+        override fun buzz(why: Buzz, crowd: String?) = later { this.buzz(why, crowd) }
         override fun sought(from: String) = later { this.sought(from) }
-        override fun message(from: String, code: String) = later { this.message(from, code) }
+        override fun message(from: String, code: String, crowd: String?) = later { this.message(from, code, crowd) }
         override fun note(text: String) = later { if (BuildConfig.DEBUG) Log.i("murmur", text); say(text) }
     }
 
@@ -326,13 +346,13 @@ object Model {
         val code = "K7QJ2MBXW4TN6PZDRC3YHV5LSGAEFUIO2W7XK4MTB6QJNPZR3YDH"
         here = Location("demo").apply { latitude = 35.6892; longitude = 51.389 }
         fun sq(e: Int, n: Int) = squareAt(35.6892, 51.389, e, n)
-        now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "Patrick", "K7QJ-2MBX-W4TN-6PZD",
-            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara", (if (it == "Leila") 0 else if (it == "Omid") 4 else 6).toUByte(), "") }, listOf(code), if (show == "asked") listOf(Asking("z", "Liz", false)) else listOf(), if (show == "same") listOf(Touching(1u, listOf("🐘", "🍋", "🚲"), false)) else listOf(), null, null, listOf(),
+        now = Snapshot(show == "lock", 5u, true, if (show == "quiet") 0u else 4u, 3u, if (show == "quiet") at(1140) else null, code, "Patrick", "K7QJ-2MBX-W4TN-6PZD", "Family", if (show == "crowds") listOf(Joined(1u, "People nearby", null, 6u, 3u, true, false), Joined(2u, "Family", "K7QJ-2MBX-W4TN-6PZD", 4u, 1u, false, true), Joined(3u, "Hiking club", "W4TN-6PZD-K7QJ-2MBX", 2u, 0u, false, false)) else listOf(),
+            listOf("Leila", "Omid", "Sara").map { Contact(it, it, it != "Sara", if (show == "crowds" && it == "Sara") 1u else null, (if (it == "Leila") 0 else if (it == "Omid") 4 else 6).toUByte(), "") }, listOf(code), if (show == "asked") listOf(Asking("z", "Liz", false)) else listOf(), if (show == "same") listOf(Touching(1u, listOf("🐘", "🍋", "🚲"), false)) else listOf(), null, null, listOf(),
             listOf(Line("1", "Leila", false, null, "Is anyone near the #station?", at(-300), null, null, 0u), Line("2", "", true, null, "Two streets from the #station. It's quiet here.", at(-240), null, null, 2u, listOf(Reaction("👍", 2u, false, listOf("Leila", "Omid")), Reaction("❤️", 1u, false, listOf("Sara")))), Line("3", "Omid", false, null, "Don't take the bridge, it's packed.", at(-60), null, null, 0u, listOf(Reaction("😮", 2u, true, listOf("Sara")))), Line("7", "Leila", false, null, "", at(-20), null, Photo(15u, 15u, 0u, false), 0u), Line("8", "Omid", false, "Omid", "", at(-15), null, Photo(6u, 15u, 0u, false), 0u)),
             listOf(Line("4", "Guest K7QJ", false, null, "Best spot for the #fireworks?", at(-400), null, null, 0u), Line("5", "Guest WX4T", false, null, "By the clock tower. There's #food there too.", at(-340), null, null, 0u, listOf(Reaction("👍", 12u, true, listOf()))), Line("6", "", true, null, "Thanks! Heading there for the #fireworks.", at(-200), Quote("Guest WX4T", false, "By the clock tower. There's #food there too."), null, 2u)),
             listOf(Alert("a", Danger.POLICE, sq(0, 2), true, "two vans by the fountain", "Leila", at(-120), true), Alert("c", Danger.SAFE, sq(-2, -1), true, "metro gate open", "Sara", at(-90), true), Alert("h", Danger.HELP, sq(1, -1), false, "", "Leila", at(-20), false), Alert("b", Danger.GAS, sq(2, 0), false, "", "Omid", at(-30), false)),
             listOf(Plan("p", "Silent vigil", "old bazaar", at(5400), at(3600), null, true, "Omid", true, true, null, at(-150)), Plan("q", "March downtown", "river side", at(90000), at(88200), null, false, "Someone you haven't met", false, false, "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.", at(-20))), listOf("Omid"), 1u, if (show == "parked") Parked(Place(35.6905, 51.3878), "Level 3, row C12", at(-5400), true) else null)
-        tab = when (show) { "chat", "public" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "together", "same", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
+        tab = when (show) { "chat", "public", "crowds" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "together", "same", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
         highRisk = show == "risk"
         if (show == "streets") here?.let(Streets::save)

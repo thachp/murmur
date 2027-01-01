@@ -87,9 +87,9 @@ struct FindWho: View {
                 Section {
                     ForEach(model.now.contacts) { c in
                         Button { chose(c.code); dismiss() } label: {
-                            HStack(spacing: 12) { Who(c: c).padding(.vertical, 6); Text(c.name).font(.headline); Spacer(); if !c.reachable { Text("Can't reach them now").font(.subheadline).foregroundStyle(Color.quiet) } }.contentShape(.rect)
+                            HStack(spacing: 12) { Who(c: c).padding(.vertical, 6); Text(c.name).font(.headline); Spacer(); if !c.reachable { Text(model.away(c)).font(.subheadline).foregroundStyle(Color.quiet) } }.contentShape(.rect)
                         }
-                        .buttonStyle(.plain).disabled(!c.reachable)
+                        .buttonStyle(.plain).disabled(!c.reachable && c.elsewhere == nil)
                     }
                 } footer: { Text("They have to say yes each time.") }
             }

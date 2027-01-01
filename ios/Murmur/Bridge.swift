@@ -693,19 +693,15 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+/**
+ * One of the crowds we're in.
+ */
 public protocol AirProtocol: AnyObject, Sendable {
     
     /**
      * Nobody is linked, so look harder.
      */
     func alone()  -> Bool
-    
-    /**
-     * Run a call we made until it ends; needs a thread of its own. `size` is the
-     * most a chunk can hold. Hang up afterwards, and leave that device alone for
-     * the returned number of seconds.
-     */
-    func called(call: Call, size: UInt32)  -> UInt32
     
     func names()  -> Names
     
@@ -720,6 +716,9 @@ public protocol AirProtocol: AnyObject, Sendable {
     func written(client: String, chunk: Data) 
     
 }
+/**
+ * One of the crowds we're in.
+ */
 open class Air: AirProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -781,22 +780,6 @@ open func alone() -> Bool  {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_air_alone(
             self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Run a call we made until it ends; needs a thread of its own. `size` is the
-     * most a chunk can hold. Hang up afterwards, and leave that device alone for
-     * the returned number of seconds.
-     */
-open func called(call: Call, size: UInt32) -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_murmur_phone_fn_method_air_called(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeCall_lower(call),
-        FfiConverterUInt32.lower(size),uniffiCallStatus
     )
 })
 }
@@ -892,19 +875,9 @@ public func FfiConverterTypeAir_lift(_ handle: UInt64) throws -> Air {
 public protocol Antenna: AnyObject, Sendable {
     
     /**
-     * Once, before anything else.
+     * From now on be found in these crowds and look for others in them, all at once. None: be silent.
      */
-    func ready(air: Air) 
-    
-    /**
-     * From now on use the names of this one, as we're in another crowd.
-     */
-    func moved(air: Air) 
-    
-    /**
-     * Be found and look for others, or stop both.
-     */
-    func power(on: Bool) 
+    func tuned(airs: [Air]) 
     
     /**
      * Look harder, and only call those close by: another phone is being held next to this one. Or no longer.
@@ -974,37 +947,13 @@ open class AntennaImpl: Antenna, @unchecked Sendable {
 
     
     /**
-     * Once, before anything else.
+     * From now on be found in these crowds and look for others in them, all at once. None: be silent.
      */
-open func ready(air: Air)  {try! rustCall() {
+open func tuned(airs: [Air])  {try! rustCall() {
         uniffiCallStatus in
-    uniffi_murmur_phone_fn_method_antenna_ready(
+    uniffi_murmur_phone_fn_method_antenna_tuned(
             self.uniffiCloneHandle(),
-        FfiConverterTypeAir_lower(air),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * From now on use the names of this one, as we're in another crowd.
-     */
-open func moved(air: Air)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_murmur_phone_fn_method_antenna_moved(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeAir_lower(air),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Be found and look for others, or stop both.
-     */
-open func power(on: Bool)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_murmur_phone_fn_method_antenna_power(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(on),uniffiCallStatus
+        FfiConverterSequenceTypeAir.lower(airs),uniffiCallStatus
     )
 }
 }
@@ -1061,70 +1010,21 @@ fileprivate struct UniffiCallbackInterfaceAntenna {
                 fatalError("Uniffi callback interface Antenna: handle missing in uniffiClone")
             }
         },
-        ready: { (
+        tuned: { (
             uniffiHandle: UInt64,
-            air: UInt64,
+            airs: RustBuffer,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
+            nonisolated(unsafe) let airs = airs
 
             let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
-                return uniffiObj.ready(
-                     air: try FfiConverterTypeAir_lift(air)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        moved: { (
-            uniffiHandle: UInt64,
-            air: UInt64,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.moved(
-                     air: try FfiConverterTypeAir_lift(air)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        power: { (
-            uniffiHandle: UInt64,
-            on: Int8,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeAntenna.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.power(
-                     on: try FfiConverterBool.lift(on)
+                return uniffiObj.tuned(
+                     airs: try FfiConverterSequenceTypeAir.lift(airs)
                 )
             }
 
@@ -1264,7 +1164,7 @@ public func FfiConverterTypeAntenna_lift(_ handle: UInt64) throws -> Antenna {
 
 
 /**
- * One connection the app made to another device. May take its time.
+ * One crowd on a connection the app made to another device. May take its time.
  */
 public protocol Call: AnyObject, Sendable {
     
@@ -1282,7 +1182,7 @@ public protocol Call: AnyObject, Sendable {
     
 }
 /**
- * One connection the app made to another device. May take its time.
+ * One crowd on a connection the app made to another device. May take its time.
  */
 open class CallImpl: Call, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1782,9 +1682,20 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func hide(id: String) throws 
     
     /**
+     * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
+     * the same signals in several crowds tell whoever is in two of them that it's the same phone.
+     */
+    func joinCrowd(crowd: String?, name: String) throws 
+    
+    /**
      * Keep the spot in this message as ours.
      */
     func keepParked(id: String) throws 
+    
+    /**
+     * Leave a crowd, and erase what was said in it. If it's the only one, it's back to the open crowd, and our messages come along.
+     */
+    func leaveCrowd(id: UInt32) throws 
     
     /**
      * May they find us? Also to stop it later.
@@ -1810,7 +1721,7 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func meetScanned(code: String, name: String, again: Bool, ticket: String?, back: Bool) throws  -> Added
     
     /**
-     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * Go to another crowd in place of this one. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
     func moveTo(crowd: String?) throws 
@@ -1820,6 +1731,16 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
      */
     func myQr() throws  -> String
+    
+    /**
+     * What to call the crowd on screen. Others see it only if we invite them.
+     */
+    func nameCrowd(name: String) throws 
+    
+    /**
+     * Leave all crowds but the one on screen. For high-risk mode.
+     */
+    func onlyHere() throws 
     
     /**
      * Remember where we parked, in place of the spot before. Stays on this phone.
@@ -1918,6 +1839,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * Returns how many are connected right now.
      */
     func showCode() throws  -> UInt32
+    
+    /**
+     * Show another of `Snapshot::crowds`. From then on that's where everything goes.
+     */
+    func showCrowd(id: UInt32) throws 
     
     /**
      * How Bluetooth is doing; the answer arrives as a note.
@@ -2127,6 +2053,20 @@ open func hide(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_l
 }
     
     /**
+     * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
+     * the same signals in several crowds tell whoever is in two of them that it's the same phone.
+     */
+open func joinCrowd(crowd: String?, name: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_join_crowd(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(crowd),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Keep the spot in this message as ours.
      */
 open func keepParked(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2134,6 +2074,18 @@ open func keepParked(id: String)throws   {try rustCallWithError(FfiConverterType
     uniffi_murmur_phone_fn_method_phone_keep_parked(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Leave a crowd, and erase what was said in it. If it's the only one, it's back to the open crowd, and our messages come along.
+     */
+open func leaveCrowd(id: UInt32)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_leave_crowd(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(id),uniffiCallStatus
     )
 }
 }
@@ -2204,7 +2156,7 @@ open func meetScanned(code: String, name: String, again: Bool, ticket: String?, 
 }
     
     /**
-     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * Go to another crowd in place of this one. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
 open func moveTo(crowd: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2227,6 +2179,29 @@ open func myQr()throws  -> String  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * What to call the crowd on screen. Others see it only if we invite them.
+     */
+open func nameCrowd(name: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_name_crowd(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Leave all crowds but the one on screen. For high-risk mode.
+     */
+open func onlyHere()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_only_here(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -2477,6 +2452,18 @@ open func showCode()throws  -> UInt32  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Show another of `Snapshot::crowds`. From then on that's where everything goes.
+     */
+open func showCrowd(id: UInt32)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_show_crowd(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(id),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -2775,13 +2762,15 @@ public protocol Watcher: AnyObject, Sendable {
     
     /**
      * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
+     * `crowd`: which one, if it's not the one on screen.
      */
-    func buzz(why: Buzz) 
+    func buzz(why: Buzz, crowd: String?) 
     
     /**
      * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     * `crowd`: as in `buzz`.
      */
-    func message(from: String, code: String) 
+    func message(from: String, code: String, crowd: String?) 
     
     /**
      * Someone we've met is looking for us and waits for a yes. See `Phone::let_find`.
@@ -2861,25 +2850,29 @@ open func changed(now: Snapshot)  {try! rustCall() {
     
     /**
      * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
+     * `crowd`: which one, if it's not the one on screen.
      */
-open func buzz(why: Buzz)  {try! rustCall() {
+open func buzz(why: Buzz, crowd: String?)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_watcher_buzz(
             self.uniffiCloneHandle(),
-        FfiConverterTypeBuzz_lower(why),uniffiCallStatus
+        FfiConverterTypeBuzz_lower(why),
+        FfiConverterOptionString.lower(crowd),uniffiCallStatus
     )
 }
 }
     
     /**
      * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     * `crowd`: as in `buzz`.
      */
-open func message(from: String, code: String)  {try! rustCall() {
+open func message(from: String, code: String, crowd: String?)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_watcher_message(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(from),
-        FfiConverterString.lower(code),uniffiCallStatus
+        FfiConverterString.lower(code),
+        FfiConverterOptionString.lower(crowd),uniffiCallStatus
     )
 }
 }
@@ -2965,10 +2958,12 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
         buzz: { (
             uniffiHandle: UInt64,
             why: RustBuffer,
+            crowd: RustBuffer,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
             nonisolated(unsafe) let why = why
+            nonisolated(unsafe) let crowd = crowd
 
             let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
@@ -2976,7 +2971,8 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.buzz(
-                     why: try FfiConverterTypeBuzz_lift(why)
+                     why: try FfiConverterTypeBuzz_lift(why),
+                     crowd: try FfiConverterOptionString.lift(crowd)
                 )
             }
 
@@ -2992,11 +2988,13 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
             uniffiHandle: UInt64,
             from: RustBuffer,
             code: RustBuffer,
+            crowd: RustBuffer,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
             nonisolated(unsafe) let from = from
             nonisolated(unsafe) let code = code
+            nonisolated(unsafe) let crowd = crowd
 
             let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
@@ -3005,7 +3003,8 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
                 }
                 return uniffiObj.message(
                      from: try FfiConverterString.lift(from),
-                     code: try FfiConverterString.lift(code)
+                     code: try FfiConverterString.lift(code),
+                     crowd: try FfiConverterOptionString.lift(crowd)
                 )
             }
 
@@ -3567,6 +3566,10 @@ public struct Contact: Equatable, Hashable {
      */
     public var reachable: Bool
     /**
+     * They can't be reached here, but in this other crowd of ours: see `Joined::id`.
+     */
+    public var elsewhere: UInt32?
+    /**
      * Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
      */
     public var colour: UInt8
@@ -3585,6 +3588,9 @@ public struct Contact: Equatable, Hashable {
          * We have a current key for them, so messages reach them.
          */reachable: Bool, 
         /**
+         * They can't be reached here, but in this other crowd of ours: see `Joined::id`.
+         */elsewhere: UInt32?, 
+        /**
          * Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
          */colour: UInt8, 
         /**
@@ -3593,6 +3599,7 @@ public struct Contact: Equatable, Hashable {
         self.code = code
         self.name = name
         self.reachable = reachable
+        self.elsewhere = elsewhere
         self.colour = colour
         self.look = look
     }
@@ -3616,6 +3623,7 @@ public struct FfiConverterTypeContact: FfiConverterRustBuffer {
                 code: FfiConverterString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
                 reachable: FfiConverterBool.read(from: &buf), 
+                elsewhere: FfiConverterOptionUInt32.read(from: &buf), 
                 colour: FfiConverterUInt8.read(from: &buf), 
                 look: FfiConverterString.read(from: &buf)
         )
@@ -3625,6 +3633,7 @@ public struct FfiConverterTypeContact: FfiConverterRustBuffer {
         FfiConverterString.write(value.code, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterBool.write(value.reachable, into: &buf)
+        FfiConverterOptionUInt32.write(value.elsewhere, into: &buf)
         FfiConverterUInt8.write(value.colour, into: &buf)
         FfiConverterString.write(value.look, into: &buf)
     }
@@ -3643,6 +3652,89 @@ public func FfiConverterTypeContact_lift(_ buf: RustBuffer) throws -> Contact {
 #endif
 @Sendable public func FfiConverterTypeContact_lower(_ value: Contact) -> RustBuffer {
     return FfiConverterTypeContact.lower(value)
+}
+
+
+/**
+ * A crowd we're in. `code`: None for the open one. `here`: it's the one on screen.
+ */
+public struct Joined: Equatable, Hashable {
+    public var id: UInt32
+    public var name: String
+    public var code: String?
+    public var near: UInt32
+    public var unread: UInt32
+    /**
+     * A warning came in since we last looked there.
+     */
+    public var danger: Bool
+    public var here: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt32, name: String, code: String?, near: UInt32, unread: UInt32, 
+        /**
+         * A warning came in since we last looked there.
+         */danger: Bool, here: Bool) {
+        self.id = id
+        self.name = name
+        self.code = code
+        self.near = near
+        self.unread = unread
+        self.danger = danger
+        self.here = here
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Joined: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJoined: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Joined {
+        return
+            try Joined(
+                id: FfiConverterUInt32.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                code: FfiConverterOptionString.read(from: &buf), 
+                near: FfiConverterUInt32.read(from: &buf), 
+                unread: FfiConverterUInt32.read(from: &buf), 
+                danger: FfiConverterBool.read(from: &buf), 
+                here: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Joined, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.code, into: &buf)
+        FfiConverterUInt32.write(value.near, into: &buf)
+        FfiConverterUInt32.write(value.unread, into: &buf)
+        FfiConverterBool.write(value.danger, into: &buf)
+        FfiConverterBool.write(value.here, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJoined_lift(_ buf: RustBuffer) throws -> Joined {
+    return try FfiConverterTypeJoined.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeJoined_lower(_ value: Joined) -> RustBuffer {
+    return FfiConverterTypeJoined.lower(value)
 }
 
 
@@ -4695,6 +4787,14 @@ public struct Snapshot: Equatable, Hashable {
      * None in the open crowd.
      */
     public var crowd: String?
+    /**
+     * What we call it.
+     */
+    public var crowdName: String
+    /**
+     * All we're in, this one too, always in the same order. Everything else in here is about this one.
+     */
+    public var crowds: [Joined]
     public var contacts: [Contact]
     /**
      * Codes shown by people next to us whom we haven't met.
@@ -4733,6 +4833,7 @@ public struct Snapshot: Equatable, Hashable {
     public var unread: [String]
     /**
      * How many messages that is.
+     * In all our crowds together.
      */
     public var unreadCount: UInt32
     public var parked: Parked?
@@ -4748,7 +4849,13 @@ public struct Snapshot: Equatable, Hashable {
          */myName: String, 
         /**
          * None in the open crowd.
-         */crowd: String?, contacts: [Contact], 
+         */crowd: String?, 
+        /**
+         * What we call it.
+         */crowdName: String, 
+        /**
+         * All we're in, this one too, always in the same order. Everything else in here is about this one.
+         */crowds: [Joined], contacts: [Contact], 
         /**
          * Codes shown by people next to us whom we haven't met.
          */nearby: [String], 
@@ -4775,6 +4882,7 @@ public struct Snapshot: Equatable, Hashable {
          */unread: [String], 
         /**
          * How many messages that is.
+         * In all our crowds together.
          */unreadCount: UInt32, parked: Parked?) {
         self.locked = locked
         self.triesLeft = triesLeft
@@ -4785,6 +4893,8 @@ public struct Snapshot: Equatable, Hashable {
         self.myCode = myCode
         self.myName = myName
         self.crowd = crowd
+        self.crowdName = crowdName
+        self.crowds = crowds
         self.contacts = contacts
         self.nearby = nearby
         self.asking = asking
@@ -4826,6 +4936,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 myCode: FfiConverterString.read(from: &buf), 
                 myName: FfiConverterString.read(from: &buf), 
                 crowd: FfiConverterOptionString.read(from: &buf), 
+                crowdName: FfiConverterString.read(from: &buf), 
+                crowds: FfiConverterSequenceTypeJoined.read(from: &buf), 
                 contacts: FfiConverterSequenceTypeContact.read(from: &buf), 
                 nearby: FfiConverterSequenceString.read(from: &buf), 
                 asking: FfiConverterSequenceTypeAsking.read(from: &buf), 
@@ -4853,6 +4965,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterString.write(value.myCode, into: &buf)
         FfiConverterString.write(value.myName, into: &buf)
         FfiConverterOptionString.write(value.crowd, into: &buf)
+        FfiConverterString.write(value.crowdName, into: &buf)
+        FfiConverterSequenceTypeJoined.write(value.crowds, into: &buf)
         FfiConverterSequenceTypeContact.write(value.contacts, into: &buf)
         FfiConverterSequenceString.write(value.nearby, into: &buf)
         FfiConverterSequenceTypeAsking.write(value.asking, into: &buf)
@@ -5554,8 +5668,9 @@ public enum Scanned: Equatable, Hashable {
     )
     /**
      * An invitation to a crowd.
+     * `name`: what whoever made it calls the crowd, or empty.
      */
-    case crowd(code: String
+    case crowd(code: String, name: String
     )
     case other
 
@@ -5582,7 +5697,7 @@ public struct FfiConverterTypeScanned: FfiConverterRustBuffer {
         case 1: return .person(code: try FfiConverterString.read(from: &buf), name: try FfiConverterString.read(from: &buf), ticket: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 2: return .crowd(code: try FfiConverterString.read(from: &buf)
+        case 2: return .crowd(code: try FfiConverterString.read(from: &buf), name: try FfiConverterString.read(from: &buf)
         )
         
         case 3: return .other
@@ -5602,9 +5717,10 @@ public struct FfiConverterTypeScanned: FfiConverterRustBuffer {
             FfiConverterOptionString.write(ticket, into: &buf)
             
         
-        case let .crowd(code):
+        case let .crowd(code,name):
             writeInt(&buf, Int32(2))
             FfiConverterString.write(code, into: &buf)
+            FfiConverterString.write(name, into: &buf)
             
         
         case .other:
@@ -6217,6 +6333,56 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAir: FfiConverterRustBuffer {
+    typealias SwiftType = [Air]
+
+    public static func write(_ value: [Air], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAir.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Air] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Air]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAir.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCall: FfiConverterRustBuffer {
+    typealias SwiftType = [Call]
+
+    public static func write(_ value: [Call], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCall.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Call] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Call]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCall.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAlert: FfiConverterRustBuffer {
     typealias SwiftType = [Alert]
 
@@ -6334,6 +6500,31 @@ fileprivate struct FfiConverterSequenceTypeContact: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeContact.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeJoined: FfiConverterRustBuffer {
+    typealias SwiftType = [Joined]
+
+    public static func write(_ value: [Joined], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeJoined.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Joined] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Joined]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeJoined.read(from: &buf))
         }
         return seq
     }
@@ -6463,11 +6654,12 @@ fileprivate struct FfiConverterSequenceTypeTouching: FfiConverterRustBuffer {
         return seq
     }
 }
-public func crowdQr(code: String) -> String  {
+public func crowdQr(code: String, name: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_func_crowd_qr(
-        FfiConverterString.lower(code),uniffiCallStatus
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(name),uniffiCallStatus
     )
 })
 }
@@ -6606,6 +6798,21 @@ public func videoSeconds() -> UInt32  {
 })
 }
 /**
+ * Run a call we made until it ends; needs a thread of its own. `airs` are the crowds we turned out to
+ * share, each with its own line in `lines`; they're used in turn, never two at once. `size` is the
+ * most a chunk can hold. Hang up afterwards, and leave that device alone for the returned number of seconds.
+ */
+public func runCall(airs: [Air], lines: [Call], size: UInt32) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_run_call(
+        FfiConverterSequenceTypeAir.lower(airs),
+        FfiConverterSequenceTypeCall.lower(lines),
+        FfiConverterUInt32.lower(size),uniffiCallStatus
+    )
+})
+}
+/**
  * What a map file covers, or None if it isn't a street map we can show.
  */
 public func mapBounds(path: String) -> Bounds?  {
@@ -6713,7 +6920,7 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_murmur_phone_checksum_func_crowd_qr() != 19936) {
+    if (uniffi_murmur_phone_checksum_func_crowd_qr() != 54783) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_faces() != 31284) {
@@ -6756,6 +6963,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_video_seconds() != 44232) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_func_run_call() != 60073) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_func_map_bounds() != 13070) {
@@ -6803,7 +7013,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_join_crowd() != 47345) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_keep_parked() != 48518) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_leave_crowd() != 56640) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_let_find() != 7284) {
@@ -6821,10 +7037,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_meet_scanned() != 27830) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_move_to() != 28568) {
+    if (uniffi_murmur_phone_checksum_method_phone_move_to() != 6453) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_my_qr() != 59358) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_name_crowd() != 6314) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_only_here() != 18390) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_park() != 51787) {
@@ -6887,6 +7109,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_show_code() != 65224) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_show_crowd() != 9844) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_status() != 22088) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6914,10 +7139,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_watcher_changed() != 19445) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_watcher_buzz() != 41642) {
+    if (uniffi_murmur_phone_checksum_method_watcher_buzz() != 47085) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_watcher_message() != 8248) {
+    if (uniffi_murmur_phone_checksum_method_watcher_message() != 61012) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_watcher_sought() != 18885) {
@@ -6929,9 +7154,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_air_alone() != 19081) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_air_called() != 55567) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_murmur_phone_checksum_method_air_names() != 25303) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6941,19 +7163,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_air_written() != 18935) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_antenna_ready() != 60239) {
+    if (uniffi_murmur_phone_checksum_method_antenna_tuned() != 54153) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_antenna_moved() != 8008) {
+    if (uniffi_murmur_phone_checksum_method_antenna_near() != 36552) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_antenna_power() != 60917) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_murmur_phone_checksum_method_antenna_near() != 28241) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 48897) {
+    if (uniffi_murmur_phone_checksum_method_antenna_wifi() != 31936) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_call_write() != 15642) {

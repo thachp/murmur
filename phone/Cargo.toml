@@ -24,5 +24,6 @@ rand = "0.8"
 postcard = { version = "1", features = ["use-std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 tinyasr = { path = "../vendor/tinyasr" }
+futures = "0.3.34"
 tokio = { version = "1.55.1", features = ["rt", "macros", "sync", "time"] }
 uniffi = "0.33.0"

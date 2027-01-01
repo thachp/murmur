@@ -4,12 +4,13 @@ use murmur_phone::{place::Square, *};
 use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 #[derive(Default)]
-struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<String>>, messages: Mutex<Vec<(String, String)>> }
+struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<String>>, messages: Mutex<Vec<(String, String)>>, /// The crowds that buzzes and messages came from, if not the one on screen.
+    aside: Mutex<Vec<String>> }
 impl Watcher for Eyes {
     fn changed(&self, s: Snapshot) { *self.now.lock().unwrap() = s; }
-    fn buzz(&self, why: Buzz) { self.buzzes.lock().unwrap().push(why); }
+    fn buzz(&self, why: Buzz, crowd: Option<String>) { self.aside.lock().unwrap().extend(crowd); self.buzzes.lock().unwrap().push(why); }
     fn sought(&self, from: String) { self.notes.lock().unwrap().push(format!("sought by {from}")); }
-    fn message(&self, from: String, code: String) { self.messages.lock().unwrap().push((from, code)); }
+    fn message(&self, from: String, code: String, crowd: Option<String>) { self.aside.lock().unwrap().extend(crowd); self.messages.lock().unwrap().push((from, code)); }
     fn note(&self, t: String) { self.notes.lock().unwrap().push(t); }
 }
 struct One { p: Arc<Phone>, e: Arc<Eyes> }
@@ -189,7 +190,7 @@ fn codes_and_names_are_checked() {
     assert_eq!(read_qr("https://example.com".into()), Scanned::Other);
     assert_eq!(read_qr("MURMUR:MET:ABC".into()), Scanned::Other);
     let c = new_crowd_code();
-    let Scanned::Crowd { code } = read_qr(crowd_qr(c.clone())) else { panic!() };
+    let Scanned::Crowd { code, .. } = read_qr(crowd_qr(c.clone(), String::new())) else { panic!() };
     assert_eq!(Crowd::join(&code).unwrap().link_key(), Crowd::join(&c).unwrap().link_key());
     assert!(matches!(Phone::start(Some("nonsense".into()), 2, Arc::new(Eyes::default()), None, None), Err(_)));
     let (_rt, v) = room(2, 2);
@@ -322,16 +323,29 @@ fn everyday_mode_remembers_people_and_crowd_without_a_passphrase() {
 
 /// What the Android app does, with a pretend chip.
 #[derive(Default)]
-struct Chip { air: Mutex<Option<Arc<air::Air>>>, on: Mutex<bool> }
+struct Chip { airs: Mutex<Vec<Arc<air::Air>>> }
 impl air::Antenna for Chip {
     fn near(&self, _: bool) {}
-    fn ready(&self, a: Arc<air::Air>) { *self.air.lock().unwrap() = Some(a); }
-    fn moved(&self, a: Arc<air::Air>) { self.ready(a); }
-    fn power(&self, on: bool) { *self.on.lock().unwrap() = on; }
+    fn tuned(&self, a: Vec<Arc<air::Air>>) { *self.airs.lock().unwrap() = a; }
     fn wifi(&self) -> bool { false }
 }
-struct Dial { from: String, to: Arc<Chip> }
-impl Dial { fn there(&self) -> Option<Arc<air::Air>> { std::thread::sleep(Duration::from_millis(1)); if *self.to.on.lock().unwrap() { self.to.air.lock().unwrap().clone() } else { None } } }
+struct Dial { from: String, to: Arc<Chip>, service: String }
+impl Dial { fn there(&self) -> Option<Arc<air::Air>> { std::thread::sleep(Duration::from_millis(1)); self.to.airs.lock().unwrap().iter().find(|a| a.names().service == self.service).cloned() } }
+/// Chips that keep calling each other, one connection for all the crowds they share.
+fn dial_each_other(chips: &[Arc<Chip>; 2]) {
+    for i in 0..2 {
+        let (me, you) = (chips[i].clone(), chips[1 - i].clone());
+        std::thread::spawn(move || loop {
+            let theirs: Vec<String> = you.airs.lock().unwrap().iter().map(|a| a.names().service).collect();
+            let airs: Vec<_> = me.airs.lock().unwrap().iter().filter(|a| theirs.contains(&a.names().service)).cloned().collect();
+            if !airs.is_empty() {
+                let lines = airs.iter().map(|a| Arc::new(Dial { from: i.to_string(), to: you.clone(), service: a.names().service }) as Arc<dyn air::Call>).collect();
+                assert!((5..60).contains(&air::run_call(airs, lines, 182)));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        });
+    }
+}
 impl air::Call for Dial {
     fn write(&self, c: Vec<u8>) -> bool { self.there().map(|a| a.written(self.from.clone(), c)).is_some() }
     fn read(&self) -> Option<Vec<u8>> { Some(self.there()?.read(self.from.clone())) }
@@ -342,19 +356,9 @@ fn a_phone_whose_app_runs_the_bluetooth() {
     let code = new_crowd_code();
     let chips = [Arc::new(Chip::default()), Arc::new(Chip::default())];
     let v: Vec<One> = chips.iter().map(|c| { let e = Arc::new(Eyes::default()); One { p: Phone::start(Some(code.clone()), 2, e.clone(), None, Some(c.clone())).unwrap(), e } }).collect();
-    let name = |i: usize| chips[i].air.lock().unwrap().as_ref().unwrap().names();
+    let name = |i: usize| chips[i].airs.lock().unwrap()[0].names();
     assert!(name(0).service == name(1).service && name(0).service.len() == 36 && name(0).service != name(0).inbox);
-    for i in 0..2 {
-        let (me, you) = (chips[i].clone(), chips[1 - i].clone());
-        std::thread::spawn(move || loop {
-            if *me.on.lock().unwrap() && *you.on.lock().unwrap() {
-                let a = me.air.lock().unwrap().clone().unwrap();
-                let wait = a.called(Arc::new(Dial { from: i.to_string(), to: you.clone() }), 182);
-                assert!((5..60).contains(&wait));
-            }
-            std::thread::sleep(Duration::from_millis(200));
-        });
-    }
+    dial_each_other(&chips);
     all_meet(&v, &["Ana", "Ben"]);
     v[0].p.chat("hello".into(), None, None).unwrap();
     until("chat", || v[1].see().chat.len() == 1);
@@ -369,9 +373,9 @@ fn a_phone_whose_app_runs_the_bluetooth() {
     until("chat in the new crowd", || v[0].see().chat.len() == 2);
     v[0].p.burn_for(Some(Duration::from_secs(3600))).unwrap();
     until("told", || v[1].see().contacts.is_empty());
-    until("switched off", || !*chips[0].on.lock().unwrap());
+    until("switched off", || chips[0].airs.lock().unwrap().is_empty());
     v[0].p.come_back().unwrap();
-    until("switched on again", || *chips[0].on.lock().unwrap());
+    until("switched on again", || !chips[0].airs.lock().unwrap().is_empty());
     until("linked again", || v[0].see().near == 1);
 }
 
@@ -841,4 +845,172 @@ fn we_hear_who_has_our_messages() {
     v[0].p.lock().unwrap();
     v[0].p.unlock("battery staple".into());
     until("still known", || got(0, &|l| l.text == "to all") == Some(2));
+}
+
+/// Phones in one place, each starting in the open crowd.
+fn open_room(n: usize) -> (tokio::runtime::Runtime, Room, Vec<One>) {
+    let (rt, r) = (tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap(), Room::default());
+    let v = (0..n).map(|_| { let e = Arc::new(Eyes::default()); One { p: Phone::open(None, 2, e.clone(), None, r.clone()).unwrap(), e } }).collect();
+    (rt, r, v)
+}
+fn crowd(s: &Snapshot, name: &str) -> Joined { s.crowds.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no {name} in {:?}", s.crowds)).clone() }
+
+#[test]
+fn in_several_crowds_at_once_and_nothing_crosses() {
+    // Ana is in both, Ben only in the family's, Cy only among people nearby.
+    let (_rt, _, v) = open_room(3);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let code = new_crowd_code();
+    assert_eq!(read_qr(crowd_qr(code.clone(), "Family".into())), Scanned::Crowd { code: code.replace('-', ""), name: "Family".into() });
+    assert!(v[0].p.join_crowd(None, String::new()).is_err() && v[0].p.join_crowd(Some("ABCD".into()), String::new()).is_err(), "there already, and no such crowd");
+    v[0].p.join_crowd(Some(code.clone()), "Family".into()).unwrap();
+    v[1].p.join_crowd(Some(code.clone()), String::new()).unwrap();
+    until("Ben has both", || v[1].see().crowds.len() == 2);
+    v[1].p.leave_crowd(crowd(&v[1].see(), "People nearby").id).unwrap();
+    let me = v[1].see().my_code;
+    until("Ben is there", || { let s = v[0].see(); s.crowd_name == "Family" && s.near == 1 && s.crowds.len() == 2 && s.contacts.iter().any(|c| c.code == me && c.reachable) });
+    until("still with Cy too", || crowd(&v[0].see(), "People nearby").near == 1);
+    let s = v[0].see();
+    assert!(s.crowds[0].name == "People nearby" && s.crowds[1].here && !s.crowds[0].here && s.chat.is_empty());
+    assert_eq!(s.contacts.iter().find(|c| c.name == "Cy").unwrap().elsewhere, Some(s.crowds[0].id));
+
+    // Said in one crowd, heard in that one.
+    v[0].p.chat("family only".into(), None, None).unwrap();
+    v[0].p.post("family public".into(), None).unwrap();
+    v[0].p.warn(Danger::Gas, Square { x: 1, y: 1 }, "".into(), true).unwrap();
+    until("Ben has all three", || { let s = v[1].see(); s.chat.len() == 1 && s.posts.len() == 1 && s.alerts.len() == 1 });
+    v[2].p.chat("from Cy".into(), None, None).unwrap();
+    v[2].p.warn(Danger::Police, Square { x: 2, y: 2 }, "".into(), false).unwrap();
+    until("Ana is told where", || { let c = crowd(&v[0].see(), "People nearby"); c.unread == 1 && c.danger });
+    assert!(v[0].see().chat.iter().all(|l| l.text != "from Cy") && v[0].see().unread_count == 1 && v[0].see().unread.is_empty());
+    assert_eq!(*v[0].e.aside.lock().unwrap(), ["People nearby"]);
+    std::thread::sleep(Duration::from_secs(4));
+    let cy = v[2].see();
+    assert!(cy.chat.len() == 1 && cy.posts.is_empty() && cy.alerts.len() == 1, "nothing of the family's");
+    assert!(v[1].see().chat.len() == 1 && v[1].see().alerts.len() == 1, "nothing of Cy's");
+
+    // Over to the other one.
+    v[0].p.show_crowd(crowd(&v[0].see(), "People nearby").id).unwrap();
+    until("there", || { let s = v[0].see(); s.crowd.is_none() && s.chat.len() == 1 && s.posts.is_empty() && s.alerts.len() == 1 && s.crowds.iter().all(|c| !c.danger) });
+    v[0].p.chat("hi Cy".into(), None, None).unwrap();
+    until("Cy has it", || v[2].see().chat.len() == 2);
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(v[1].see().chat.len(), 1);
+
+    // No more than three, and leaving takes what was said along.
+    v[0].p.join_crowd(Some(new_crowd_code()), String::new()).unwrap();
+    assert!(v[0].p.join_crowd(Some(new_crowd_code()), String::new()).is_err());
+    until("three", || v[0].see().crowds.len() == 3 && v[0].see().crowd_name.starts_with("Crowd "));
+    v[0].p.leave_crowd(crowd(&v[0].see(), "Family").id).unwrap();
+    until("Ben alone", || v[0].see().crowds.len() == 2 && v[1].see().near == 0);
+    v[0].p.only_here().unwrap();
+    until("one left", || v[0].see().crowds.len() == 1 && v[2].see().near == 0);
+}
+
+#[test]
+fn someone_new_in_every_crowd() {
+    let (_rt, _, v) = open_room(3);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v, &["Ana", "Ben", "Cy"]);
+    let code = new_crowd_code();
+    v[0].p.join_crowd(Some(code.clone()), "Family".into()).unwrap();
+    v[1].p.move_to(Some(code)).unwrap();
+    until("Ben reachable", || v[0].see().contacts.iter().any(|c| c.name == "Ben" && c.reachable));
+    let old = v[0].see().my_code;
+    v[0].p.burn_for(None).unwrap();
+    until("both heard", || v[1..].iter().all(|a| a.see().contacts.iter().all(|c| c.name != "Ana")));
+    until("new", || v[0].see().my_code != old && v[0].see().crowds.len() == 2);
+    let new = v[0].see().my_code;
+    v[0].p.show_crowd(crowd(&v[0].see(), "People nearby").id).unwrap();
+    until("the same there", || v[0].see().crowd.is_none() && v[0].see().my_code == new);
+    // Whoever we meet now is known in both crowds, wherever we are.
+    v[0].p.meet(v[1].see().my_code, "Ben".into()).unwrap();
+    v[1].p.meet(new, "Ana".into()).unwrap();
+    until("found in the family", || v[0].see().contacts.iter().any(|c| c.name == "Ben" && !c.reachable && c.elsewhere == Some(crowd(&v[0].see(), "Family").id)));
+}
+
+#[test]
+fn all_crowds_come_back_after_closing() {
+    let (rt, r) = (tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap(), Room::default());
+    let _in = rt.enter();
+    let keep = Keep { path: std::env::temp_dir().join(format!("crowds-{}", new_crowd_code())).to_string_lossy().into(), secret: vec![7; 32] };
+    let e = Arc::new(Eyes::default());
+    let p = Phone::open(None, 2, e.clone(), Some(keep.clone()), r.clone()).unwrap();
+    p.remember(true);
+    let other = One { p: Phone::open(None, 2, Arc::new(Eyes::default()), None, r.clone()).unwrap(), e: Arc::new(Eyes::default()) };
+    let code = new_crowd_code();
+    until("ready", || !e.now.lock().unwrap().my_code.is_empty());
+    p.join_crowd(Some(code.clone()), "Family".into()).unwrap();
+    p.meet(letters_of_someone(), "Ben".into()).unwrap();
+    p.chat("kept".into(), None, None).unwrap();
+    let now = e.now.lock().unwrap().clone();
+    p.show_crowd(crowd(&now, "People nearby").id).unwrap();
+    until("back in the open", || e.now.lock().unwrap().crowd.is_none());
+    p.save();
+    let before = e.now.lock().unwrap().clone();
+    drop((p, other));
+    // Without a passphrase, and then with one.
+    for locked in [false, true] {
+        let e = Arc::new(Eyes::default());
+        let got = if locked { resume_with(keep.clone(), "correct horse".into(), e.clone(), r.clone()) } else { reopen_with(keep.clone(), e.clone(), r.clone()) };
+        let Resumed::Open { phone } = got else { panic!() };
+        until("both", || e.now.lock().unwrap().crowds.len() == 2);
+        let s = e.now.lock().unwrap().clone();
+        assert!(s.my_code == before.my_code && s.crowd.is_none() && s.chat.is_empty() && s.crowds[1].name == "Family" && s.crowds[1].code.as_ref() == Some(&code));
+        phone.show_crowd(s.crowds[1].id).unwrap();
+        until("its messages", || e.now.lock().unwrap().chat.len() == 1);
+        if !locked { phone.set_passphrase("correct horse".into()).unwrap(); }
+        phone.lock().unwrap();
+        if !locked {
+            phone.show_crowd(s.crowds[0].id).unwrap_err();
+            phone.lock().ok();
+        }
+        until(if locked { "locked" } else { "locked too" }, || { let s = e.now.lock().unwrap(); s.locked && s.crowds.is_empty() && s.crowd_name.is_empty() });
+        assert_eq!(phone.unlock("correct horse".into()), Unlocked::Open);
+        until("open again", || { let s = e.now.lock().unwrap(); s.crowds.len() == 2 && s.chat.len() == 1 && s.crowd_name == "Family" });
+        phone.show_crowd(s.crowds[0].id).unwrap();
+        phone.save();
+    }
+    forget(keep.clone());
+    let _ = std::fs::remove_file(&keep.path);
+}
+fn letters_of_someone() -> String {
+    let e = Arc::new(Eyes::default());
+    let _p = Phone::open(Some(new_crowd_code()), 2, e.clone(), None, Room::default()).unwrap();
+    until("someone", || !e.now.lock().unwrap().my_code.is_empty());
+    let c = e.now.lock().unwrap().my_code.clone();
+    c
+}
+
+#[test]
+fn several_crowds_share_one_connection() {
+    let chips = [Arc::new(Chip::default()), Arc::new(Chip::default())];
+    let v: Vec<One> = chips.iter().map(|c| { let e = Arc::new(Eyes::default()); One { p: Phone::start(None, 2, e.clone(), None, Some(c.clone())).unwrap(), e } }).collect();
+    dial_each_other(&chips);
+    all_meet(&v, &["Ana", "Ben"]);
+    let code = new_crowd_code();
+    // One after the other, while they're connected already.
+    v[0].p.join_crowd(Some(code.clone()), "Family".into()).unwrap();
+    until("two names", || chips[0].airs.lock().unwrap().len() == 2);
+    v[1].p.join_crowd(Some(code), "Us".into()).unwrap();
+    until("linked in both", || v.iter().all(|a| a.see().crowds.iter().all(|c| c.near == 1)));
+    until("reachable there", || v.iter().all(|a| a.see().contacts[0].reachable));
+    v[0].p.chat("in here".into(), None, None).unwrap();
+    until("heard", || v[1].see().chat.len() == 1 && v[1].see().crowd_name == "Us");
+    // They meet by holding the phones together while looking at different crowds.
+    for a in &v { a.p.touch(true).unwrap(); }
+    until("the same pictures", || { let (a, b) = (v[0].see().touching, v[1].see().touching); a.len() == 1 && b.len() == 1 && a[0].pictures == b[0].pictures });
+    for a in &v { a.p.touch(false).unwrap(); }
+    // Finding someone who's looking at another crowd.
+    v[1].p.show_crowd(crowd(&v[1].see(), "People nearby").id).unwrap();
+    v[0].p.find(v[1].see().my_code).unwrap();
+    until("asked", || v[1].see().sought.len() == 1);
+    v[1].p.let_find(v[0].see().my_code, true).unwrap();
+    until("agreed", || v[0].see().seeking.is_some_and(|s| s.agreed));
+    v[0].p.stop_finding().unwrap();
+    until("over", || v[0].see().seeking.is_none() && v[1].see().sought.is_empty());
+    // And out of one again.
+    v[0].p.leave_crowd(crowd(&v[0].see(), "Family").id).unwrap();
+    until("only the open one", || chips[0].airs.lock().unwrap().len() == 1 && v[1].see().crowds.iter().all(|c| c.near == u32::from(c.code.is_none())));
 }

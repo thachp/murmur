@@ -21,8 +21,8 @@ struct People: View {
                     ForEach(now.contacts) { c in
                         HStack(spacing: 4) {
                             Button { dressing = c.code } label: { Who(c: c).padding(.vertical, 6).padding(.trailing, 8).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Choose a picture for \(c.name)")
-                            LabeledContent(c.name) { if !c.reachable { Text("Can't reach them now") } }
-                            if c.reachable, !model.highRisk {
+                            LabeledContent(c.name) { if !c.reachable { Text(model.away(c)) } }
+                            if c.reachable || c.elsewhere != nil, !model.highRisk {
                                 Button("Find") { Task { await model.act { try $0.find(code: c.code) } } }.buttonStyle(Small()).accessibilityLabel("Find \(c.name)").padding(.vertical, 4)
                             }
                             Button { removing = c } label: { Image(systemName: "person.badge.minus").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }
@@ -30,7 +30,7 @@ struct People: View {
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                     }
-                } footer: { if now.contacts.contains(where: { !$0.reachable }) { Text("If someone can't be reached, check that you're both in the same crowd and have added each other.") } } }
+                } footer: { if now.contacts.contains(where: { !$0.reachable && $0.elsewhere == nil }) { Text("If someone can't be reached, check that you're both in the same crowd and have added each other.") } } }
                 }
                 .listRowBackground(Color.panel)
             }
@@ -77,6 +77,8 @@ struct Options: View {
     @State private var locking = false
     @State private var burning = false
     @State private var erasing = false
+    /// High-risk mode would take us out of our other crowds.
+    @State private var narrowing = false
 
     var body: some View {
         @Bindable var model = model
@@ -84,7 +86,7 @@ struct Options: View {
         NavigationStack {
             List {
                 Group {
-                Section { Toggle("High-risk mode", isOn: $model.highRisk) } footer: { Text("Hold to wipe on every screen, no public chat.").foregroundStyle(Color.quiet) }
+                Section { Toggle("High-risk mode", isOn: Binding { model.highRisk } set: { if $0 && now.crowds.count > 1 { narrowing = true } else { model.highRisk = $0 } }).confirmationDialog("High-risk mode uses one crowd. Only \(now.crowdName), the one on screen, stays. You leave the others, and their messages are erased from this phone.", isPresented: $narrowing, titleVisibility: .visible) { Button("Turn it on", role: .destructive) { model.highRisk = true } } } footer: { Text("Hold to wipe on every screen, no public chat.").foregroundStyle(Color.quiet) }
                 if !model.highRisk { Section { MyName() } footer: { Text("Filled in for people you meet. Nobody else sees it.").foregroundStyle(Color.quiet) } }
                 Section {
                     if now.canLock {
@@ -202,7 +204,7 @@ struct Meet: View {
             Lens { t in
                 switch readQr(text: t) {
                 case .person(let c, let n, let t): if c == model.now.myCode { model.say("That's your own code.") } else { found = Person(code: c, name: n, ticket: t) }
-                case .crowd: model.say(model.now.crowd == nil ? "That's a crowd invitation. Tap +, then Start or join a crowd." : "That's a crowd invitation. You're already in a crowd.")
+                case .crowd: model.say("That's a crowd invitation. Tap +, then Start or join \(model.now.crowd == nil ? "a crowd" : "another").")
                 case .other: model.say("That isn't a Crowdhum code.")
                 }
             }
@@ -377,18 +379,31 @@ private struct Name: View {
 }
 
 struct Invite: View {
-    let crowd: String
+    @Environment(Model.self) private var model
+    @State private var name = ""
     var body: some View {
-        VStack(spacing: 20) {
-            QR(text: crowdQr(code: crowd)).frame(maxWidth: 280)
-            Text(crowd).font(.title3.monospaced().bold()).multilineTextAlignment(.center)
-            Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+        let crowd = model.now.crowd ?? ""
+        ScrollView {
+            VStack(spacing: 20) {
+                TextField("Name this crowd, e.g. Family", text: $name).multilineTextAlignment(.center).font(.title3.weight(.semibold)).submitLabel(.done).onSubmit(save)
+                    .padding(14).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
+                QR(text: crowdQr(code: crowd, name: name.trimmingCharacters(in: .whitespaces))).frame(maxWidth: 280)
+                Text(crowd).font(.title3.monospaced().bold()).multilineTextAlignment(.center)
+                Text("Anyone with this code can see who is nearby. Only show it to people you'd bring along.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            }
+            .padding(24).padding(.top, 16)
         }
-        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink)
+        .scrollDismissesKeyboard(.interactively).foregroundStyle(Color.paper).background(Color.ink)
+        .onAppear { if let n = model.now.crowds.first(where: { $0.here })?.name, !n.hasPrefix("Crowd ") { name = n } }
+        .onDisappear(perform: save)
+    }
+    private func save() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        if n != model.now.crowdName, !(n.isEmpty && model.now.crowdName.hasPrefix("Crowd ")) { Task { await model.act { try $0.nameCrowd(name: n) } } }
     }
 }
 
-/// From the open crowd to one with a code, without closing the app.
+/// One more crowd, without closing the app.
 struct OwnCrowd: View {
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -396,15 +411,17 @@ struct OwnCrowd: View {
     @State private var scanning = false
     @State private var busy = false
     /// Just started, so now it's time to invite people.
-    @State private var started: String?
+    @State private var started = false
     var body: some View {
-        if let started { Invite(crowd: started) } else {
+        if started { Invite() } else {
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 14) {
-                        Text("You'll leave the chat with people nearby. The people you've met stay on your list, but you can only reach each other once they join the same crowd.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
-                        Button("Start a new crowd") { let c = newCrowdCode(); go(c) { started = c } }.buttonStyle(Big(fill: .sky, text: .onSky))
+                        Text(model.highRisk ? "You'll leave the crowd you're in. The people you've met stay on your list, but you can only reach each other once they join the same crowd." : "You stay in the crowds you're in, up to three. Switch at the top of the screen. What you send goes only to the one you picked.").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
+                        Button("Start a new crowd") { go(newCrowdCode()) { started = true } }.buttonStyle(Big(fill: .sky, text: .onSky))
                         Text("Or join one").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 20)
+                        // In high-risk mode there's no public chat.
+                        if !model.highRisk, !model.now.crowds.contains(where: { $0.code == nil }) { Button("People nearby") { go(nil) { model.nearby = true; dismiss() } }.buttonStyle(Big(fill: .raised, text: .paper)) }
                         Button("Scan an invitation") { scanning = true }.buttonStyle(Big(fill: .raised, text: .paper))
                         TextField("Crowd code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled().font(.title3.monospaced())
                             .padding(16).background(Color.panel, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.edge) }
@@ -416,19 +433,19 @@ struct OwnCrowd: View {
                 }
                 .disabled(busy).overlay { if busy { ProgressView().controlSize(.large) } }
                 .foregroundStyle(Color.paper).background(Color.ink)
-                .navigationTitle("Your own crowd").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(model.now.crowds.count > 1 || model.now.crowd != nil ? "Another crowd" : "Your own crowd").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
             }
             .interactiveDismissDisabled(busy)
             .sheet(isPresented: $scanning) {
-                Scanner(title: "Scan the invitation") { if case .crowd(let c) = $0 { scanning = false; join(c); return true }; return false }
+                Scanner(title: "Scan the invitation") { if case .crowd(let c, let n) = $0 { scanning = false; join(c, n); return true }; return false }
             }
         }
     }
-    private func join(_ c: String) { go(c) { dismiss(); model.say("You're in. The people you've met can reach you once they join too.") } }
-    private func go(_ c: String, then: @escaping () -> Void) {
+    private func join(_ c: String, _ name: String = "") { go(c, name) { dismiss(); model.say("You're in. The people you've met can reach you here once they join too.") } }
+    private func go(_ c: String?, _ name: String = "", then: @escaping () -> Void) {
         busy = true
-        Task { let ok = await model.move(to: c); busy = false; if ok { then() } }
+        Task { let ok = await model.join(c, name: name); busy = false; if ok { then() } }
     }
 }
 

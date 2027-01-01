@@ -259,6 +259,7 @@ fun Warn(first: Spot, close: () -> Unit) {
     Walked { now, was -> if (spot != Spot()) spot = spot.from(now, was) }
     Over("Send a warning", close) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            GoesTo()
             Say("What do you see?", 18, bold = true)
             for (row in (if (Model.highRisk) dangers else everydayDangers).chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (d in row) {

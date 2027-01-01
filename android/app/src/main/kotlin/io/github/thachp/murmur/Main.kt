@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
@@ -46,7 +47,7 @@ class Main : ComponentActivity() {
         super.onCreate(saved)
         current = WeakReference(this)
         Model.open(this)
-        if (BuildConfig.DEBUG) demo = intent.getStringExtra("demo")
+        if (BuildConfig.DEBUG) { demo = intent.getStringExtra("demo"); slide = intent.getIntExtra("slide", 0) }
         // No screenshots, and nothing to see in the list of recent apps.
         if (!BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         if (BuildConfig.DEBUG && saved == null) { demo?.let(Model::demo); if (intent.hasExtra("autostart")) { Model.start(null, 2); tryVoice(this) } }
@@ -65,6 +66,7 @@ class Main : ComponentActivity() {
         val shown get() = current.get()
         /** For pictures. */
         var demo: String? = null
+        var slide = 0
     }
 }
 
@@ -132,8 +134,9 @@ fun Tabs() {
             // In high-risk mode nobody gets to follow a signal to us.
             val sought = m.now.sought.firstOrNull()
             if (sought != null && m.now.quiet == null && !m.highRisk) LookedFor(sought)
+            if (m.now.crowds.size > 1) CrowdBar()
             Box(Modifier.weight(1f)) {
-                when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> key(m.now.crowd) { Chat() }; Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
+                when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> key(m.crowd?.id) { Chat() }; Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
@@ -147,9 +150,39 @@ fun Tabs() {
     if (planning) NewPlanScreen { planning = false }
     if (meeting) Meet { meeting = false }
     if (inviting) Invite { inviting = false }
-    if (leaving) Ask("Leave this crowd and go back to people nearby? You'll need its code to come back.\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.",
-        "Back to people nearby" to { m.go { goNearby() } }) { leaving = false }
+    if (leaving) m.crowd?.let { c ->
+        val code = if (c.code == null) "" else " You'll need its code to come back."
+        Ask(if (m.now.crowds.size > 1) "Leave ${c.name}?$code Its messages are erased from this phone." else "Leave this crowd and go back to people nearby?$code\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.",
+            "Leave ${c.name}" to { m.go { leave(c) } }) { leaving = false }
+    }
     if (moving) OwnCrowd({ moving = false }) { moving = false; inviting = true }
+}
+/** All crowds we're in. The one picked is what every screen shows, and where everything goes. */
+@Composable
+private fun CrowdBar() = Column {
+    val all = Model.now.crowds
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(Model.crowd?.id) { all.indexOfFirst { it.here }.takeIf { it >= 0 }?.let { scroll.animateScrollToItem(it) } }
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), scroll, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(all.size, { all[it].id.toInt() }) { i ->
+            val c = all[i]
+            val ink = if (c.here) OnSky else Paper
+            Row(Modifier.heightIn(min = 46.dp).widthIn(max = 230.dp).clip(CircleShape).background(if (c.here) Sky else Raised).selectable(c.here, Role.Tab) { Model.go { show(c) } }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Icon(if (c.danger) Icons.Filled.Warning else if (c.code == null) Icons.Filled.Public else Icons.Filled.Groups, if (c.danger) "New warning" else null, Modifier.size(20.dp), if (c.danger) Amber else if (c.here) OnSky else Quiet)
+                Text(c.name, Modifier.weight(1f, false), ink, 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                // Of the one on screen, the chat says it already.
+                if (c.unread > 0u && !c.here) Box(Modifier.heightIn(min = 22.dp).widthIn(min = 22.dp).background(Paper, CircleShape).padding(horizontal = 6.dp).semantics { contentDescription = "${c.unread} unread" }, Alignment.Center) { Say(if (c.unread > 99u) "99+" else "${c.unread}", 12, Ink, bold = true) }
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Raised))
+}
+/** Where something goes that's about to be sent. Only said when there's a choice. */
+@Composable
+fun GoesTo() {
+    if (Model.now.crowds.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (Model.now.crowd == null) Icons.Filled.Public else Icons.Filled.Groups, null, Modifier.size(20.dp), Sky); Say("Goes to ${Model.now.crowdName}", 15, Sky, bold = true)
+    }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -201,6 +234,7 @@ private fun RowScope.Wide(name: String, icon: ImageVector, on: Boolean, tap: () 
     val ink = if (on) Paper else Quiet
     Icon(icon, null, Modifier.size(20.dp), ink); Spacer(Modifier.width(8.dp)); Say(name, 15, ink, bold = true)
 }
+private fun another(move: () -> Unit) = if (Model.now.crowds.size < 3) move() else Model.say("You can be in three crowds at once. Leave one first.")
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
 private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit, leave: () -> Unit, find: () -> Unit, car: () -> Unit) {
@@ -219,7 +253,7 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
                 Choice("Propose a plan", Icons.Filled.Flag, !lonely) { close(); plan() }
                 Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty() || Model.now.asking.isNotEmpty()) { close(); meet() }
                 // An open crowd has no code to pass on, but it's a place to start one from.
-                if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); move() }
+                if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); another(move) }
                 else Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }
             }
             // In high-risk mode neither people nor places can be followed.
@@ -227,9 +261,10 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
                 Wide("Find someone", Icons.Filled.Navigation, !lonely) { close(); find() }
                 Wide(if (Model.now.parked == null) "Save where I parked" else "Find my car", Icons.Filled.DirectionsCar, true) { close(); car() }
             }
-            // There's no public chat to go back to in high-risk mode.
-            if (Model.now.crowd != null && !Model.highRisk) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp)).background(Raised).clickable(role = Role.Button) { close(); leave() }, Arrangement.Center, Alignment.CenterVertically) {
-                Icon(Icons.Filled.Public, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Say("Back to people nearby", 15, bold = true)
+            // In high-risk mode it's one crowd, and there's no public chat to go back to.
+            if (!Model.highRisk && (Model.now.crowd != null || Model.now.crowds.size > 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+                if (Model.now.crowd != null) Wide("Start or join another", Icons.Filled.Groups, true) { close(); another(move) }
+                Wide("Leave this crowd", Icons.AutoMirrored.Filled.Logout, true) { close(); leave() }
             }
             Box(Modifier.size(66.dp).clip(CircleShape).background(lerp(Sky, Raised, t.coerceIn(0f, 1f))).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(36.dp).rotate(45f * t), lerp(OnSky, Paper, t.coerceIn(0f, 1f))) }
         }

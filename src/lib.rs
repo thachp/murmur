@@ -359,6 +359,16 @@ impl Node {
         Node { sk: Box::new(sk), policy, direct: HashSet::new(), reading: vec![], fresh: HashMap::new(), vouches: HashMap::new(), items: HashMap::new(), arrival: HashMap::new(), next_arrival: 0,
             backing: HashMap::new(), confirmed: HashSet::new(), spots: HashMap::new(), pieces: HashMap::new(), holding: HashMap::new(), seen: HashMap::new(), chats: vec![] }
     }
+    /// The same person who knows the same people, and nothing else: for one more crowd.
+    #[inline(never)]
+    pub fn twin(&self) -> Self { let mut n = Self::new(SigningKey::clone(&self.sk), self.policy); n.direct = self.direct.clone(); n.share_keys(self); n }
+    /// Also read what was sealed with our reading keys from another crowd. People we've met may have got
+    /// one there and write to us here. Only they ever see these keys, and they know it's us anyway.
+    #[inline(never)]
+    pub fn share_keys(&mut self, twin: &Node) {
+        for (k, at) in &twin.reading { if !self.reading.iter().any(|(o, _)| o == k) { self.reading.push((k.clone(), *at)); } }
+        self.reading.sort_by_key(|(_, at)| *at);
+    }
     pub fn key(&self) -> Key { self.sk.verifying_key().to_bytes() }
     pub fn sign(&self, body: Body) -> Msg { Msg::new(&self.sk, body) }
     pub fn vouch_for(&self, k: Key) -> Vouch { Vouch::new(&self.sk, k) }

@@ -62,7 +62,7 @@ private fun tags(text: String): Set<String> = if ('#' in text) splitTags(text).m
 fun Chat() {
     val now = Model.now
     val still = Model.highRisk
-    var to by remember { mutableStateOf<To>(if (Main.demo == "public" || (Model.nearby && !Model.highRisk)) To.Anyone else To.Met) }
+    var to by remember { mutableStateOf<To>(Model.calling?.also { Model.calling = null }?.let { To.One(it) } ?: if (Main.demo == "public" || (Model.nearby && !Model.highRisk)) To.Anyone else To.Met) }
     // Only messages with this hashtag.
     var tag by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
@@ -174,6 +174,12 @@ fun Chat() {
         if (to == To.Anyone) Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(Icons.Filled.Public, null, Modifier.size(16.dp), Amber)
             Say(if (now.crowd == null) "Anyone nearby can read and write here" else "Anyone in your crowd can read and write here", 13, Amber, bold = true)
+        }
+        // They aren't in this crowd right now, but in another one of ours.
+        val there = person?.let { p -> now.crowds.find { it.id == p.elsewhere } }
+        if (person != null && there != null) Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Say("${person.name} is in ${there.name} now", 13, Amber, bold = true, modifier = Modifier.weight(1f))
+            Link("Write there") { Model.go { show(there, person.code) } }
         }
         if (answered != null) Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Quoted(Quote(answered.from, answered.mine, answered.photo?.let { if (it.video) "Video" else "Photo" } ?: answered.text), Paper, Sky, Modifier.weight(1f))

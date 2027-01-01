@@ -42,29 +42,74 @@ struct Welcome: View {
         .disabled(model.starting)
         .overlay { if model.starting { ProgressView().controlSize(.large) } }
         .sheet(isPresented: $scanning) {
-            Scanner(title: "Scan the invitation") { if case .crowd(let c) = $0 { scanning = false; go(c); return true }; return false }
+            Scanner(title: "Scan the invitation") { if case .crowd(let c, let n) = $0 { scanning = false; go(c, n); return true }; return false }
         }
     }
     /// Not the phone's own calendar, which may count years differently.
     private var year: Int { Calendar(identifier: .gregorian).component(.year, from: .now) }
-    private func go(_ crowd: String?) { Task { await model.start(crowd: crowd, need: need) } }
+    private func go(_ crowd: String?, _ name: String = "") { Task { await model.start(crowd: crowd, name: name, need: need) } }
 }
 
-/// Once, before anything else: what to expect of it.
+/// Once, before anything else: what it's for, in four slides.
 struct Intro: View {
     @Environment(Model.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var page = UserDefaults.standard.integer(forKey: "slide")
+    private let last = 3
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                Flock().frame(width: 72, height: 72).accessibilityHidden(true)
-                Text("How Crowdhum works").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                point("dot.radiowaves.left.and.right", "Phone to phone", "Works over Bluetooth and Wi-Fi. Messages need no internet or account.")
-                point("person.2.fill", "Only people nearby", "Everyone needs Crowdhum open. Phones in between pass messages on, so a crowd reaches further.")
-                point("exclamationmark.triangle.fill", "Warnings need backing", "One person can be wrong. A warning is confirmed once several people say they see it.")
-            }
-            .padding(24).padding(.top, 24)
+        TabView(selection: $page) {
+            slide("Together, even without a network", "Crowdhum links phones directly, over Bluetooth and Wi-Fi. No internet, no account.") {
+                Flock().frame(width: 132, height: 132).accessibilityHidden(true)
+            } below: {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    place("music.mic", "Festivals, concerts"); place("sportscourt.fill", "Stadiums"); place("mountain.2.fill", "Hikes, ski trips")
+                    place("ferry.fill", "Cruises"); place("cart.fill", "Big stores"); place("bolt.slash.fill", "Power cuts, storms")
+                }
+            }.tag(0)
+            slide("Find your people", "When the signal is jammed and nobody gets your texts.") { big("location.north.fill", .sky) } below: {
+                point("bubble.left.fill", "Chat with your group", "Words, photos and 5-second videos. Hold your phones together once to add each other.")
+                point("location.north.line.fill", "Find a friend", "An arrow points the way, once they say yes.")
+                point("car.fill", "Find your car", "Save where you parked, and share it.")
+            }.tag(1)
+            slide("Look out for each other", "What people near you see, on your map.") { big("exclamationmark.triangle.fill", .amber) } below: {
+                point("exclamationmark.triangle.fill", "Warn people nearby", "One person can be wrong, so a warning is confirmed once several people say they see it.")
+                point("flag.fill", "Agree on a meeting place", "Propose a plan, and see who backs it.")
+            }.tag(2)
+            slide("Pick your crowd", "You can be in up to three at once.") { big("person.3.fill", .mint) } below: {
+                point("globe", "People nearby", "Anyone around with Crowdhum. They can read what you write in Public.")
+                point("person.badge.plus", "Your own crowd", "Family, friends or a club. Only people you invite.")
+                point("dot.radiowaves.left.and.right", "Keep Crowdhum open", "Phones in between pass messages on, so the more there are, the further you reach.")
+            }.tag(3)
         }
-        .safeAreaInset(edge: .bottom) { Button("Got it") { withAnimation { model.introduced = true } }.buttonStyle(Big(fill: .sky, text: .onSky)).padding(24).background(Color.ink) }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .safeAreaInset(edge: .top) { HStack { Spacer(); if page < last { Button("Skip", action: done).foregroundStyle(Color.quiet).frame(minWidth: 60, minHeight: 44) } }.frame(height: 44).padding(.horizontal, 16) }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 18) {
+                HStack(spacing: 8) { ForEach(0...last, id: \.self) { i in Capsule().fill(i == page ? Color.sky : .edge).frame(width: i == page ? 24 : 8, height: 8) } }
+                    .animation(still ? nil : .snappy, value: page).accessibilityElement().accessibilityLabel("Slide \(page + 1) of \(last + 1)")
+                Button(page < last ? "Next" : "Get started") { if page < last { withAnimation(still ? nil : .default) { page += 1 } } else { done() } }.buttonStyle(Big(fill: .sky, text: .onSky))
+            }
+            .padding(.horizontal, 24).padding(.bottom, 16).padding(.top, 8).background(Color.ink)
+        }
+    }
+    private func done() { withAnimation { model.introduced = true } }
+    private func slide(_ title: String, _ text: String, @ViewBuilder picture: () -> some View, @ViewBuilder below: () -> some View) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                picture().frame(maxWidth: .infinity).frame(height: 150)
+                VStack(alignment: .leading, spacing: 8) { Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader); Text(text).font(.title3).foregroundStyle(Color.quiet) }
+                below()
+            }
+            .padding(.horizontal, 24).padding(.bottom, 16)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+    private func big(_ icon: String, _ colour: Color) -> some View {
+        Image(systemName: icon).font(.system(size: 56, weight: .semibold)).foregroundStyle(colour).frame(width: 132, height: 132).background(Color.raised, in: .circle).accessibilityHidden(true)
+    }
+    private func place(_ icon: String, _ name: String) -> some View {
+        HStack(spacing: 10) { Image(systemName: icon).foregroundStyle(Color.sky).frame(width: 26).accessibilityHidden(true); Text(name).font(.subheadline.weight(.semibold)); Spacer(minLength: 0) }
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14))
     }
     private func point(_ icon: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 16) {

@@ -208,6 +208,8 @@ impl Engine {
         self.offers.clear();
         self.board = Board::default();
         self.cheers = Reacts::default();
+        // Our own people there may not have our key.
+        self.announced = None;
     }
 
     /// An envelope arrived from a peer.

@@ -108,13 +108,14 @@ struct NewPlanSheet: View {
                 Section {
                     Toggle("Me", isOn: $me)
                     ForEach(model.now.contacts) { c in
-                        Toggle(c.reachable ? c.name : "\(c.name) (can't be reached now)", isOn: .init(get: { holders.contains(c.code) }, set: { if $0 { holders.insert(c.code) } else { holders.remove(c.code) } })).disabled(!c.reachable)
+                        Toggle(c.reachable ? c.name : "\(c.name) (\(c.elsewhere == nil ? "can't be reached now" : model.away(c)))", isOn: .init(get: { holders.contains(c.code) }, set: { if $0 { holders.insert(c.code) } else { holders.remove(c.code) } })).disabled(!c.reachable)
                     }
                 } header: { Text(model.highRisk ? "Who holds a piece of the key?" : "Whose phones help show the place?") } footer: {
                     Text(count < 2 ? "Pick at least 2, you included." : count == 2 ? "Both are needed. If one is \(model.highRisk ? "arrested" : "off") or away, the place never appears. 3 or more is safer." : "Any \(count / 2 + 1) of these \(count) are enough to show the place.")
                 }
             }
             .autocorrectionDisabled().scrollContentBackground(.hidden).background(Color.ink)
+            .safeAreaInset(edge: .top) { GoesTo().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).background(Color.ink) }
             .navigationTitle("Propose a plan").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

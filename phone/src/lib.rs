@@ -5,7 +5,7 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::Radio, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::{Fix, News}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::{self, Radio}, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::{Fix, News}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
@@ -24,6 +24,8 @@ static MEMORY: wipe::Erasing = wipe::Erasing;
 
 /// Wrong passphrases allowed before everything is wiped.
 const TRIES: u32 = 5;
+/// Crowds we can be in at once. More would leave the Bluetooth chip too few connections for each.
+const MAX_CROWDS: usize = 3;
 /// How long a change may wait to be saved, and how often to save regardless, as keys change by themselves.
 /// How long a code we show can be answered, in seconds.
 const TICKET: u64 = 30 * MIN;
@@ -54,7 +56,8 @@ impl From<Danger> for Hazard { fn from(d: Danger) -> Self { match d { Danger::Po
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Contact { /// Their code, as letters.
     pub code: String, pub name: String, /// We have a current key for them, so messages reach them.
-    pub reachable: bool, /// Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
+    pub reachable: bool, /// They can't be reached here, but in this other crowd of ours: see `Joined::id`.
+    pub elsewhere: Option<u32>, /// Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
     pub colour: u8, /// The emoji we picked for them, or empty. Only on this phone.
     pub look: String }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -105,7 +108,9 @@ pub struct Snapshot {
     pub quiet: Option<u64>,
     pub my_code: String, /// What we call ourselves, or empty. Only goes into `Phone::my_qr`.
     pub my_name: String, /// None in the open crowd.
-    pub crowd: Option<String>,
+    pub crowd: Option<String>, /// What we call it.
+    pub crowd_name: String, /// All we're in, this one too, always in the same order. Everything else in here is about this one.
+    pub crowds: Vec<Joined>,
     pub contacts: Vec<Contact>, /// Codes shown by people next to us whom we haven't met.
     pub nearby: Vec<String>, /// They scanned our code and wait for us to add them.
     pub asking: Vec<Asking>, /// Phones that may be held next to this one. See `Phone::touch`.
@@ -116,9 +121,14 @@ pub struct Snapshot {
     pub chat: Vec<Line>, /// The public chat, where anyone in the crowd can write.
     pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>, /// Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
     pub unread: Vec<String>, /// How many messages that is.
+    /// In all our crowds together.
     pub unread_count: u32, pub parked: Option<Parked>,
 }
 
+/// A crowd we're in. `code`: None for the open one. `here`: it's the one on screen.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Joined { pub id: u32, pub name: String, pub code: Option<String>, pub near: u32, pub unread: u32, /// A warning came in since we last looked there.
+    pub danger: bool, pub here: bool }
 /// `name`: what they call themselves, or empty.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Asking { pub code: String, pub name: String, /// Not by scanning, but by holding the phones together. We only need a name for them.
@@ -159,9 +169,11 @@ pub enum Buzz { Danger { at: Square }, /// A plan's meeting place can be read no
 pub trait Watcher: Send + Sync {
     fn changed(&self, now: Snapshot);
     /// Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
-    fn buzz(&self, why: Buzz);
+    /// `crowd`: which one, if it's not the one on screen.
+    fn buzz(&self, why: Buzz, crowd: Option<String>);
     /// Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
-    fn message(&self, from: String, code: String);
+    /// `crowd`: as in `buzz`.
+    fn message(&self, from: String, code: String, crowd: Option<String>);
     /// Someone we've met is looking for us and waits for a yes. See `Phone::let_find`.
     fn sought(&self, from: String);
     /// A line to show briefly.
@@ -181,13 +193,18 @@ fn clean(s: &str) -> String {
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Scanned { /// Someone's contact code. `name`: what they call themselves, or empty. `ticket`: for `meet_scanned`.
     Person { code: String, name: String, ticket: Option<String> }, /// An invitation to a crowd.
-    Crowd { code: String }, Other }
+    /// `name`: what whoever made it calls the crowd, or empty.
+    Crowd { code: String, name: String }, Other }
 #[uniffi::export]
 pub fn read_qr(text: String) -> Scanned {
     let t = text.trim().to_uppercase();
     if let Some(k) = t.strip_prefix("MURMUR:MET:").and_then(key) { return Scanned::Person { code: letters(&k), name: String::new(), ticket: None }; }
     if let Some(p) = t.strip_prefix("MURMUR:MET2:").and_then(read_card) { return p; }
-    match t.strip_prefix("MURMUR:CROWD:") { Some(c) if c.len() <= 64 => Scanned::Crowd { code: c.into() }, _ => Scanned::Other }
+    let Some(c) = t.strip_prefix("MURMUR:CROWD:") else { return Scanned::Other };
+    let (code, name) = c.split_once(':').unwrap_or((c, ""));
+    if code.len() > 64 { return Scanned::Other; }
+    let name = BASE32_NOPAD.decode(name.as_bytes()).ok().and_then(|n| String::from_utf8(n).ok()).unwrap_or_default();
+    Scanned::Crowd { code: code.into(), name: tidy_name(&name) }
 }
 fn read_card(t: &str) -> Option<Scanned> {
     let mut p = t.split(':');
@@ -196,10 +213,12 @@ fn read_card(t: &str) -> Option<Scanned> {
     let name = String::from_utf8(BASE32_NOPAD.decode(name.as_bytes()).ok()?).ok()?;
     Some(Scanned::Person { code: letters(&k), name: tidy_name(&name), ticket: Some(ticket.into()) })
 }
-/// The one-time secret, and which crowd they're in.
-fn read_ticket(t: &str) -> Option<([u8; 16], [u8; 4])> {
-    let b: [u8; 20] = BASE32_NOPAD.decode(t.as_bytes()).ok()?.try_into().ok()?;
-    Some((b[..16].try_into().ok()?, b[16..].try_into().ok()?))
+/// The one-time secret, and which crowds they're in.
+fn read_ticket(t: &str) -> Option<([u8; 16], Vec<[u8; 4]>)> {
+    let b = BASE32_NOPAD.decode(t.as_bytes()).ok()?;
+    let (secret, marks) = b.split_at_checked(16)?;
+    if !(1..=MAX_CROWDS).any(|n| marks.len() == n * 4) { return None; }
+    Some((secret.try_into().ok()?, marks.chunks(4).filter_map(|m| m.try_into().ok()).collect()))
 }
 /// To tell whether two phones are in the same crowd, without giving its code away.
 fn crowd_mark(crowd: Option<&str>) -> [u8; 4] { seal::hash("murmur/meet-crowd/v0", &[crowd.map(crowd::tidy).unwrap_or_default().as_bytes()])[..4].try_into().expect("4 bytes") }
@@ -213,7 +232,10 @@ fn tidy_name(s: &str) -> String {
 #[uniffi::export]
 pub fn person_qr(code: String) -> String { format!("MURMUR:MET:{code}") }
 #[uniffi::export]
-pub fn crowd_qr(code: String) -> String { format!("MURMUR:CROWD:{}", code.replace('-', "").to_uppercase()) }
+pub fn crowd_qr(code: String, name: String) -> String {
+    let (code, name) = (code.replace('-', "").to_uppercase(), tidy_name(&name));
+    if name.is_empty() { format!("MURMUR:CROWD:{code}") } else { format!("MURMUR:CROWD:{code}:{}", letters(name.as_bytes())) }
+}
 /// The most bytes a photo may have.
 #[uniffi::export]
 pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
@@ -255,14 +277,49 @@ pub struct Bit { pub text: String, pub tag: Option<String> }
 #[uniffi::export]
 pub fn split_tags(text: String) -> Vec<Bit> { board::split_tags(&text).into_iter().map(|b| Bit { text: b.text, tag: b.tag }).collect() }
 
-struct App {
-    s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, /// The emoji we picked for people.
-    looks: HashMap<Key, String>, /// Where we parked. Only on this phone, until it's shared.
-    parked: Option<Spot>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
+/// A crowd we're in, and what we have of it. Nothing in here ever reaches another crowd: each has its own
+/// connections, its own messages and its own keys to read with. Only who we are and whom we've met is shared.
+struct Room {
+    s: Session, crowd: Option<String>, /// What we call it. Empty: see `title`.
+    name: String, /// When we joined, to keep them in order.
+    since: u64, /// When it was last on screen.
+    looked: u64, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
     seen: HashMap<Id, u64>, /// Plans whose organiser dealt us a useless piece.
     useless: HashSet<Id>, /// Warnings taken off our own screen, and whether they were confirmed by then.
     cleared: HashSet<(Id, bool)>, /// Chat messages that have been on screen.
-    read: HashSet<Id>, /// What we call ourselves.
+    read: HashSet<Id>,
+}
+impl Room {
+    fn new(s: Session, crowd: Option<String>, name: String) -> Self { Room { s, crowd, name, since: now(), looked: 0, backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new() } }
+    fn title(&self) -> String {
+        match &self.crowd { None => "People nearby".into(), Some(_) if !self.name.is_empty() => self.name.clone(), Some(c) => format!("Crowd {}", crowd::tidy(c).chars().take(4).collect::<String>()) }
+    }
+    fn id(&self) -> u32 { u32::from_le_bytes(crowd_mark(self.crowd.as_deref())) }
+    /// Forget what's in it, except for how to reach the others there.
+    fn blank(&mut self) {
+        (self.crowd, self.name, self.since) = (None, String::new(), 0);
+        self.empty();
+    }
+    fn empty(&mut self) { (self.backed, self.seen, self.useless, self.cleared, self.read) = Default::default(); }
+    fn unread(&self) -> impl Iterator<Item = &Msg> { let n = &self.s.engine.node; n.chats().iter().filter(|m| m.author != n.key() && !self.read.contains(&m.id())) }
+    fn joined(&mut self, here: bool) -> Joined {
+        let alerts = self.s.engine.node.alerts_but(now(), |id, sure| self.cleared.contains(&(*id, sure)));
+        let n = &self.s.engine.node;
+        let danger = !here && alerts.iter()
+            .any(|a| n.item(&a.id).is_some_and(|m| m.author != n.key() && matches!(m.body, Body::Warning { at, .. } | Body::Direction { at, .. } if at >= self.looked)));
+        Joined { id: self.id(), name: self.title(), code: self.crowd.clone(), near: self.s.steady_count() as u32, unread: self.unread().count() as u32, danger, here }
+    }
+    fn keep(&self) -> KeptRoom { KeptRoom { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), name: self.name.clone(), since: self.since, backed: self.backed.clone(), seen: self.seen.clone(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone() } }
+}
+
+struct App {
+    /// The crowd on screen. Whatever we send goes there and nowhere else.
+    here: Room, /// The other ones we're in.
+    others: Vec<Room>, /// While dealing with one of those: what it's called.
+    aside: Option<String>, radio: Fit,
+    watcher: Arc<dyn Watcher>, names: HashMap<Key, String>, /// The emoji we picked for people.
+    looks: HashMap<Key, String>, /// Where we parked. Only on this phone, until it's shared.
+    parked: Option<Spot>, nearby: Vec<Key>, /// What we call ourselves.
     me: String, /// Who scanned our code, what they call themselves, and when.
     asking: Vec<(Key, String, u64, bool)>, /// Who we just met by holding phones together.
     together: Option<String>,
@@ -306,7 +363,10 @@ pub fn forget(keep: Keep) { keep.erase_open(); }
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id>, me: String, looks: HashMap<Key, String>, parked: Option<Spot> }
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id>, me: String, looks: HashMap<Key, String>, parked: Option<Spot>, name: String, since: u64, others: Vec<KeptRoom> }
+/// One of the other crowds.
+#[derive(Serialize, Deserialize)]
+struct KeptRoom { private: Vec<u8>, crowd: Option<String>, name: String, since: u64, backed: HashSet<Id>, seen: HashMap<Id, u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id> }
 /// Where the car is.
 #[derive(Clone, Serialize, Deserialize)]
 struct Spot { place: Option<(f64, f64)>, note: String, at: u64, photo: Option<Vec<u8>> }
@@ -317,24 +377,54 @@ impl Everything {
 }
 
 impl App {
-    fn node(&self) -> &Node { &self.s.engine.node }
+    fn node(&self) -> &Node { &self.here.s.engine.node }
     fn who(&self, k: &Key) -> String { if *k == self.node().key() { String::new() } else { self.names.get(k).cloned().unwrap_or("Someone you haven't met".into()) } }
 
+    /// Deal with the other crowd `i` as if it were the one on screen.
+    fn within<T>(&mut self, i: usize, f: impl FnOnce(&mut Self) -> T) -> T {
+        let was = self.aside.replace(self.others[i].title());
+        std::mem::swap(&mut self.here, &mut self.others[i]);
+        let r = f(self);
+        std::mem::swap(&mut self.here, &mut self.others[i]);
+        self.aside = was;
+        r
+    }
+    /// In every crowd, this one first.
+    fn each(&mut self, mut f: impl FnMut(&mut Self)) { f(self); for i in 0..self.others.len() { self.within(i, &mut f); } }
+    /// See `Node::share_keys`.
+    fn share_keys(&mut self) {
+        for r in &self.others { self.here.s.engine.node.share_keys(&r.s.engine.node); }
+        for r in &mut self.others { r.s.engine.node.share_keys(&self.here.s.engine.node); }
+    }
+    fn rooms(&self) -> impl Iterator<Item = &Room> { std::iter::once(&self.here).chain(&self.others) }
+    fn buzz(&self, why: Buzz) { self.watcher.buzz(why, self.aside.clone()); }
+
     fn state(&mut self) -> Snapshot {
-        let mut st = Snapshot { can_lock: self.lock.is_some(), near: self.s.steady_count() as u32, need: self.node().policy.threshold as u32, quiet: self.s.quiet_until(), ..Snapshot::default() };
+        let mut st = Snapshot { can_lock: self.lock.is_some(), near: self.here.s.steady_count() as u32, need: self.node().policy.threshold as u32, quiet: self.here.s.quiet_until(), ..Snapshot::default() };
         if let Some((_, tries)) = &self.locked { return Snapshot { locked: true, tries_left: TRIES - tries, ..st }; }
         let (me, t) = (self.node().key(), now());
         st.my_code = letters(&me);
         st.my_name = self.me.clone();
         self.asking.retain(|(k, _, at, _)| t < at + TICKET && !self.names.contains_key(k));
         st.asking = self.asking.iter().map(|(k, n, _, touched)| Asking { code: letters(k), name: n.clone(), touched: *touched }).collect();
-        st.touching = self.s.touched().into_iter().take(MAX_TOUCHING).map(|f| Touching { id: f.link, pictures: f.pictures.iter().map(|p| PICTURES[*p as usize % PICTURES.len()].into()).collect(), waiting: f.waiting }).collect();
+        // Two phones may share several crowds. Both have to show the pictures of the same one.
+        let mut by_mark: Vec<&Room> = self.rooms().collect();
+        by_mark.sort_by_key(|r| r.id());
+        st.touching = by_mark.iter().map(|r| r.s.touched()).find(|t| !t.is_empty()).unwrap_or_default().into_iter().take(MAX_TOUCHING).map(|f| Touching { id: f.link, pictures: f.pictures.iter().map(|p| PICTURES[*p as usize % PICTURES.len()].into()).collect(), waiting: f.waiting }).collect();
         st.together = self.together.clone();
-        st.seeking = self.s.seeking().map(|v| Seeking { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, level: v.level, trend: v.trend,
+        st.seeking = self.rooms().find_map(|r| r.s.seeking()).map(|v| Seeking { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, level: v.level, trend: v.trend,
             place: v.place.map(|f| Place { lat: f.lat as f64 / 1e5, lon: f.lon as f64 / 1e5 }), placed: v.place.map_or(0, |f| f.at), off: v.place.map_or(0, |f| f.off as u32) });
-        st.sought = self.s.sought().into_iter().map(|(k, agreed)| Sought { code: letters(&k), name: self.who(&k), agreed }).collect();
-        st.crowd = self.crowd.clone();
-        st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t), colour: colour(n), look: self.looks.get(k).cloned().unwrap_or_default() }).collect();
+        let mut sought: Vec<(Key, bool)> = vec![];
+        for (k, yes) in self.rooms().flat_map(|r| r.s.sought()) { match sought.iter_mut().find(|s| s.0 == k) { Some(s) => s.1 |= yes, None => sought.push((k, yes)) } }
+        st.sought = sought.into_iter().map(|(k, agreed)| Sought { code: letters(&k), name: self.who(&k), agreed }).collect();
+        st.crowd = self.here.crowd.clone();
+        st.crowd_name = self.here.title();
+        if self.aside.is_none() { self.here.looked = t; }
+        let mut all: Vec<_> = std::iter::once((true, &mut self.here)).chain(self.others.iter_mut().map(|r| (false, r))).collect();
+        all.sort_by_key(|(_, r)| (r.since, r.id()));
+        st.crowds = all.into_iter().map(|(here, r)| r.joined(here)).collect();
+        st.unread_count = st.crowds.iter().map(|c| c.unread).sum();
+        st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t), elsewhere: self.others.iter().find(|r| !self.node().reachable(k, t) && r.s.engine.node.reachable(k, t)).map(Room::id), colour: colour(n), look: self.looks.get(k).cloned().unwrap_or_default() }).collect();
         st.contacts.sort_by_key(|c| c.name.to_lowercase());
         st.nearby = self.nearby.iter().filter(|k| !self.names.contains_key(*k)).map(|k| letters(k)).collect();
         st.chat = self.node().chats().iter().filter_map(|m| {
@@ -344,11 +434,11 @@ impl App {
             let between = |m: &Msg| m.body.chat().and_then(|c| c.1).map(|to| if m.author == me { to } else { m.author });
             let re = re.map(|id| quote(self.node().chats().iter().find(|o| o.id() == id && between(o) == between(m)).and_then(|o| Some((self.who(&o.author), o.author == me, if matches!(o.body, Body::Photo { .. }) { "Photo" } else if matches!(o.body, Body::Film { .. }) { "Video" } else { o.body.chat()?.0 }))))).map(|mut q| { q.text = q.text.map(|t| place::split_place(&t).0); q });
             let photo = if let Some((pieces, _)) = m.body.shot() {
-                let (e, id) = (&self.s.engine, m.id());
+                let (e, id) = (&self.here.s.engine, m.id());
                 let (have, of) = (e.album.have(&m.author, &id) as u32, pieces as u32);
                 Some(Photo { have: have.min(of), of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: matches!(m.body, Body::Film { .. }) })
             } else { None };
-            let (e, id) = (&self.s.engine, m.id());
+            let (e, id) = (&self.here.s.engine, m.id());
             // Only from people in this conversation.
             let reacts = tally(e.reacts.to(&id).filter(|(r, _)| e.between(r) == e.between(m) && (r.author == me || self.names.contains_key(&r.author)))
                 .map(|(r, kind)| (kind, (r.author != me).then(|| self.who(&r.author)))).collect());
@@ -357,46 +447,45 @@ impl App {
         }).collect();
         st.parked = self.parked.as_ref().map(|s| Parked { place: s.place.map(|(lat, lon)| Place { lat, lon }), note: s.note.clone(), at: s.at, photo: s.photo.is_some() });
         st.chat.sort_by_key(|l| l.at);
-        let chats = self.s.engine.node.chats();
-        self.read.retain(|id| chats.iter().any(|m| m.id() == *id));
-        for m in chats.iter().filter(|m| m.author != me && !self.read.contains(&m.id())) {
+        let chats = self.here.s.engine.node.chats();
+        self.here.read.retain(|id| chats.iter().any(|m| m.id() == *id));
+        for m in chats.iter().filter(|m| m.author != me && !self.here.read.contains(&m.id())) {
             let from = if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() };
-            st.unread_count += 1;
             if !st.unread.contains(&from) { st.unread.push(from); }
         }
-        let board = &self.s.engine.board;
+        let board = &self.here.s.engine.board;
         st.posts = board.posts().filter_map(|m| {
             let Body::Post { text, at, re } = &m.body else { return None };
             let mine = board.is_mine(m);
-            let reacts = tally(self.s.engine.cheers.to(&m.id()).filter(|(r, _)| !board.is_hidden(&r.author)).map(|(r, kind)| (kind, (!board.is_mine(r)).then(String::new))).collect());
+            let reacts = tally(self.here.s.engine.cheers.to(&m.id()).filter(|(r, _)| !board.is_hidden(&r.author)).map(|(r, kind)| (kind, (!board.is_mine(r)).then(String::new))).collect());
             let re = re.map(|id| quote(board.posts().find(|o| o.id() == id).and_then(|o| { let (mine, Body::Post { text, .. }) = (board.is_mine(o), &o.body) else { return None }; Some((if mine { String::new() } else { guest(&o.author) }, mine, text.as_str())) })));
             Some(Line { id: letters(&m.id()), from: if mine { String::new() } else { guest(&m.author) }, mine, only: None, text: clean(text), at: *at, re, photo: None, got: 0, reacts, place: None })
         }).filter(|l| !l.text.trim().is_empty()).collect();
-        let gone = &mut self.cleared;
-        gone.retain(|(id, _)| self.s.engine.node.item(id).is_some());
+        let gone = &mut self.here.cleared;
+        gone.retain(|(id, _)| self.here.s.engine.node.item(id).is_some());
         // Back once it's confirmed, as that's when it matters most.
-        let shown = self.s.engine.node.alerts_but(t, |id, sure| gone.contains(&(*id, sure)));
+        let shown = self.here.s.engine.node.alerts_but(t, |id, sure| gone.contains(&(*id, sure)));
         st.alerts = shown.into_iter().filter_map(|a| {
             let m = self.node().item(&a.id)?;
             let at = match m.body { Body::Warning { at, .. } | Body::Direction { at, .. } => at, _ => return None };
             Some(Alert { id: letters(&a.id), danger: a.hazard.map(|h| h.0.into()), square: a.hazard.map(|h| Square { x: h.1 .0, y: h.1 .1 }), sure: a.status == Status::Confirmed,
-                text: clean(&a.text.unwrap_or_default()), from: self.who(&m.author), at, backed: m.author == me || self.backed.contains(&a.id) })
+                text: clean(&a.text.unwrap_or_default()), from: self.who(&m.author), at, backed: m.author == me || self.here.backed.contains(&a.id) })
         }).collect();
         let plans = self.node().plans();
-        self.seen.retain(|k, _| plans.contains(k));
-        self.useless.retain(|k| plans.contains(k));
-        for p in plans { self.seen.entry(p).or_insert(t); }
+        self.here.seen.retain(|k, _| plans.contains(k));
+        self.here.useless.retain(|k| plans.contains(k));
+        for p in plans { self.here.seen.entry(p).or_insert(t); }
         st.plans = self.node().plans().into_iter().filter_map(|id| {
             let m = self.node().item(&id)?;
             let Body::Proposal { what, area, starts_at, reveal_at, .. } = &m.body else { return None };
             Some(Plan { id: letters(&id), what: clean(what), area: clean(area), starts: *starts_at, opens: *reveal_at, spot: self.node().spot(&id).map(clean), sure: self.node().is_confirmed(&id),
-                from: self.who(&m.author), backed: m.author == me || self.backed.contains(&id), holding: self.node().holds_piece(&id), trouble: self.trouble(&id), at: self.seen.get(&id).copied().unwrap_or(t) })
+                from: self.who(&m.author), backed: m.author == me || self.here.backed.contains(&id), holding: self.node().holds_piece(&id), trouble: self.trouble(&id), at: self.here.seen.get(&id).copied().unwrap_or(t) })
         }).collect();
         st
     }
     fn trouble(&self, id: &Id) -> Option<String> {
         if self.node().nonsense(id) { return Some("The organizer locked nonsense instead of a place. Don't trust this plan.".into()); }
-        self.useless.contains(id).then(|| "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.".into())
+        self.here.useless.contains(id).then(|| "The organizer gave you a useless piece of the key. The place may never open, and it may be a trick. Warn the others.".into())
     }
     fn tell(&mut self) {
         let st = self.state();
@@ -412,7 +501,7 @@ impl App {
                 self.watcher.note(format!("{n} is showing their code. You've already met."));
             }
             Update::Hello(k) => if !self.node().trusts(&k) && k != self.node().key() && !self.nearby.contains(&k) && self.nearby.len() < MAX_NEARBY { self.nearby.push(k); },
-            Update::Engine(Event::Confirmed(id)) => self.watcher.buzz(match self.node().item(&id).map(|m| &m.body) {
+            Update::Engine(Event::Confirmed(id)) => self.buzz(match self.node().item(&id).map(|m| &m.body) {
                 Some(Body::Warning { hazard, square, .. }) if *hazard != Hazard::Safe => Buzz::Danger { at: Square { x: square.0, y: square.1 } },
                 _ => Buzz::News,
             }),
@@ -420,13 +509,13 @@ impl App {
             // or anyone could set off every phone around.
             Update::Engine(Event::New(id)) => if let Some(m) = self.node().item(&id) {
                 if let (Body::Warning { hazard: Hazard::Help, square, .. }, true) = (&m.body, self.names.contains_key(&m.author)) {
-                    self.watcher.buzz(Buzz::Danger { at: Square { x: square.0, y: square.1 } });
+                    self.buzz(Buzz::Danger { at: Square { x: square.0, y: square.1 } });
                 }
             },
             Update::Engine(Event::Useless(id)) => {
-                self.useless.insert(id);
+                self.here.useless.insert(id);
                 if let Some(m) = self.node().item(&id) { self.watcher.note(format!("Careful: {} gave you a useless piece of a plan's key. See Plans.", self.who(&m.author))); }
-                self.watcher.buzz(Buzz::News);
+                self.buzz(Buzz::News);
             }
             Update::Engine(Event::Asks(k, name)) => {
                 let name = tidy_name(&name);
@@ -434,7 +523,7 @@ impl App {
                 // Someone who photographed the code could be posing as the one who really scanned it.
                 if let Some(i) = self.asking.iter().position(|a| !name.is_empty() && a.1.to_lowercase() == name.to_lowercase()) {
                     self.asking.remove(i);
-                    self.s.engine.no_offers();
+                    self.here.s.engine.no_offers();
                     self.watcher.note(format!("Two people say they're {name}, so neither is added. Show your code again, to one person at a time."));
                 } else if self.asking.len() < MAX_ASKING { self.asking.push((k, name, now(), false)); }
             }
@@ -447,17 +536,19 @@ impl App {
                 News::Over(k) => self.watcher.note(format!("You've been looking for {} for 20 minutes. Ask again to go on.", self.who(&k))),
             },
             Update::Engine(Event::Chat(m)) => if let Some(n) = self.names.get(&m.author) {
-                self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() });
+                self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() }, self.aside.clone());
             },
-            Update::Engine(Event::SpotOpen(_)) => self.watcher.buzz(Buzz::PlaceOpen),
-            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.s.seek_forget(&k); self.looks.remove(&k); self.names.remove(&k) } {
+            Update::Engine(Event::SpotOpen(_)) => self.buzz(Buzz::PlaceOpen),
+            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.here.s.seek_forget(&k); self.looks.remove(&k); self.names.remove(&k) } {
+                // They told one crowd, but they're gone from all.
+                for r in &mut self.others { r.s.seek_forget(&k); r.s.engine.node.forget(&k); }
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));
             },
             _ => {}
         }
     }
     fn events(&mut self, ev: Vec<Event>) { for e in ev { self.update(Update::Engine(e)); } }
-    fn say(&mut self, b: Body) -> Id { let (id, ev) = self.s.say(b); self.events(ev); id }
+    fn say(&mut self, b: Body) -> Id { let (id, ev) = self.here.s.say(b); self.events(ev); id }
 
     /// `again`: someone we know by that name has a new code. The old one must stop counting,
     /// or one person could confirm a warning alone.
@@ -469,7 +560,7 @@ impl App {
         if name.len() > MAX_NAME { return oops("That name is too long."); }
         let old = self.names.iter().find(|(o, n)| **o != k && n.to_lowercase() == name.to_lowercase()).map(|(o, _)| *o);
         if old.is_some() && !again { return oops("You already know someone by that name. Pick another."); }
-        let Some(ev) = self.s.befriend(k) else { return oops("That code is not valid.") };
+        let Some(ev) = self.here.s.befriend(k) else { return oops("That code is not valid.") };
         if let Some(o) = old {
             let look = self.looks.get(&o).cloned();
             self.remove(&o);
@@ -478,19 +569,23 @@ impl App {
         self.names.insert(k, name);
         self.nearby.retain(|n| *n != k);
         self.events(ev);
+        // And in our other crowds.
+        for i in 0..self.others.len() { self.within(i, |a| if let Some(ev) = a.here.s.befriend(k) { a.events(ev) }); }
         Ok(())
     }
     /// `from`: None for what was said to everyone.
     fn seen(&mut self, from: Option<Key>) {
         let ids: Vec<Id> = self.node().chats().iter().filter(|m| match (m.body.chat().and_then(|c| c.1), from) { (Some(_), Some(k)) => m.author == k, (None, None) => true, _ => false }).map(Msg::id).collect();
-        self.read.extend(ids);
+        self.here.read.extend(ids);
         self.changed = true;
     }
     fn remove(&mut self, k: &Key) {
-        self.s.seek_forget(k);
-        self.s.engine.node.forget(k);
-        self.s.engine.node.drop_chats(k);
-        self.s.engine.stop_sending();
+        self.each(|a| {
+            a.here.s.seek_forget(k);
+            a.here.s.engine.node.forget(k);
+            a.here.s.engine.node.drop_chats(k);
+            a.here.s.engine.stop_sending();
+        });
         self.names.remove(k);
         self.looks.remove(k);
         self.changed = true;
@@ -500,27 +595,27 @@ impl App {
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > MAX_CHAT { return oops("That's too long for one message. Split it up."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
-        match self.s.answer(text.into(), to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+        match self.here.s.answer(text.into(), to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
     /// The photo in a message, once all of it is here.
     fn photo(&self, id: &str) -> Option<Vec<u8>> {
         let id = key(id)?;
         let m = self.node().chats().iter().find(|m| m.id() == id)?;
-        self.s.engine.album.whole(&m.author, &id, &m.body)
+        self.here.s.engine.album.whole(&m.author, &id, &m.body)
     }
     fn send_video(&mut self, mp4: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
         let Some(mp4) = film::strip(mp4) else { return oops("That video can't be used. Try another.") };
         if mp4.len() > film::MAX_FILM { return oops("That video is too big to send."); }
-        if self.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+        if self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
-        match self.s.film(&mp4, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+        match self.here.s.film(&mp4, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
     fn send_photo(&mut self, jpeg: &[u8], to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
         let Some(jpeg) = photo::strip(jpeg) else { return oops("That photo can't be used. Try another.") };
         if jpeg.len() > photo::MAX_PHOTO { return oops("That photo is too big to send."); }
-        if self.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+        if self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
         let to = match to { None => None, Some(c) => match key(&c).filter(|k| self.names.contains_key(k)) { None => return oops("You haven't met them."), k => k } };
-        match self.s.photo(&jpeg, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
+        match self.here.s.photo(&jpeg, to, re) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") }
     }
     /// The photo on its own first, so it's there when the place is opened. Returns how many are out of reach.
     fn share_parked(&mut self, to: Option<String>) -> Result<u32, Oops> {
@@ -544,7 +639,7 @@ impl App {
         let text = text.trim();
         if text.is_empty() { return oops("Nothing to send."); }
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
-        if self.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
+        if self.here.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
     }
     /// Both of us saw the same pictures. Their name is theirs to choose, so it mustn't replace anyone.
     fn touched(&mut self, k: Key, name: String) {
@@ -552,7 +647,7 @@ impl App {
         if let Some(n) = self.names.get(&k).cloned() {
             self.together = Some(n);
             // They may have removed us and need our key again.
-            if let Some(ev) = self.s.befriend(k) { self.events(ev); }
+            self.each(|a| if let Some(ev) = a.here.s.befriend(k) { a.events(ev) });
             return;
         }
         if !name.is_empty() && self.meet(&letters(&k), &name, false).is_ok() { self.together = Some(name); self.save(); return; }
@@ -563,8 +658,8 @@ impl App {
         let gone = || oops("That message is gone already.");
         let Some(id) = key(id) else { return gone() };
         let kind = match face { None => 0, Some(f) => match FACES.iter().position(|x| *x == f) { Some(i) => i as u8 + 1, None => return oops("There's no such reaction.") } };
-        if self.s.react(id, kind) { return Ok(()); }
-        match self.s.cheer(id, kind) {
+        if self.here.s.react(id, kind) { return Ok(()); }
+        match self.here.s.cheer(id, kind) {
             Ok(()) => Ok(()),
             Err(NoCheer::Gone) => gone(),
             Err(NoCheer::Old) => oops("Your name in Public has changed since you reacted to this, so it can't be changed any more."),
@@ -582,13 +677,13 @@ impl App {
         let b = Body::Warning { hazard: danger.into(), square: (at.x, at.y), note: note.trim().into(), at: now() };
         // People we've met should know it's us who needs help. Strangers still get no name.
         if everyone && danger == Danger::Help { self.say(b.clone()); }
-        if everyone { let ev = self.s.shout(b); self.events(ev); } else { self.say(b); }
+        if everyone { let ev = self.here.s.shout(b); self.events(ev); } else { self.say(b); }
         Ok(())
     }
     fn item(&self, id: &str) -> Result<Id, Oops> { match key(id).filter(|i| self.node().item(i).is_some()) { Some(i) => Ok(i), None => oops("That's gone already.") } }
     fn back(&mut self, id: &str) -> Result<(), Oops> {
         let id = self.item(id)?;
-        if self.backed.insert(id) { self.say(Body::Support { target: id, at: now() }); }
+        if self.here.backed.insert(id) { self.say(Body::Support { target: id, at: now() }); }
         Ok(())
     }
     fn plan(&mut self, p: NewPlan) -> Result<(), Oops> {
@@ -609,7 +704,7 @@ impl App {
         if !(2..=10).contains(&who.len()) { return oops("Pick 2 to 10 people to hold a piece, you included."); }
         let Some((lock, pieces)) = LockedSpot::lock(spot, (who.len() / 2 + 1) as u8, who.len()) else { return oops("The exact place doesn't work. Try plain words.") };
         let id = self.say(Body::Proposal { what: what.into(), area: area.into(), starts_at: p.starts, reveal_at: p.opens.clamp(t, p.starts), spot: lock });
-        self.s.hand_out(id, who.into_iter().zip(pieces).collect());
+        self.here.s.hand_out(id, who.into_iter().zip(pieces).collect());
         wipe::scrub_stack();
         Ok(())
     }
@@ -626,14 +721,16 @@ impl App {
         let Some(lock) = self.lock.clone() else { return };
         self.save();
         let locked = lock.close(&self.everything());
-        self.s.lock();
-        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new(), HashSet::new());
+        self.each(|a| { a.here.s.lock(); a.here.blank(); });
+        (self.names, self.nearby) = Default::default();
         (self.me, self.asking, self.together, self.looks, self.parked) = (String::new(), vec![], None, HashMap::new(), None);
         self.locked = Some((locked, 0));
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone(), me: self.me.clone(), looks: self.looks.clone(), parked: self.parked.clone() }).expect("serialisable")
+        let r = self.here.keep();
+        postcard::to_stdvec(&Everything { private: r.private, crowd: r.crowd, names: self.names.clone(), nearby: self.nearby.clone(), backed: r.backed, seen: r.seen, quiet: self.here.s.quiet_until(), useless: r.useless, cleared: r.cleared, read: r.read,
+            me: self.me.clone(), looks: self.looks.clone(), parked: self.parked.clone(), name: r.name, since: r.since, others: self.others.iter().map(Room::keep).collect() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Without one, does nothing unless we're to remember.
     fn save(&mut self) {
@@ -654,10 +751,55 @@ impl App {
     fn restore(&mut self, plain: &[u8]) {
         let all = Everything::read(plain).expect("we wrote it");
         self.locked = None;
-        (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless, all.cleared, all.read);
-        (self.me, self.looks, self.parked) = (all.me, all.looks, all.parked);
-        let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
+        (self.names, self.nearby, self.me, self.looks, self.parked) = (all.names, all.nearby, all.me, all.looks, all.parked);
+        self.refill(KeptRoom { private: all.private, crowd: all.crowd, name: all.name, since: all.since, backed: all.backed, seen: all.seen, useless: all.useless, cleared: all.cleared, read: all.read });
+        // `others` is in the same order as when it was written.
+        for (i, r) in all.others.into_iter().enumerate().take(self.others.len()) { self.within(i, |a| a.refill(r)); }
+    }
+    fn refill(&mut self, k: KeptRoom) {
+        let r = &mut self.here;
+        (r.crowd, r.name, r.since, r.backed, r.seen, r.useless, r.cleared, r.read) = (k.crowd, k.name, k.since, k.backed, k.seen, k.useless, k.cleared, k.read);
+        let ev = r.s.unlock(Private::from_bytes(&k.private).expect("we wrote it"));
         self.events(ev);
+    }
+    /// One more crowd, and on to it. The people we've met can reach us there if they're in it too.
+    fn join(&mut self, code: Option<String>, name: &str) -> Result<(), Oops> {
+        let c = find_crowd(code.as_deref())?;
+        if self.rooms().any(|r| r.id() == u32::from_le_bytes(crowd_mark(code.as_deref()))) { return oops("You're already in that crowd."); }
+        if self.others.len() + 1 >= MAX_CROWDS { return oops(format!("You can be in {MAX_CROWDS} crowds at once. Leave one first.")); }
+        let mut s = session(Engine::new(self.node().twin()), &c, self.radio.wifi)?;
+        wipe::scrub_stack();
+        s.attach((self.radio.make)(c.link_key()));
+        self.others.push(std::mem::replace(&mut self.here, Room::new(s, code, tidy_name(name))));
+        self.save();
+        Ok(())
+    }
+    /// On to another crowd we're in. Nothing is sent, and the others stay as they are.
+    fn turn(&mut self, id: u32) -> Result<(), Oops> {
+        if self.here.id() == id { return Ok(()); }
+        let Some(i) = self.others.iter().position(|r| r.id() == id) else { return oops("You're not in that crowd any more.") };
+        self.here.looked = now();
+        std::mem::swap(&mut self.here, &mut self.others[i]);
+        self.changed = true;
+        Ok(())
+    }
+    /// To another crowd in place of this one, with our messages.
+    fn swap(&mut self, code: Option<String>) -> Result<(), Oops> {
+        let c = find_crowd(code.as_deref())?;
+        if self.rooms().any(|r| r.id() == u32::from_le_bytes(crowd_mark(code.as_deref()))) { return oops("You're already in that crowd."); }
+        self.here.s.move_to(c).map_err(|e| Oops::Say { text: e.to_string() })?;
+        (self.here.crowd, self.here.name, self.here.since, self.nearby, self.asking) = (code, String::new(), now(), vec![], vec![]);
+        self.save();
+        Ok(())
+    }
+    /// Out of a crowd, with everything that's in it. Out of the only one means back to the open one.
+    fn leave(&mut self, id: u32) -> Result<(), Oops> {
+        if self.others.is_empty() && self.here.id() == id { return self.swap(None); }
+        if self.here.id() == id { self.others.sort_by_key(|r| r.since); std::mem::swap(&mut self.here, &mut self.others[0]); }
+        let Some(i) = self.others.iter().position(|r| r.id() == id) else { return oops("You're not in that crowd any more.") };
+        self.others.remove(i);
+        self.save();
+        Ok(())
     }
     fn unlock(&mut self, pass: &str) -> Unlocked {
         let Some((v, tries)) = &mut self.locked else { return Unlocked::Open };
@@ -688,8 +830,8 @@ pub enum Resumed { Open { phone: Arc<Phone> }, Wrong { left: u32 }, Wiped, /// I
 /// Come back after the app was closed. Takes a second or two.
 #[uniffi::export]
 pub fn resume(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, antenna: Option<Arc<dyn Antenna>>) -> Resumed { resume_on(keep, pass, watcher, fit(antenna)) }
-pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Radio) -> Resumed { resume_on(keep, pass, watcher, Some(radio.into())) }
-fn resume_on(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<Fit>) -> Resumed {
+pub fn resume_with(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: impl Into<Fit>) -> Resumed { resume_on(keep, pass, watcher, radio.into()) }
+fn resume_on(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Fit) -> Resumed {
     let Some(mut k) = keep.read() else { return Resumed::Wiped };
     // Counted before trying, so that pulling the plug doesn't help.
     k.tries += 1;
@@ -704,24 +846,34 @@ fn resume_on(keep: Keep, pass: String, watcher: Arc<dyn Watcher>, radio: Option<
     let Some(all) = Everything::read(&plain) else { return Resumed::Failed { text: "This was saved by a different version of Crowdhum. Wipe it to start again.".into() } };
     back_up(all.crowd, k.need, watcher, keep, radio, Some(l.lock()), plain)
 }
-fn back_up(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Keep, radio: Option<Fit>, lock: Option<Lock>, plain: Vec<u8>) -> Resumed {
+fn back_up(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Keep, radio: Fit, lock: Option<Lock>, plain: Vec<u8>) -> Resumed {
     match Phone::launch(crowd, need, watcher, Some(keep), radio, Some((lock, plain))) { Ok(phone) => Resumed::Open { phone }, Err(Oops::Say { text }) => Resumed::Failed { text } }
 }
 /// Come back after the app was closed, when there was no passphrase. `Wiped` if there's nothing.
 #[uniffi::export]
 pub fn reopen(keep: Keep, watcher: Arc<dyn Watcher>, antenna: Option<Arc<dyn Antenna>>) -> Resumed { reopen_on(keep, watcher, fit(antenna)) }
-pub fn reopen_with(keep: Keep, watcher: Arc<dyn Watcher>, radio: Radio) -> Resumed { reopen_on(keep, watcher, Some(radio.into())) }
-fn reopen_on(keep: Keep, watcher: Arc<dyn Watcher>, radio: Option<Fit>) -> Resumed {
+pub fn reopen_with(keep: Keep, watcher: Arc<dyn Watcher>, radio: impl Into<Fit>) -> Resumed { reopen_on(keep, watcher, radio.into()) }
+fn reopen_on(keep: Keep, watcher: Arc<dyn Watcher>, radio: Fit) -> Resumed {
     let Some(o) = keep.read_open() else { return Resumed::Wiped };
     let Some(all) = Everything::read(&o.all) else { return Resumed::Failed { text: "What was saved is from a different version of Crowdhum, so it can't be opened.".into() } };
     back_up(all.crowd, o.need, watcher, keep, radio, None, o.all)
 }
 
-/// Makes the radio once we know the crowd.
-struct Fit { wifi: bool, make: Box<dyn FnOnce([u8; 32]) -> Radio + Send> }
-impl From<Radio> for Fit { fn from(r: Radio) -> Self { Fit { wifi: false, make: Box::new(|_| r) } } }
+/// Makes a radio for each crowd we join.
+pub struct Fit { wifi: bool, make: Box<dyn FnMut([u8; 32]) -> Radio + Send> }
+/// Enough for one crowd.
+impl From<Radio> for Fit { fn from(r: Radio) -> Self { let mut r = Some(r); Fit { wifi: false, make: Box::new(move |_| r.take().expect("only one crowd")) } } }
+/// For tests: in the same room as others.
+impl From<bt::pretend::Room> for Fit { fn from(r: bt::pretend::Room) -> Self { Fit { wifi: false, make: Box::new(move |c| r.enter(c)) } } }
 /// `antenna`: for phones where the app itself runs the Bluetooth.
-fn fit(antenna: Option<Arc<dyn Antenna>>) -> Option<Fit> { antenna.map(|a| Fit { wifi: a.wifi(), make: Box::new(move |c| air::radio(c, a)) }) }
+fn fit(antenna: Option<Arc<dyn Antenna>>) -> Fit {
+    let (wifi, mut mast) = (antenna.as_ref().is_some_and(|a| a.wifi()), None);
+    Fit { wifi, make: Box::new(move |c| mast.get_or_insert_with(|| match antenna.clone() { Some(a) => air::mast(a), None => bt::mast() }).tune(c)) }
+}
+/// None: the open one.
+fn find_crowd(code: Option<&str>) -> Result<Crowd, Oops> { match code.map_or_else(|| Some(Crowd::open()), Crowd::join) { Some(c) => Ok(c), None => oops("That crowd code isn't right. Check every letter.") } }
+/// iPhones may not search on Wi-Fi, so people met by Bluetooth are told where we are.
+fn session(e: Engine, c: &Crowd, wifi: bool) -> Result<Session, Oops> { Session::start(e, "/ip4/0.0.0.0/tcp/0".parse().expect("valid"), c, wifi, vec![]).map_err(|e| Oops::Say { text: e.to_string() }) }
 
 type Job = Box<dyn FnOnce(&mut App) + Send>;
 #[derive(uniffi::Object)]
@@ -729,9 +881,9 @@ pub struct Phone { jobs: mpsc::UnboundedSender<Job> }
 
 impl Phone {
     /// `radio` replaces the real Bluetooth in tests.
-    pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Radio) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, Some(radio.into()), None) }
-    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Option<Fit>, back: Option<(Option<Lock>, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
-        let Some(c) = crowd.as_deref().map_or_else(|| Some(Crowd::open()), Crowd::join) else { return oops("That crowd code isn't right. Check every letter.") };
+    pub fn open(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: impl Into<Fit>) -> Result<Arc<Self>, Oops> { Self::launch(crowd, need, watcher, keep, radio.into(), None) }
+    fn launch(crowd: Option<String>, need: u32, watcher: Arc<dyn Watcher>, keep: Option<Keep>, radio: Fit, back: Option<(Option<Lock>, Vec<u8>)>) -> Result<Arc<Self>, Oops> {
+        let c = find_crowd(crowd.as_deref())?;
         let policy = Policy { threshold: need.clamp(2, 10) as usize, ..Policy::default() };
         let (jobs, mut rx) = mpsc::unbounded_channel::<Job>();
         let (tell, started) = wait::channel();
@@ -739,27 +891,31 @@ impl Phone {
         std::thread::Builder::new().name("murmur".into()).stack_size(4 << 20).spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
             rt.block_on(async move {
-                // iPhones may not search on Wi-Fi, so people met by Bluetooth are told where we are.
-                let s = match Session::start(Engine::new(Node::random(policy)), "/ip4/0.0.0.0/tcp/0".parse().expect("valid"), &c, radio.as_ref().is_some_and(|r| r.wifi), vec![]) {
-                    Ok(s) => s,
-                    Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
-                };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), looks: HashMap::new(), parked: None, nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
-                let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
+                let kept = back.as_ref().and_then(|(_, p)| Everything::read(p));
+                let quiet = kept.as_ref().and_then(|k| k.quiet).filter(|t| *t > now());
+                let mut crowds = vec![(crowd, c)];
+                for o in kept.into_iter().flat_map(|k| k.others) { if let Ok(c) = find_crowd(o.crowd.as_deref()) { crowds.push((o.crowd, c)); } }
+                let rooms: Result<Vec<Room>, Oops> = crowds.iter().map(|(code, c)| Ok(Room::new(session(Engine::new(Node::random(policy)), c, radio.wifi)?, code.clone(), String::new()))).collect();
+                let mut rooms = match rooms { Ok(r) => r.into_iter(), Err(Oops::Say { text }) => { let _ = tell.send(Err(text)); return; } };
+                let mut a = App { here: rooms.next().expect("at least one"), others: rooms.collect(), aside: None, radio, watcher, names: HashMap::new(), looks: HashMap::new(), parked: None, nearby: vec![], me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
+                // In the first crowd we're somebody, in the others the same one.
                 if let Some((l, plain)) = back { a.remember = l.is_none(); a.lock = l; a.restore(&plain); drop(plain); wipe::scrub_stack(); }
-                match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
+                for (i, (_, c)) in crowds.iter().enumerate() { let r = (a.radio.make)(c.link_key()); if i == 0 { a.here.s.attach(r) } else { a.others[i - 1].s.attach(r) } }
                 // Before anything else runs, so not a single signal goes out.
                 if let Some(t) = quiet {
-                    if let Err(e) = a.s.stay_quiet(t) { let _ = tell.send(Err(e.to_string())); return; }
+                    for r in std::iter::once(&mut a.here).chain(&mut a.others) { if let Err(e) = r.s.stay_quiet(t) { let _ = tell.send(Err(e.to_string())); return; } }
                 }
                 let _ = tell.send(Ok(()));
                 a.tell();
                 while !a.over {
                     tokio::select! {
-                        us = a.s.step() => for u in us { a.update(u); },
+                        // Whichever crowd has something first. Waiting can be broken off at any moment without losing anything.
+                        (us, i) = async { let (us, i, _) = futures::future::select_all(std::iter::once(&mut a.here).chain(&mut a.others).map(|r| Box::pin(r.s.step()))).await; (us, i) } =>
+                            if i == 0 { for u in us { a.update(u); } } else { a.within(i - 1, |a| for u in us { a.update(u); }) },
                         j = rx.recv() => match j { Some(j) => j(&mut a), None => break },
                     }
                     if !a.over {
+                        if a.locked.is_none() { a.share_keys(); }
                         a.tell();
                         if a.saved.elapsed() > if a.changed { SAVE_SOON } else { SAVE_ANYWAY } { a.save(); }
                     }
@@ -773,8 +929,11 @@ impl Phone {
     /// `burn`, with a chosen quiet time.
     pub fn burn_for(&self, quiet: Option<Duration>) -> Result<u32, Oops> {
         self.act(move |a| {
-            a.names.clear(); a.looks.clear(); a.parked = None; a.nearby.clear(); a.backed.clear(); a.seen.clear(); a.useless.clear(); a.cleared.clear(); a.read.clear(); a.me.clear(); a.asking.clear(); a.together = None;
-            let done = a.s.burn(quiet).map(|n| n as u32).map_err(|e| Oops::Say { text: e.to_string() });
+            a.names.clear(); a.looks.clear(); a.parked = None; a.nearby.clear(); a.me.clear(); a.asking.clear(); a.together = None;
+            let mut done = Ok(0);
+            a.each(|a| { a.here.empty(); match (a.here.s.burn(quiet), &mut done) { (Ok(n), Ok(all)) => *all += n as u32, (Err(e), d) => *d = oops(e.to_string()), _ => {} } });
+            // Each crowd heard it from the old us. The new one is the same everywhere.
+            for r in &mut a.others { r.s.engine.node = a.here.s.engine.node.twin(); }
             // Straight away: the file still holds the old identity.
             a.save();
             wipe::scrub_stack();
@@ -788,7 +947,7 @@ impl Phone {
     }
     /// `act`, for things that go out to others.
     fn send<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> Result<T, Oops> + Send + 'static) -> Result<T, Oops> {
-        self.act(|a| match a.s.hushed() { Some(t) => oops(t), None => f(a) })
+        self.act(|a| match a.here.s.hushed() { Some(t) => oops(t), None => f(a) })
     }
     /// For things that need everything unlocked.
     fn act<T: Send + 'static>(&self, f: impl FnOnce(&mut App) -> Result<T, Oops> + Send + 'static) -> Result<T, Oops> {
@@ -812,7 +971,7 @@ impl Phone {
     pub fn save(&self) { self.run(|a| a.save()); }
     /// Show our contact code on screens next to us, now and for two minutes.
     /// Returns how many are connected right now.
-    pub fn show_code(&self) -> Result<u32, Oops> { self.send(|a| { a.s.hello(); Ok(a.s.peer_count() as u32) }) }
+    pub fn show_code(&self) -> Result<u32, Oops> { self.send(|a| { a.here.s.hello(); Ok(a.here.s.peer_count() as u32) }) }
     /// Trust someone. Only after checking their code face to face.
     pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| { a.meet(&code, &name, false)?; a.save(); Ok(()) }) }
     /// The same person with a new code, as after a restart. Replaces the one we know by that name.
@@ -841,8 +1000,9 @@ impl Phone {
     pub fn my_qr(&self) -> Result<String, Oops> {
         self.act(|a| {
             let secret: [u8; 16] = rand::random();
-            a.s.engine.offer(secret, now() + TICKET);
-            let ticket = [&secret[..], &crowd_mark(a.crowd.as_deref())].concat();
+            // They may ask in any crowd we share.
+            a.each(|a| a.here.s.engine.offer(secret, now() + TICKET));
+            let ticket = a.rooms().fold(secret.to_vec(), |mut t, r| { t.extend(crowd_mark(r.crowd.as_deref())); t });
             Ok(format!("MURMUR:MET2:{}:{}:{}", letters(&a.node().key()), letters(&ticket), letters(a.me.as_bytes())))
         })
     }
@@ -852,8 +1012,13 @@ impl Phone {
         self.act(move |a| {
             a.meet(&code, &name, again)?;
             let done = match ticket.as_deref().and_then(read_ticket) {
-                Some((_, mark)) if mark != crowd_mark(a.crowd.as_deref()) => Added::Elsewhere,
-                Some((secret, _)) if back && a.s.hushed().is_none() => { if let Some(k) = key(&code) { let me = a.me.clone(); a.s.ask(k, secret, me); } Added::Asked }
+                Some((_, marks)) if !a.rooms().any(|r| marks.contains(&crowd_mark(r.crowd.as_deref()))) => Added::Elsewhere,
+                Some((secret, marks)) if back && a.here.s.hushed().is_none() => {
+                    let (k, me, mut asked) = (key(&code), a.me.clone(), false);
+                    // In one of them is enough.
+                    a.each(|a| if let Some(k) = k.filter(|_| !asked && marks.contains(&crowd_mark(a.here.crowd.as_deref()))) { a.here.s.ask(k, secret, me.clone()); asked = true; });
+                    Added::Asked
+                }
                 _ => Added::ScanBack,
             };
             a.save();
@@ -865,38 +1030,41 @@ impl Phone {
     pub fn touch(&self, on: bool) -> Result<(), Oops> {
         self.act(move |a| {
             a.together = None;
-            if !on { a.s.touch(None); return Ok(()); }
-            if let Some(t) = a.s.hushed() { return oops(t); }
+            if !on { a.each(|a| a.here.s.touch(None)); return Ok(()); }
+            if let Some(t) = a.here.s.hushed() { return oops(t); }
             let me = a.me.clone();
-            a.s.touch(Some(me));
+            a.each(|a| a.here.s.touch(Some(me.clone())));
             Ok(())
         })
     }
     /// The pictures on both screens are the same, or not. Once both of us say they are, we've met.
     /// Only then do they hear our name.
-    pub fn same(&self, id: u32, same: bool) -> Result<(), Oops> { self.send(move |a| { if let Some((k, n)) = a.s.same(id, same) { a.touched(k, n); } Ok(()) }) }
+    pub fn same(&self, id: u32, same: bool) -> Result<(), Oops> { self.send(move |a| { let mut who = None; a.each(|a| if a.here.s.touched().iter().any(|f| f.link == id) { who = a.here.s.same(id, same); }); if let Some((k, n)) = who { a.touched(k, n); } Ok(()) }) }
     /// Someone in `Snapshot::asking` isn't who they say, or isn't wanted. They aren't told.
     pub fn turn_down(&self, code: String) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.asking.retain(|x| x.0 != k); } Ok(()) }) }
     /// Ask someone we've met whether we may find them. Once they say yes, see `Snapshot::seeking`.
     pub fn find(&self, code: String) -> Result<(), Oops> {
         self.send(move |a| {
             let Some(k) = key(&code).filter(|k| a.names.contains_key(k)) else { return oops("You haven't met them yet.") };
-            if !a.node().reachable(&k, now()) { return oops(format!("{} can't be reached right now. Walk around a little and try again.", a.who(&k))); }
-            a.s.seek(k);
+            let t = now();
+            if !a.rooms().any(|r| r.s.engine.node.reachable(&k, t)) { return oops(format!("{} can't be reached right now. Walk around a little and try again.", a.who(&k))); }
+            // In one crowd where they are, this one if possible.
+            let mut asked = false;
+            a.each(|a| if !asked && a.node().reachable(&k, t) { a.here.s.seek(k); asked = true; } else { a.here.s.seek_stop(); });
             Ok(())
         })
     }
-    pub fn stop_finding(&self) -> Result<(), Oops> { self.act(|a| { a.s.seek_stop(); Ok(()) }) }
+    pub fn stop_finding(&self) -> Result<(), Oops> { self.act(|a| { a.each(|a| a.here.s.seek_stop()); Ok(()) }) }
     /// Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
     /// It's sealed for them alone, and never kept or sent otherwise.
     pub fn here(&self, place: Place, off: f64) -> Result<(), Oops> {
         self.act(move |a| {
-            if place.lat.abs() <= 90.0 && place.lon.abs() <= 180.0 { a.s.seek_here(Fix { lat: (place.lat * 1e5).round() as i32, lon: (place.lon * 1e5).round() as i32, off: off.clamp(0.0, 9999.0) as u16, at: now() }); }
+            if place.lat.abs() <= 90.0 && place.lon.abs() <= 180.0 { let f = Fix { lat: (place.lat * 1e5).round() as i32, lon: (place.lon * 1e5).round() as i32, off: off.clamp(0.0, 9999.0) as u16, at: now() }; a.each(|a| a.here.s.seek_here(f)); }
             Ok(())
         })
     }
     /// May they find us? Also to stop it later.
-    pub fn let_find(&self, code: String, yes: bool) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.s.seek_answer(&k, yes); } Ok(()) }) }
+    pub fn let_find(&self, code: String, yes: bool) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.each(|a| a.here.s.seek_answer(&k, yes)); } Ok(()) }) }
     /// Stop trusting someone, and erase the messages between us. They aren't told.
     pub fn remove(&self, code: String) -> Result<(), Oops> {
         self.act(move |a| match key(&code).filter(|k| a.names.contains_key(k)) { Some(k) => { a.remove(&k); a.save(); Ok(()) } None => oops("You haven't met them.") })
@@ -940,17 +1108,17 @@ impl Phone {
     /// React to a message with one of `faces`, in place of what we had. None takes it back. Goes to whoever the message was for.
     pub fn react(&self, id: String, face: Option<String>) -> Result<(), Oops> { self.send(move |a| a.react(&id, face)) }
     /// Stop showing public messages from whoever wrote this one.
-    pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
+    pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.here.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
     /// `everyone`: also to strangers in range, and not signed.
     pub fn warn(&self, danger: Danger, at: Square, note: String, everyone: bool) -> Result<(), Oops> { self.send(move |a| a.warn(danger, at, &note, everyone)) }
     /// Take a warning off our own screen. Others keep theirs.
     pub fn clear(&self, id: String) -> Result<(), Oops> {
-        self.act(move |a| { let id = a.item(&id)?; let sure = a.node().is_confirmed(&id); a.cleared.insert((id, sure)); a.changed = true; Ok(()) })
+        self.act(move |a| { let id = a.item(&id)?; let sure = a.node().is_confirmed(&id); a.here.cleared.insert((id, sure)); a.changed = true; Ok(()) })
     }
     pub fn back(&self, id: String) -> Result<(), Oops> { self.send(move |a| a.back(&id)) }
     pub fn plan(&self, p: NewPlan) -> Result<(), Oops> { self.send(move |a| a.plan(p)) }
     /// Wipe our piece of a plan's meeting place.
-    pub fn refuse(&self, id: String) -> Result<(), Oops> { self.act(move |a| { let id = a.item(&id)?; a.s.engine.node.withhold(&id); Ok(()) }) }
+    pub fn refuse(&self, id: String) -> Result<(), Oops> { self.act(move |a| { let id = a.item(&id)?; a.here.s.engine.node.withhold(&id); Ok(()) }) }
     pub fn set_passphrase(&self, pass: String) -> Result<(), Oops> {
         if pass.chars().count() < MIN_PASSPHRASE { return oops(format!("Use at least {MIN_PASSPHRASE} letters. A few random words is best.")); }
         let lock = Lock::new(&pass);
@@ -962,26 +1130,31 @@ impl Phone {
     /// about 20 minutes first, so the old and new are hard to link.
     /// Returns how many nearby were told to stop trusting the old one.
     pub fn burn(&self, quiet: bool) -> Result<u32, Oops> { self.burn_for(quiet.then(quiet_time)) }
-    /// Go to another crowd without closing the app. The people we've met and their messages come along,
+    /// Go to another crowd in place of this one. The people we've met and their messages come along,
     /// but they can only reach us once they're there too. `crowd`: None for the open one.
-    pub fn move_to(&self, crowd: Option<String>) -> Result<(), Oops> {
-        self.send(move |a| {
-            let Some(c) = crowd.as_deref().map_or_else(|| Some(Crowd::open()), Crowd::join) else { return oops("That crowd code isn't right. Check every letter.") };
-            if crowd.as_deref().map(crowd::tidy) == a.crowd.as_deref().map(crowd::tidy) { return oops("You're already in that crowd."); }
-            a.s.move_to(c).map_err(|e| Oops::Say { text: e.to_string() })?;
-            (a.crowd, a.nearby, a.asking) = (crowd, vec![], vec![]);
-            a.save();
-            Ok(())
-        })
+    pub fn move_to(&self, crowd: Option<String>) -> Result<(), Oops> { self.send(move |a| a.swap(crowd)) }
+    /// Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
+    /// the same signals in several crowds tell whoever is in two of them that it's the same phone.
+    pub fn join_crowd(&self, crowd: Option<String>, name: String) -> Result<(), Oops> { self.send(move |a| a.join(crowd, &name)) }
+    /// Show another of `Snapshot::crowds`. From then on that's where everything goes.
+    pub fn show_crowd(&self, id: u32) -> Result<(), Oops> { self.act(move |a| a.turn(id)) }
+    /// Leave a crowd, and erase what was said in it. If it's the only one, it's back to the open crowd, and our messages come along.
+    pub fn leave_crowd(&self, id: u32) -> Result<(), Oops> { self.send(move |a| a.leave(id)) }
+    /// Leave all crowds but the one on screen. For high-risk mode.
+    pub fn only_here(&self) -> Result<(), Oops> { self.act(|a| { a.others.clear(); a.save(); Ok(()) }) }
+    /// What to call the crowd on screen. Others see it only if we invite them.
+    pub fn name_crowd(&self, name: String) -> Result<(), Oops> {
+        if name.trim().len() > MAX_NAME { return oops("That name is too long."); }
+        self.act(move |a| { a.here.name = tidy_name(&name); a.save(); Ok(()) })
     }
     /// End the quiet time early.
-    pub fn come_back(&self) -> Result<(), Oops> { self.act(|a| a.s.come_back().map_err(|e| Oops::Say { text: e.to_string() })) }
+    pub fn come_back(&self) -> Result<(), Oops> { self.act(|a| { let mut done = Ok(()); a.each(|a| if let Err(e) = a.here.s.come_back() { done = oops(e.to_string()); }); done }) }
     /// Erase everything and stop. Close the app afterwards.
     pub fn wipe(&self) { self.run(|a| a.over = true); }
     /// Call when the app is back on screen.
-    pub fn resumed(&self) { self.run(|a| a.s.resumed()); }
+    pub fn resumed(&self) { self.run(|a| a.each(|a| a.here.s.resumed())); }
     /// How Bluetooth is doing; the answer arrives as a note.
-    pub fn status(&self) { self.run(|a| a.s.bluetooth_status()); }
+    pub fn status(&self) { self.run(|a| a.here.s.bluetooth_status()); }
 }
 
 #[cfg(test)]

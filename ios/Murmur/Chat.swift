@@ -108,6 +108,15 @@ struct Chat: View {
                 Label(model.now.crowd == nil ? "Anyone nearby can read and write here" : "Anyone in your crowd can read and write here", systemImage: "globe")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 8)
             }
+            // They aren't in this crowd right now, but in another one of ours.
+            if let p = person, let c = model.now.crowds.first(where: { $0.id == p.elsewhere }) {
+                HStack {
+                    Text("\(p.name) is in \(c.name) now").font(.footnote.weight(.semibold)).foregroundStyle(Color.amber)
+                    Spacer()
+                    Button("Write there") { Task { await model.show(c, person: p.code) } }.font(.footnote.bold()).foregroundStyle(Color.sky).frame(minHeight: 44)
+                }
+                .padding(.horizontal, 20)
+            }
             if let l = answered {
                 HStack(spacing: 8) {
                     Quoted(q: Quote(from: l.from, mine: l.mine, text: l.photo.map { $0.video ? "Video" : "Photo" } ?? l.text), ink: .paper, name: .sky)
@@ -158,6 +167,7 @@ struct Chat: View {
             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, typing ? 8 : 22)
         }
         .background(Color.ink)
+        .onAppear { if let c = model.calling { model.calling = nil; if model.now.contacts.contains(where: { $0.code == c }) { to = .one(c) } } }
         .onChange(of: model.nearby, initial: true) { _, on in if on, !model.highRisk { to = .anyone } }
         .onChange(of: looking, initial: true) { _, l in if let l { Task { await model.read(l) } } }
         .onChange(of: typing) { _, on in model.typing = on }

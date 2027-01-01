@@ -11,7 +11,7 @@ required-features = ["terminal"]
 [features]
 default = ["terminal"]
 # The command-line app. Phones have their own screens and leave this out.
-terminal = ["dep:crossterm", "dep:futures", "dep:unicode-width", "dep:qrcode", "dep:signal-hook"]
+terminal = ["dep:crossterm", "dep:unicode-width", "dep:qrcode", "dep:signal-hook"]
 
 [dependencies]
 data-encoding = "2.12.0"
@@ -29,7 +29,7 @@ if-addrs = "0.16.0"
 socket2 = { version = "0.6.7", features = ["all"] }
 postcard = { version = "1", features = ["use-std"] }
 crossterm = { version = "0.29.0", features = ["event-stream"], optional = true }
-futures = { version = "0.3.34", optional = true }
+futures = "0.3.34"
 unicode-width = { version = "0.2.3", optional = true }
 qrcode = { version = "0.14", default-features = false, optional = true }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }

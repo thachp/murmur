@@ -712,10 +712,10 @@ internal interface UniffiCallbackInterfaceWatcherMethod0 : com.sun.jna.Callback 
     fun callback(`uniffiHandle`: Long,`now`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceWatcherMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`why`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`why`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceWatcherMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceWatcherMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -724,18 +724,12 @@ internal interface UniffiCallbackInterfaceWatcherMethod4 : com.sun.jna.Callback 
     fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`airs`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceAntennaMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceAntennaMethod4 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceCallMethod0 : com.sun.jna.Callback {
@@ -778,32 +772,26 @@ internal open class UniffiVTableCallbackInterfaceWatcher(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "ready", "moved", "power", "near", "wifi")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "tuned", "near", "wifi")
 internal open class UniffiVTableCallbackInterfaceAntenna(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `ready`: UniffiCallbackInterfaceAntennaMethod0? = null,
-    @JvmField internal var `moved`: UniffiCallbackInterfaceAntennaMethod1? = null,
-    @JvmField internal var `power`: UniffiCallbackInterfaceAntennaMethod2? = null,
-    @JvmField internal var `near`: UniffiCallbackInterfaceAntennaMethod3? = null,
-    @JvmField internal var `wifi`: UniffiCallbackInterfaceAntennaMethod4? = null,
+    @JvmField internal var `tuned`: UniffiCallbackInterfaceAntennaMethod0? = null,
+    @JvmField internal var `near`: UniffiCallbackInterfaceAntennaMethod1? = null,
+    @JvmField internal var `wifi`: UniffiCallbackInterfaceAntennaMethod2? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `ready`: UniffiCallbackInterfaceAntennaMethod0? = null,
-        `moved`: UniffiCallbackInterfaceAntennaMethod1? = null,
-        `power`: UniffiCallbackInterfaceAntennaMethod2? = null,
-        `near`: UniffiCallbackInterfaceAntennaMethod3? = null,
-        `wifi`: UniffiCallbackInterfaceAntennaMethod4? = null,
-    ): UniffiVTableCallbackInterfaceAntenna(`uniffiFree`,`uniffiClone`,`ready`,`moved`,`power`,`near`,`wifi`,), Structure.ByValue
+        `tuned`: UniffiCallbackInterfaceAntennaMethod0? = null,
+        `near`: UniffiCallbackInterfaceAntennaMethod1? = null,
+        `wifi`: UniffiCallbackInterfaceAntennaMethod2? = null,
+    ): UniffiVTableCallbackInterfaceAntenna(`uniffiFree`,`uniffiClone`,`tuned`,`near`,`wifi`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAntenna) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
-        `ready` = other.`ready`
-        `moved` = other.`moved`
-        `power` = other.`power`
+        `tuned` = other.`tuned`
         `near` = other.`near`
         `wifi` = other.`wifi`
     }
@@ -889,6 +877,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_video_seconds(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_run_call(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_map_bounds(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_map_place(
@@ -919,7 +909,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_join_crowd(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_keep_parked(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_leave_crowd(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_let_find(
     ): Int
@@ -934,6 +928,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_move_to(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_my_qr(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_name_crowd(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_only_here(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_park(
     ): Int
@@ -975,6 +973,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_show_code(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_show_crowd(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_status(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_stop_finding(
@@ -1003,19 +1003,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_air_alone(
     ): Int
-    external fun uniffi_murmur_phone_checksum_method_air_called(
-    ): Int
     external fun uniffi_murmur_phone_checksum_method_air_names(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_air_read(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_air_written(
     ): Int
-    external fun uniffi_murmur_phone_checksum_method_antenna_ready(
-    ): Int
-    external fun uniffi_murmur_phone_checksum_method_antenna_moved(
-    ): Int
-    external fun uniffi_murmur_phone_checksum_method_antenna_power(
+    external fun uniffi_murmur_phone_checksum_method_antenna_tuned(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_antenna_near(
     ): Int
@@ -1089,7 +1083,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_join_crowd(`ptr`: Long,`crowd`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_keep_parked(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_leave_crowd(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_let_find(`ptr`: Long,`code`: RustBuffer.ByValue,`yes`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1105,6 +1103,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_my_qr(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_method_phone_name_crowd(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_only_here(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_park(`ptr`: Long,`place`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`photo`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_parked_photo(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1145,6 +1147,8 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_murmur_phone_fn_method_phone_show_code(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_murmur_phone_fn_method_phone_show_crowd(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_stop_finding(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1169,9 +1173,9 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_watcher_changed(`ptr`: Long,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_murmur_phone_fn_method_watcher_buzz(`ptr`: Long,`why`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_murmur_phone_fn_method_watcher_buzz(`ptr`: Long,`why`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_murmur_phone_fn_method_watcher_message(`ptr`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_murmur_phone_fn_method_watcher_message(`ptr`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_watcher_sought(`ptr`: Long,`from`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1183,8 +1187,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_air_alone(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_murmur_phone_fn_method_air_called(`ptr`: Long,`call`: Long,`size`: Int,uniffi_out_err: Pointer, 
-    ): Int
     external fun uniffi_murmur_phone_fn_method_air_names(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_method_air_read(`ptr`: Long,`client`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1197,11 +1199,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_init_callback_vtable_antenna(`vtable`: UniffiVTableCallbackInterfaceAntenna,
     ): Unit
-    external fun uniffi_murmur_phone_fn_method_antenna_ready(`ptr`: Long,`air`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_murmur_phone_fn_method_antenna_moved(`ptr`: Long,`air`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_murmur_phone_fn_method_antenna_power(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_murmur_phone_fn_method_antenna_tuned(`ptr`: Long,`airs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_antenna_near(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1241,7 +1239,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_murmur_phone_fn_method_voice_text(`ptr`: Long,`sound`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_murmur_phone_fn_func_crowd_qr(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_murmur_phone_fn_func_crowd_qr(`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_faces(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1270,6 +1268,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_func_split_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_video_seconds(uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_murmur_phone_fn_func_run_call(`airs`: RustBuffer.ByValue,`lines`: RustBuffer.ByValue,`size`: Int,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_murmur_phone_fn_func_map_bounds(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1404,7 +1404,7 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_murmur_phone_checksum_func_crowd_qr() and 0xFFFF) != 19936) {
+    if ((lib.uniffi_murmur_phone_checksum_func_crowd_qr() and 0xFFFF) != 54783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_faces() and 0xFFFF) != 31284) {
@@ -1447,6 +1447,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_video_seconds() and 0xFFFF) != 44232) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_func_run_call() and 0xFFFF) != 60073) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_func_map_bounds() and 0xFFFF) != 13070) {
@@ -1494,7 +1497,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide() and 0xFFFF) != 20933) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_join_crowd() and 0xFFFF) != 47345) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_keep_parked() and 0xFFFF) != 48518) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_leave_crowd() and 0xFFFF) != 56640) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_let_find() and 0xFFFF) != 7284) {
@@ -1512,10 +1521,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_meet_scanned() and 0xFFFF) != 27830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_phone_move_to() and 0xFFFF) != 28568) {
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_move_to() and 0xFFFF) != 6453) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_my_qr() and 0xFFFF) != 59358) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_name_crowd() and 0xFFFF) != 6314) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_only_here() and 0xFFFF) != 18390) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_park() and 0xFFFF) != 51787) {
@@ -1578,6 +1593,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_show_code() and 0xFFFF) != 65224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_show_crowd() and 0xFFFF) != 9844) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_status() and 0xFFFF) != 22088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1605,10 +1623,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_watcher_changed() and 0xFFFF) != 19445) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_watcher_buzz() and 0xFFFF) != 41642) {
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_buzz() and 0xFFFF) != 47085) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_watcher_message() and 0xFFFF) != 8248) {
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_message() and 0xFFFF) != 61012) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_watcher_sought() and 0xFFFF) != 18885) {
@@ -1620,9 +1638,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_air_alone() and 0xFFFF) != 19081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_air_called() and 0xFFFF) != 55567) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_murmur_phone_checksum_method_air_names() and 0xFFFF) != 25303) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1632,19 +1647,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_air_written() and 0xFFFF) != 18935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_ready() and 0xFFFF) != 60239) {
+    if ((lib.uniffi_murmur_phone_checksum_method_antenna_tuned() and 0xFFFF) != 54153) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_moved() and 0xFFFF) != 8008) {
+    if ((lib.uniffi_murmur_phone_checksum_method_antenna_near() and 0xFFFF) != 36552) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_power() and 0xFFFF) != 60917) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_near() and 0xFFFF) != 28241) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_murmur_phone_checksum_method_antenna_wifi() and 0xFFFF) != 48897) {
+    if ((lib.uniffi_murmur_phone_checksum_method_antenna_wifi() and 0xFFFF) != 31936) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_call_write() and 0xFFFF) != 15642) {
@@ -2228,19 +2237,15 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 //
 
 
+/**
+ * One of the crowds we're in.
+ */
 public interface AirInterface {
     
     /**
      * Nobody is linked, so look harder.
      */
     fun `alone`(): kotlin.Boolean
-    
-    /**
-     * Run a call we made until it ends; needs a thread of its own. `size` is the
-     * most a chunk can hold. Hang up afterwards, and leave that device alone for
-     * the returned number of seconds.
-     */
-    fun `called`(`call`: Call, `size`: kotlin.UInt): kotlin.UInt
     
     fun `names`(): Names
     
@@ -2257,6 +2262,9 @@ public interface AirInterface {
     companion object
 }
 
+/**
+ * One of the crowds we're in.
+ */
 open class Air: Disposable, AutoCloseable, AirInterface
 {
 
@@ -2373,26 +2381,6 @@ open class Air: Disposable, AutoCloseable, AirInterface
     UniffiLib.uniffi_murmur_phone_fn_method_air_alone(
         it,
         _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Run a call we made until it ends; needs a thread of its own. `size` is the
-     * most a chunk can hold. Hang up afterwards, and leave that device alone for
-     * the returned number of seconds.
-     */override fun `called`(`call`: Call, `size`: kotlin.UInt): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_murmur_phone_fn_method_air_called(
-        it,
-        
-        FfiConverterTypeCall.lower(`call`),
-        FfiConverterUInt.lower(`size`),_status)
 }
     }
     )
@@ -2586,19 +2574,9 @@ public object FfiConverterTypeAir: FfiConverter<Air, Long> {
 public interface Antenna {
     
     /**
-     * Once, before anything else.
+     * From now on be found in these crowds and look for others in them, all at once. None: be silent.
      */
-    fun `ready`(`air`: Air)
-    
-    /**
-     * From now on use the names of this one, as we're in another crowd.
-     */
-    fun `moved`(`air`: Air)
-    
-    /**
-     * Be found and look for others, or stop both.
-     */
-    fun `power`(`on`: kotlin.Boolean)
+    fun `tuned`(`airs`: List<Air>)
     
     /**
      * Look harder, and only call those close by: another phone is being held next to this one. Or no longer.
@@ -2724,47 +2702,15 @@ open class AntennaImpl: Disposable, AutoCloseable, Antenna
 
     
     /**
-     * Once, before anything else.
-     */override fun `ready`(`air`: Air)
+     * From now on be found in these crowds and look for others in them, all at once. None: be silent.
+     */override fun `tuned`(`airs`: List<Air>)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_murmur_phone_fn_method_antenna_ready(
+    UniffiLib.uniffi_murmur_phone_fn_method_antenna_tuned(
         it,
         
-        FfiConverterTypeAir.lower(`air`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * From now on use the names of this one, as we're in another crowd.
-     */override fun `moved`(`air`: Air)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_murmur_phone_fn_method_antenna_moved(
-        it,
-        
-        FfiConverterTypeAir.lower(`air`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Be found and look for others, or stop both.
-     */override fun `power`(`on`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_murmur_phone_fn_method_antenna_power(
-        it,
-        
-        FfiConverterBoolean.lower(`on`),_status)
+        FfiConverterSequenceTypeAir.lower(`airs`),_status)
 }
     }
     
@@ -2820,43 +2766,19 @@ open class AntennaImpl: Disposable, AutoCloseable, Antenna
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceAntenna {
-    internal object `ready`: UniffiCallbackInterfaceAntennaMethod0 {
-        override fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `tuned`: UniffiCallbackInterfaceAntennaMethod0 {
+        override fun callback(`uniffiHandle`: Long,`airs`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
             val makeCall = { ->
-                uniffiObj.`ready`(
-                    FfiConverterTypeAir.lift(`air`),
+                uniffiObj.`tuned`(
+                    FfiConverterSequenceTypeAir.lift(`airs`),
                 )
             }
             val writeReturn = { _: Unit -> Unit }
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `moved`: UniffiCallbackInterfaceAntennaMethod1 {
-        override fun callback(`uniffiHandle`: Long,`air`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`moved`(
-                    FfiConverterTypeAir.lift(`air`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-    internal object `power`: UniffiCallbackInterfaceAntennaMethod2 {
-        override fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`power`(
-                    FfiConverterBoolean.lift(`on`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-    internal object `near`: UniffiCallbackInterfaceAntennaMethod3 {
+    internal object `near`: UniffiCallbackInterfaceAntennaMethod1 {
         override fun callback(`uniffiHandle`: Long,`on`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -2868,7 +2790,7 @@ internal object uniffiCallbackInterfaceAntenna {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `wifi`: UniffiCallbackInterfaceAntennaMethod4 {
+    internal object `wifi`: UniffiCallbackInterfaceAntennaMethod2 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAntenna.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -2895,9 +2817,7 @@ internal object uniffiCallbackInterfaceAntenna {
     internal var vtable = UniffiVTableCallbackInterfaceAntenna.UniffiByValue(
         uniffiFree,
         uniffiClone,
-        `ready`,
-        `moved`,
-        `power`,
+        `tuned`,
         `near`,
         `wifi`,
     )
@@ -3044,7 +2964,7 @@ public object FfiConverterTypeAntenna: FfiConverter<Antenna, Long> {
 
 
 /**
- * One connection the app made to another device. May take its time.
+ * One crowd on a connection the app made to another device. May take its time.
  */
 public interface Call {
     
@@ -3064,7 +2984,7 @@ public interface Call {
 }
 
 /**
- * One connection the app made to another device. May take its time.
+ * One crowd on a connection the app made to another device. May take its time.
  */
 open class CallImpl: Disposable, AutoCloseable, Call
 {
@@ -3820,9 +3740,20 @@ public interface PhoneInterface {
     fun `hide`(`id`: kotlin.String)
     
     /**
+     * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
+     * the same signals in several crowds tell whoever is in two of them that it's the same phone.
+     */
+    fun `joinCrowd`(`crowd`: kotlin.String?, `name`: kotlin.String)
+    
+    /**
      * Keep the spot in this message as ours.
      */
     fun `keepParked`(`id`: kotlin.String)
+    
+    /**
+     * Leave a crowd, and erase what was said in it. If it's the only one, it's back to the open crowd, and our messages come along.
+     */
+    fun `leaveCrowd`(`id`: kotlin.UInt)
     
     /**
      * May they find us? Also to stop it later.
@@ -3848,7 +3779,7 @@ public interface PhoneInterface {
     fun `meetScanned`(`code`: kotlin.String, `name`: kotlin.String, `again`: kotlin.Boolean, `ticket`: kotlin.String?, `back`: kotlin.Boolean): Added
     
     /**
-     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * Go to another crowd in place of this one. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
     fun `moveTo`(`crowd`: kotlin.String?)
@@ -3858,6 +3789,16 @@ public interface PhoneInterface {
      * Good for half an hour; make a new one now and then. In high-risk mode use `person_qr`.
      */
     fun `myQr`(): kotlin.String
+    
+    /**
+     * What to call the crowd on screen. Others see it only if we invite them.
+     */
+    fun `nameCrowd`(`name`: kotlin.String)
+    
+    /**
+     * Leave all crowds but the one on screen. For high-risk mode.
+     */
+    fun `onlyHere`()
     
     /**
      * Remember where we parked, in place of the spot before. Stays on this phone.
@@ -3956,6 +3897,11 @@ public interface PhoneInterface {
      * Returns how many are connected right now.
      */
     fun `showCode`(): kotlin.UInt
+    
+    /**
+     * Show another of `Snapshot::crowds`. From then on that's where everything goes.
+     */
+    fun `showCrowd`(`id`: kotlin.UInt)
     
     /**
      * How Bluetooth is doing; the answer arrives as a note.
@@ -4244,6 +4190,25 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
+     * the same signals in several crowds tell whoever is in two of them that it's the same phone.
+     */
+    @Throws(Oops::class)override fun `joinCrowd`(`crowd`: kotlin.String?, `name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_join_crowd(
+        it,
+        
+        FfiConverterOptionalString.lower(`crowd`),
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Keep the spot in this message as ours.
      */
     @Throws(Oops::class)override fun `keepParked`(`id`: kotlin.String)
@@ -4254,6 +4219,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         it,
         
         FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Leave a crowd, and erase what was said in it. If it's the only one, it's back to the open crowd, and our messages come along.
+     */
+    @Throws(Oops::class)override fun `leaveCrowd`(`id`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_leave_crowd(
+        it,
+        
+        FfiConverterUInt.lower(`id`),_status)
 }
     }
     
@@ -4351,7 +4333,7 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
-     * Go to another crowd without closing the app. The people we've met and their messages come along,
+     * Go to another crowd in place of this one. The people we've met and their messages come along,
      * but they can only reach us once they're there too. `crowd`: None for the open one.
      */
     @Throws(Oops::class)override fun `moveTo`(`crowd`: kotlin.String?)
@@ -4383,6 +4365,39 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     }
     )
     }
+    
+
+    
+    /**
+     * What to call the crowd on screen. Others see it only if we invite them.
+     */
+    @Throws(Oops::class)override fun `nameCrowd`(`name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_name_crowd(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Leave all crowds but the one on screen. For high-risk mode.
+     */
+    @Throws(Oops::class)override fun `onlyHere`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_only_here(
+        it,
+        _status)
+}
+    }
+    
     
 
     
@@ -4730,6 +4745,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Show another of `Snapshot::crowds`. From then on that's where everything goes.
+     */
+    @Throws(Oops::class)override fun `showCrowd`(`id`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_show_crowd(
+        it,
+        
+        FfiConverterUInt.lower(`id`),_status)
+}
+    }
+    
     
 
     
@@ -5314,13 +5346,15 @@ public interface Watcher {
     
     /**
      * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
+     * `crowd`: which one, if it's not the one on screen.
      */
-    fun `buzz`(`why`: Buzz)
+    fun `buzz`(`why`: Buzz, `crowd`: kotlin.String?)
     
     /**
      * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     * `crowd`: as in `buzz`.
      */
-    fun `message`(`from`: kotlin.String, `code`: kotlin.String)
+    fun `message`(`from`: kotlin.String, `code`: kotlin.String, `crowd`: kotlin.String?)
     
     /**
      * Someone we've met is looking for us and waits for a yes. See `Phone::let_find`.
@@ -5460,14 +5494,16 @@ open class WatcherImpl: Disposable, AutoCloseable, Watcher
     
     /**
      * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
-     */override fun `buzz`(`why`: Buzz)
+     * `crowd`: which one, if it's not the one on screen.
+     */override fun `buzz`(`why`: Buzz, `crowd`: kotlin.String?)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_watcher_buzz(
         it,
         
-        FfiConverterTypeBuzz.lower(`why`),_status)
+        FfiConverterTypeBuzz.lower(`why`),
+        FfiConverterOptionalString.lower(`crowd`),_status)
 }
     }
     
@@ -5476,7 +5512,8 @@ open class WatcherImpl: Disposable, AutoCloseable, Watcher
     
     /**
      * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
-     */override fun `message`(`from`: kotlin.String, `code`: kotlin.String)
+     * `crowd`: as in `buzz`.
+     */override fun `message`(`from`: kotlin.String, `code`: kotlin.String, `crowd`: kotlin.String?)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -5484,7 +5521,8 @@ open class WatcherImpl: Disposable, AutoCloseable, Watcher
         it,
         
         FfiConverterString.lower(`from`),
-        FfiConverterString.lower(`code`),_status)
+        FfiConverterString.lower(`code`),
+        FfiConverterOptionalString.lower(`crowd`),_status)
 }
     }
     
@@ -5553,11 +5591,12 @@ internal object uniffiCallbackInterfaceWatcher {
         }
     }
     internal object `buzz`: UniffiCallbackInterfaceWatcherMethod1 {
-        override fun callback(`uniffiHandle`: Long,`why`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`why`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`buzz`(
                     FfiConverterTypeBuzz.lift(`why`),
+                    FfiConverterOptionalString.lift(`crowd`),
                 )
             }
             val writeReturn = { _: Unit -> Unit }
@@ -5565,12 +5604,13 @@ internal object uniffiCallbackInterfaceWatcher {
         }
     }
     internal object `message`: UniffiCallbackInterfaceWatcherMethod2 {
-        override fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`message`(
                     FfiConverterString.lift(`from`),
                     FfiConverterString.lift(`code`),
+                    FfiConverterOptionalString.lift(`crowd`),
                 )
             }
             val writeReturn = { _: Unit -> Unit }
@@ -5995,6 +6035,11 @@ data class Contact (
     var `reachable`: kotlin.Boolean
     , 
     /**
+     * They can't be reached here, but in this other crowd of ours: see `Joined::id`.
+     */
+    var `elsewhere`: kotlin.UInt?
+    , 
+    /**
      * Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
      */
     var `colour`: kotlin.UByte
@@ -6022,6 +6067,7 @@ public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalUInt.read(buf),
             FfiConverterUByte.read(buf),
             FfiConverterString.read(buf),
         )
@@ -6031,6 +6077,7 @@ public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
             FfiConverterString.allocationSize(value.`code`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`reachable`) +
+            FfiConverterOptionalUInt.allocationSize(value.`elsewhere`) +
             FfiConverterUByte.allocationSize(value.`colour`) +
             FfiConverterString.allocationSize(value.`look`)
     )
@@ -6039,8 +6086,78 @@ public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`reachable`, buf)
+            FfiConverterOptionalUInt.write(value.`elsewhere`, buf)
             FfiConverterUByte.write(value.`colour`, buf)
             FfiConverterString.write(value.`look`, buf)
+    }
+}
+
+
+
+/**
+ * A crowd we're in. `code`: None for the open one. `here`: it's the one on screen.
+ */
+data class Joined (
+    var `id`: kotlin.UInt
+    , 
+    var `name`: kotlin.String
+    , 
+    var `code`: kotlin.String?
+    , 
+    var `near`: kotlin.UInt
+    , 
+    var `unread`: kotlin.UInt
+    , 
+    /**
+     * A warning came in since we last looked there.
+     */
+    var `danger`: kotlin.Boolean
+    , 
+    var `here`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJoined: FfiConverterRustBuffer<Joined> {
+    override fun read(buf: ByteBuffer): Joined {
+        return Joined(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Joined) = (
+            FfiConverterUInt.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`code`) +
+            FfiConverterUInt.allocationSize(value.`near`) +
+            FfiConverterUInt.allocationSize(value.`unread`) +
+            FfiConverterBoolean.allocationSize(value.`danger`) +
+            FfiConverterBoolean.allocationSize(value.`here`)
+    )
+
+    override fun write(value: Joined, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`code`, buf)
+            FfiConverterUInt.write(value.`near`, buf)
+            FfiConverterUInt.write(value.`unread`, buf)
+            FfiConverterBoolean.write(value.`danger`, buf)
+            FfiConverterBoolean.write(value.`here`, buf)
     }
 }
 
@@ -6860,6 +6977,16 @@ data class Snapshot (
      */
     var `crowd`: kotlin.String?
     , 
+    /**
+     * What we call it.
+     */
+    var `crowdName`: kotlin.String
+    , 
+    /**
+     * All we're in, this one too, always in the same order. Everything else in here is about this one.
+     */
+    var `crowds`: List<Joined>
+    , 
     var `contacts`: List<Contact>
     , 
     /**
@@ -6910,6 +7037,7 @@ data class Snapshot (
     , 
     /**
      * How many messages that is.
+     * In all our crowds together.
      */
     var `unreadCount`: kotlin.UInt
     , 
@@ -6939,6 +7067,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeJoined.read(buf),
             FfiConverterSequenceTypeContact.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceTypeAsking.read(buf),
@@ -6966,6 +7096,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterString.allocationSize(value.`myCode`) +
             FfiConverterString.allocationSize(value.`myName`) +
             FfiConverterOptionalString.allocationSize(value.`crowd`) +
+            FfiConverterString.allocationSize(value.`crowdName`) +
+            FfiConverterSequenceTypeJoined.allocationSize(value.`crowds`) +
             FfiConverterSequenceTypeContact.allocationSize(value.`contacts`) +
             FfiConverterSequenceString.allocationSize(value.`nearby`) +
             FfiConverterSequenceTypeAsking.allocationSize(value.`asking`) +
@@ -6992,6 +7124,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterString.write(value.`myCode`, buf)
             FfiConverterString.write(value.`myName`, buf)
             FfiConverterOptionalString.write(value.`crowd`, buf)
+            FfiConverterString.write(value.`crowdName`, buf)
+            FfiConverterSequenceTypeJoined.write(value.`crowds`, buf)
             FfiConverterSequenceTypeContact.write(value.`contacts`, buf)
             FfiConverterSequenceString.write(value.`nearby`, buf)
             FfiConverterSequenceTypeAsking.write(value.`asking`, buf)
@@ -7567,9 +7701,11 @@ sealed class Scanned {
     
     /**
      * An invitation to a crowd.
+     * `name`: what whoever made it calls the crowd, or empty.
      */
     data class Crowd(
-        val `code`: kotlin.String) : Scanned()
+        val `code`: kotlin.String, 
+        val `name`: kotlin.String) : Scanned()
         
     {
         
@@ -7603,6 +7739,7 @@ public object FfiConverterTypeScanned : FfiConverterRustBuffer<Scanned>{
                 )
             2 -> Scanned.Crowd(
                 FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
                 )
             3 -> Scanned.Other
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -7624,6 +7761,7 @@ public object FfiConverterTypeScanned : FfiConverterRustBuffer<Scanned>{
             (
                 4UL
                 + FfiConverterString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`name`)
             )
         }
         is Scanned.Other -> {
@@ -7646,6 +7784,7 @@ public object FfiConverterTypeScanned : FfiConverterRustBuffer<Scanned>{
             is Scanned.Crowd -> {
                 buf.putInt(2)
                 FfiConverterString.write(value.`code`, buf)
+                FfiConverterString.write(value.`name`, buf)
                 Unit
             }
             is Scanned.Other -> {
@@ -8422,6 +8561,62 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAir: FfiConverterRustBuffer<List<Air>> {
+    override fun read(buf: ByteBuffer): List<Air> {
+        val len = buf.getInt()
+        return List<Air>(len) {
+            FfiConverterTypeAir.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Air>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAir.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Air>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAir.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCall: FfiConverterRustBuffer<List<Call>> {
+    override fun read(buf: ByteBuffer): List<Call> {
+        val len = buf.getInt()
+        return List<Call>(len) {
+            FfiConverterTypeCall.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Call>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCall.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Call>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCall.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAlert: FfiConverterRustBuffer<List<Alert>> {
     override fun read(buf: ByteBuffer): List<Alert> {
         val len = buf.getInt()
@@ -8552,6 +8747,34 @@ public object FfiConverterSequenceTypeContact: FfiConverterRustBuffer<List<Conta
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeContact.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeJoined: FfiConverterRustBuffer<List<Joined>> {
+    override fun read(buf: ByteBuffer): List<Joined> {
+        val len = buf.getInt()
+        return List<Joined>(len) {
+            FfiConverterTypeJoined.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Joined>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeJoined.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Joined>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeJoined.write(it, buf)
         }
     }
 }
@@ -8694,13 +8917,14 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
             FfiConverterTypeTouching.write(it, buf)
         }
     }
-} fun `crowdQr`(`code`: kotlin.String): kotlin.String {
+} fun `crowdQr`(`code`: kotlin.String, `name`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_murmur_phone_fn_func_crowd_qr(
     
         
-        FfiConverterString.lower(`code`),_status)
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`name`),_status)
 }
     )
     }
@@ -8877,6 +9101,24 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
     UniffiLib.uniffi_murmur_phone_fn_func_video_seconds(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Run a call we made until it ends; needs a thread of its own. `airs` are the crowds we turned out to
+         * share, each with its own line in `lines`; they're used in turn, never two at once. `size` is the
+         * most a chunk can hold. Hang up afterwards, and leave that device alone for the returned number of seconds.
+         */ fun `runCall`(`airs`: List<Air>, `lines`: List<Call>, `size`: kotlin.UInt): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_run_call(
+    
+        
+        FfiConverterSequenceTypeAir.lower(`airs`),
+        FfiConverterSequenceTypeCall.lower(`lines`),
+        FfiConverterUInt.lower(`size`),_status)
 }
     )
     }

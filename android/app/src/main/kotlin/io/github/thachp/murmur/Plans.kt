@@ -103,6 +103,7 @@ fun NewPlanScreen(close: () -> Unit) {
     }
     Over("Propose a plan", close, { if (what.isNotBlank() && area.isNotBlank() && spot.isNotBlank() && count in 2..10) Link("Send") { send() } }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            GoesTo()
             Field(what, if (Model.highRisk) "What, e.g. silent vigil" else "What, e.g. watch the fireworks") { what = it }
             Field(area, if (Model.highRisk) "Roughly where, e.g. old bazaar" else "Roughly where, e.g. by the river") { area = it }
             Say("Everyone who gets the plan can read this, so keep the place vague.", 14, Quiet)
@@ -121,7 +122,7 @@ fun NewPlanScreen(close: () -> Unit) {
             Say(if (Model.highRisk) "Who holds a piece of the key?" else "Whose phones help show the place?", 16, bold = true, modifier = Modifier.padding(top = 8.dp))
             Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Panel)) {
                 Toggle("Me", me) { me = it }
-                contacts.forEach { k -> Toggle(if (k.reachable) k.name else "${k.name} (can't be reached now)", k.code in holders, k.reachable) { on -> holders = if (on) holders + k.code else holders - k.code } }
+                contacts.forEach { k -> Toggle(if (k.reachable) k.name else "${k.name} (${if (k.elsewhere == null) "can't be reached now" else Model.away(k)})", k.code in holders, k.reachable) { on -> holders = if (on) holders + k.code else holders - k.code } }
             }
             Say(if (count < 2) "Pick at least 2, you included." else if (count == 2) "Both are needed. If one is ${if (Model.highRisk) "arrested" else "off"} or away, the place never appears. 3 or more is safer." else "Any ${count / 2 + 1} of these $count are enough to show the place.", 14, Quiet)
         }
