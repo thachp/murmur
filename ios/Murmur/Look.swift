@@ -10,6 +10,17 @@ extension Color {
     static let coral = Color(0xFF6B5E), onCoral = Color(0x1C0603)
 }
 
+/// Someone we've met: their colour, with their first letter or the emoji we picked.
+struct Who: View {
+    static let colours: [UInt32] = [0xA34A5E, 0x91582A, 0x6B6A24, 0x2F7350, 0x1F7078, 0x3F62A8, 0x6A54B0, 0x944A94]
+    let c: Contact
+    var size: CGFloat = 40
+    var body: some View {
+        Text(c.look.isEmpty ? c.name.prefix(1).uppercased() : c.look).font(.system(size: size * (c.look.isEmpty ? 0.42 : 0.52), weight: .semibold))
+            .foregroundStyle(Color.paper).frame(width: size, height: size).background(Color(Self.colours[Int(c.colour) % Self.colours.count]), in: .circle).accessibilityHidden(true)
+    }
+}
+
 struct Big: ButtonStyle {
     var fill = Color.paper, text = Color.ink
     @Environment(\.isEnabled) private var on

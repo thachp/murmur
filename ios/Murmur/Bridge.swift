@@ -1871,6 +1871,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func sendPhoto(jpeg: Data, to: String?, re: String?) throws  -> UInt32
     
     /**
+     * Show someone as one of `looks`, or as their first letter again. They aren't told.
+     */
+    func setLook(code: String, look: String?) throws 
+    
+    /**
      * What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
      */
     func setName(name: String) throws 
@@ -2309,6 +2314,19 @@ open func sendPhoto(jpeg: Data, to: String?, re: String?)throws  -> UInt32  {
         FfiConverterOptionString.lower(re),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Show someone as one of `looks`, or as their first letter again. They aren't told.
+     */
+open func setLook(code: String, look: String?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_set_look(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),
+        FfiConverterOptionString.lower(look),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -3364,6 +3382,14 @@ public struct Contact: Equatable, Hashable {
      * We have a current key for them, so messages reach them.
      */
     public var reachable: Bool
+    /**
+     * Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
+     */
+    public var colour: UInt8
+    /**
+     * The emoji we picked for them, or empty. Only on this phone.
+     */
+    public var look: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3373,10 +3399,18 @@ public struct Contact: Equatable, Hashable {
          */code: String, name: String, 
         /**
          * We have a current key for them, so messages reach them.
-         */reachable: Bool) {
+         */reachable: Bool, 
+        /**
+         * Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
+         */colour: UInt8, 
+        /**
+         * The emoji we picked for them, or empty. Only on this phone.
+         */look: String) {
         self.code = code
         self.name = name
         self.reachable = reachable
+        self.colour = colour
+        self.look = look
     }
 
     
@@ -3397,7 +3431,9 @@ public struct FfiConverterTypeContact: FfiConverterRustBuffer {
             try Contact(
                 code: FfiConverterString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
-                reachable: FfiConverterBool.read(from: &buf)
+                reachable: FfiConverterBool.read(from: &buf), 
+                colour: FfiConverterUInt8.read(from: &buf), 
+                look: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -3405,6 +3441,8 @@ public struct FfiConverterTypeContact: FfiConverterRustBuffer {
         FfiConverterString.write(value.code, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterBool.write(value.reachable, into: &buf)
+        FfiConverterUInt8.write(value.colour, into: &buf)
+        FfiConverterString.write(value.look, into: &buf)
     }
 }
 
@@ -6029,6 +6067,13 @@ public func kept(keep: Keep) -> UInt32?  {
     )
 })
 }
+public func looks() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_func_looks(uniffiCallStatus
+    )
+})
+}
 /**
  * The most bytes a photo may have.
  */
@@ -6205,6 +6250,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_func_kept() != 39939) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_func_looks() != 31534) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_func_max_photo() != 38618) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6320,6 +6368,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_send_photo() != 58634) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_set_look() != 57676) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_set_name() != 41326) {

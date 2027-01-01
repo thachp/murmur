@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.murmur_phone.Alert
+import uniffi.murmur_phone.Contact
 import uniffi.murmur_phone.Danger
 
 val Ink = Color(0xFF10141A); val Panel = Color(0xFF161C24); val Raised = Color(0xFF222B36); val Edge = Color(0xFF465362)
@@ -65,6 +66,15 @@ fun Murmur(content: @Composable () -> Unit) {
 @Composable
 fun Say(text: String, size: Int = 16, color: Color = Color.Unspecified, bold: Boolean = false, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
     Text(text, modifier, color = color, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else null, lineHeight = (size * 1.35).sp, maxLines = lines)
+
+private val colours = listOf(0xFFA34A5E, 0xFF91582A, 0xFF6B6A24, 0xFF2F7350, 0xFF1F7078, 0xFF3F62A8, 0xFF6A54B0, 0xFF944A94).map { Color(it) }
+/** Someone we've met: their colour, with their first letter or the emoji we picked. */
+@Composable
+fun Who(c: Contact, size: Int = 40) = Box(Modifier.size(size.dp).background(colours[c.colour.toInt() % colours.size], CircleShape).clearAndSetSemantics {}, Alignment.Center) {
+    // A whole character, even if it's an emoji.
+    if (c.look.isEmpty()) Say(if (c.name.isEmpty()) "" else String(Character.toChars(c.name.codePointAt(0))).uppercase(), size * 42 / 100, Paper, bold = true, lines = 1)
+    else Say(c.look, size / 2, Paper, lines = 1)
+}
 
 @Composable
 fun Big(text: String, fill: Color = Paper, ink: Color = Ink, on: Boolean = true, icon: ImageVector? = null, modifier: Modifier = Modifier, tap: () -> Unit) =

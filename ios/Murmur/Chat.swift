@@ -59,7 +59,7 @@ struct Chat: View {
                         face("Everyone", icon: "person.3.fill", on: to == .met, new: to != .met && model.now.unread.contains(""), spoken: "Everyone you've met") { go(.met) }
                         // Strangers could use it to send people into a trap, so not when that matters.
                         if !model.highRisk { face("Public", icon: "globe", on: to == .anyone) { go(.anyone) } }
-                        ForEach(model.now.contacts) { c in face(c.name, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
+                        ForEach(model.now.contacts) { c in face(c.name, who: c, on: to == .one(c.code), new: to != .one(c.code) && model.now.unread.contains(c.code)) { go(.one(c.code)) } }
                     }
                     .padding(.leading, 8).padding(.trailing, 20)
                 }
@@ -208,13 +208,17 @@ struct Chat: View {
         if model.now.contacts.isEmpty { return "Meet someone first: tap +, then Meet someone." }
         return to == .met ? "Only people you've met can read this. Messages are erased after 3 hours." : "Only the two of you can read this. Messages are erased after 3 hours."
     }
-    /// Someone to talk to: a circle with a picture or their first letter, and the name under it.
-    private func face(_ name: String, icon: String? = nil, on: Bool, new: Bool = false, spoken: String? = nil, tap: @escaping () -> Void) -> some View {
+    /// Someone to talk to, with the name under it.
+    private func face(_ name: String, icon: String? = nil, who: Contact? = nil, on: Bool, new: Bool = false, spoken: String? = nil, tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             VStack(spacing: 5) {
-                Group { if let icon { Image(systemName: icon).font(.system(size: icon == "globe" ? 22 : 17)) } else { Text(name.prefix(1).uppercased()).font(.system(size: 20, weight: .semibold)) } }
-                    .foregroundStyle(Color.paper).frame(width: 48, height: 48).background(Color.raised, in: .circle)
-                    .overlay { if on { Circle().stroke(Color.sky, lineWidth: 2.5) } }
+                // A gap inside the ring, so it shows on every colour.
+                Group {
+                    if let who { Who(c: who, size: on ? 39 : 48) }
+                    else if let icon { Image(systemName: icon).font(.system(size: icon == "globe" ? 22 : 17)).foregroundStyle(Color.paper).frame(width: on ? 39 : 48, height: on ? 39 : 48).background(Color.raised, in: .circle) }
+                }
+                    .frame(width: 48, height: 48)
+                    .overlay { if on { Circle().strokeBorder(Color.sky, lineWidth: 2.5) } }
                     .overlay(alignment: .topTrailing) { if new { Dot(size: 14, fill: .sky) } }
                 Text(name).font(.caption.weight(on ? .semibold : .regular)).foregroundStyle(on ? Color.paper : .quiet).lineLimit(1)
             }

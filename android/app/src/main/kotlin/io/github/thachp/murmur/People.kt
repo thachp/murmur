@@ -49,6 +49,8 @@ fun People() {
     val now = m.now
     val c = LocalContext.current
     var removing by remember { mutableStateOf<Contact?>(null) }
+    // Whose picture we're choosing, by code.
+    var dressing by remember { mutableStateOf<String?>(null) }
     val can = remember(m.permissions) { bluetoothPermissions.all(c::may) }
     Column {
         Header("People", if (now.contacts.size == 1) "1 person you've met" else "${now.contacts.size} people you've met")
@@ -60,8 +62,9 @@ fun People() {
             if (now.contacts.isEmpty()) Section { Say("Tap + to meet someone. Hold your phones together, or scan a code.", 16, Quiet, modifier = Modifier.padding(16.dp)) }
             if (now.contacts.isNotEmpty()) Section {
                 now.contacts.forEach { p ->
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Say(p.name, 16, modifier = Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { dressing = p.code }.semantics { contentDescription = "Choose a picture for ${p.name}" }, Alignment.Center) { Who(p) }
+                        Say(p.name, 16, modifier = Modifier.weight(1f).padding(start = 8.dp))
                         if (!p.reachable) Say("Can't reach them now", 15, Quiet)
                         else if (!m.highRisk) Small("Find") { m.go { act { it.find(p.code) } } }
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { removing = p }.semantics { contentDescription = "Remove ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.PersonRemove, null, Modifier.size(22.dp), Quiet) }
@@ -71,9 +74,24 @@ fun People() {
             if (now.contacts.any { !it.reachable }) Say("If someone can't be reached, check that you're both in the same crowd and have added each other.", 14, Quiet, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
+    now.contacts.find { it.code == dressing }?.let { p -> Dress(p) { dressing = null } }
     removing?.let { p ->
         Ask("Remove ${p.name}? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again.",
             "Remove ${p.name}" to { m.go { if (act { it.remove(p.code) } != null) say("${p.name} is removed.") } }) { removing = null }
+    }
+}
+
+/** Pick an emoji for someone, or go back to their letter. */
+@Composable
+private fun Dress(p: Contact, close: () -> Unit) = Over(p.name, close, leave = "Done") {
+    fun pick(l: String?) = Model.go { if (act { it.setLook(p.code, l) } != null) close() }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Who(p, 88)
+        Say("Only you see this.", 16, Quiet)
+        for (row in remember { looks() }.chunked(6)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            for (l in row) Box(Modifier.size(50.dp).clip(CircleShape).background(if (p.look == l) Sky else androidx.compose.ui.graphics.Color.Transparent).clickable(role = Role.Button) { pick(l) }.semantics { selected = p.look == l }, Alignment.Center) { Say(l, 28, lines = 1) }
+        }
+        if (p.look.isNotEmpty()) Link("Use their letter") { pick(null) }
     }
 }
 

@@ -54,7 +54,9 @@ impl From<Danger> for Hazard { fn from(d: Danger) -> Self { match d { Danger::Po
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Contact { /// Their code, as letters.
     pub code: String, pub name: String, /// We have a current key for them, so messages reach them.
-    pub reachable: bool }
+    pub reachable: bool, /// Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
+    pub colour: u8, /// The emoji we picked for them, or empty. Only on this phone.
+    pub look: String }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Line { pub id: String, /// Empty if it's ours.
     pub from: String, pub mine: bool, /// The other person, if it's between two people.
@@ -203,6 +205,12 @@ pub fn max_photo() -> u32 { photo::MAX_PHOTO as u32 }
 const FACES: [&str; 6] = ["👍", "❤️", "😂", "😮", "😢", "❓"];
 #[uniffi::export]
 pub fn faces() -> Vec<String> { FACES.map(String::from).to_vec() }
+/// What one can pick for someone instead of their first letter.
+const LOOKS: [&str; 24] = ["🦊", "🐼", "🦁", "🐸", "🐵", "🐨", "🐯", "🐰", "🦄", "🐙", "🐝", "🦋", "🌻", "🌵", "🍕", "🍉", "🎸", "⚽", "🚲", "⭐", "🔥", "🌈", "👑", "💜"];
+#[uniffi::export]
+pub fn looks() -> Vec<String> { LOOKS.map(String::from).to_vec() }
+/// One of eight, always the same for the same name.
+fn colour(name: &str) -> u8 { (name.to_lowercase().bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) >> 16) as u8 % 8 }
 /// `all`: which one, and the name of whoever made it, if it's someone else.
 fn tally(all: Vec<(u8, Option<String>)>) -> Vec<Reaction> {
     FACES.iter().zip(1u8..).filter_map(|(f, n)| {
@@ -225,7 +233,8 @@ pub struct Bit { pub text: String, pub tag: Option<String> }
 pub fn split_tags(text: String) -> Vec<Bit> { board::split_tags(&text).into_iter().map(|b| Bit { text: b.text, tag: b.tag }).collect() }
 
 struct App {
-    s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
+    s: Session, watcher: Arc<dyn Watcher>, crowd: Option<String>, names: HashMap<Key, String>, /// The emoji we picked for people.
+    looks: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, /// When each plan first showed up, to place it among the messages.
     seen: HashMap<Id, u64>, /// Plans whose organiser dealt us a useless piece.
     useless: HashSet<Id>, /// Warnings taken off our own screen, and whether they were confirmed by then.
     cleared: HashSet<(Id, bool)>, /// Chat messages that have been on screen.
@@ -273,27 +282,11 @@ pub fn forget(keep: Keep) { keep.erase_open(); }
 
 /// Encrypted while locked, and on disk.
 #[derive(Serialize, Deserialize)]
-struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id>, me: String }
-/// How it was before `me`, `read`, `cleared`, `useless`, `quiet` and `seen`. Files from then must still open.
-#[derive(Deserialize)]
-struct Everything5 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id> }
-#[derive(Deserialize)]
-struct Everything4 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id> }
-#[derive(Deserialize)]
-struct Everything3 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64> }
-#[derive(Deserialize)]
-struct Everything2 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64> }
-#[derive(Deserialize)]
-struct Everything1 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id> }
+struct Everything { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id>, me: String, looks: HashMap<Key, String> }
 impl Everything {
-    fn read(b: &[u8]) -> Option<Self> {
-        postcard::from_bytes(b).ok()
-            .or_else(|| postcard::from_bytes::<Everything5>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: e.useless, cleared: e.cleared, read: e.read, me: String::new() }))
-            .or_else(|| postcard::from_bytes::<Everything4>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: e.useless, cleared: HashSet::new(), read: HashSet::new(), me: String::new() }))
-            .or_else(|| postcard::from_bytes::<Everything3>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: e.quiet, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new() }))
-            .or_else(|| postcard::from_bytes::<Everything2>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: e.seen, quiet: None, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new() }))
-            .or_else(|| postcard::from_bytes::<Everything1>(b).ok().map(|e| Everything { private: e.private, crowd: e.crowd, names: e.names, nearby: e.nearby, backed: e.backed, seen: HashMap::new(), quiet: None, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new() }))
-    }
+    /// New fields only go at the end, and empty ones are a zero byte each. So a file from before
+    /// them opens once zeros are added, and in a newer one they're ignored.
+    fn read(b: &[u8]) -> Option<Self> { postcard::from_bytes(&[b, &[0; 16]].concat()).ok() }
 }
 
 impl App {
@@ -313,7 +306,7 @@ impl App {
         st.seeking = self.s.seeking().map(|v| Seeking { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, level: v.level, trend: v.trend });
         st.sought = self.s.sought().into_iter().map(|(k, agreed)| Sought { code: letters(&k), name: self.who(&k), agreed }).collect();
         st.crowd = self.crowd.clone();
-        st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t) }).collect();
+        st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t), colour: colour(n), look: self.looks.get(k).cloned().unwrap_or_default() }).collect();
         st.contacts.sort_by_key(|c| c.name.to_lowercase());
         st.nearby = self.nearby.iter().filter(|k| !self.names.contains_key(*k)).map(|k| letters(k)).collect();
         st.chat = self.node().chats().iter().filter_map(|m| {
@@ -427,7 +420,7 @@ impl App {
                 self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() });
             },
             Update::Engine(Event::SpotOpen(_)) => self.watcher.buzz(Buzz::PlaceOpen),
-            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.s.seek_forget(&k); self.names.remove(&k) } {
+            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.s.seek_forget(&k); self.looks.remove(&k); self.names.remove(&k) } {
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));
             },
             _ => {}
@@ -447,7 +440,11 @@ impl App {
         let old = self.names.iter().find(|(o, n)| **o != k && n.to_lowercase() == name.to_lowercase()).map(|(o, _)| *o);
         if old.is_some() && !again { return oops("You already know someone by that name. Pick another."); }
         let Some(ev) = self.s.befriend(k) else { return oops("That code is not valid.") };
-        if let Some(o) = old { self.remove(&o); }
+        if let Some(o) = old {
+            let look = self.looks.get(&o).cloned();
+            self.remove(&o);
+            if let Some(l) = look { self.looks.insert(k, l); }
+        }
         self.names.insert(k, name);
         self.nearby.retain(|n| *n != k);
         self.events(ev);
@@ -465,6 +462,7 @@ impl App {
         self.s.engine.node.drop_chats(k);
         self.s.engine.stop_sending();
         self.names.remove(k);
+        self.looks.remove(k);
         self.changed = true;
     }
     fn chat(&mut self, text: &str, to: Option<String>, re: Option<Id>) -> Result<u32, Oops> {
@@ -576,12 +574,12 @@ impl App {
         let locked = lock.close(&self.everything());
         self.s.lock();
         (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (None, HashMap::new(), vec![], HashSet::new(), HashMap::new(), HashSet::new(), HashSet::new(), HashSet::new());
-        (self.me, self.asking, self.together) = (String::new(), vec![], None);
+        (self.me, self.asking, self.together, self.looks) = (String::new(), vec![], None, HashMap::new());
         self.locked = Some((locked, 0));
         self.last = None;
     }
     fn everything(&self) -> Vec<u8> {
-        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone(), me: self.me.clone() }).expect("serialisable")
+        postcard::to_stdvec(&Everything { private: self.s.engine.private_bytes(), crowd: self.crowd.clone(), names: self.names.clone(), nearby: self.nearby.clone(), backed: self.backed.clone(), seen: self.seen.clone(), quiet: self.s.quiet_until(), useless: self.useless.clone(), cleared: self.cleared.clone(), read: self.read.clone(), me: self.me.clone(), looks: self.looks.clone() }).expect("serialisable")
     }
     /// To disk, readable only with the passphrase. Without one, does nothing unless we're to remember.
     fn save(&mut self) {
@@ -603,7 +601,7 @@ impl App {
         let all = Everything::read(plain).expect("we wrote it");
         self.locked = None;
         (self.crowd, self.names, self.nearby, self.backed, self.seen, self.useless, self.cleared, self.read) = (all.crowd, all.names, all.nearby, all.backed, all.seen, all.useless, all.cleared, all.read);
-        self.me = all.me;
+        (self.me, self.looks) = (all.me, all.looks);
         let ev = self.s.unlock(Private::from_bytes(&all.private).expect("we wrote it"));
         self.events(ev);
     }
@@ -692,7 +690,7 @@ impl Phone {
                     Ok(s) => s,
                     Err(e) => { let _ = tell.send(Err(e.to_string())); return; }
                 };
-                let mut a = App { s, watcher, crowd, names: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
+                let mut a = App { s, watcher, crowd, names: HashMap::new(), looks: HashMap::new(), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::new(), me: String::new(), asking: vec![], together: None, lock: None, locked: None, last: None, over: false, keep, remember: false, need, changed: false, saved: Instant::now() };
                 let quiet = back.as_ref().and_then(|(_, p)| Everything::read(p)?.quiet).filter(|t| *t > now());
                 if let Some((l, plain)) = back { a.remember = l.is_none(); a.lock = l; a.restore(&plain); drop(plain); wipe::scrub_stack(); }
                 match radio { Some(r) => a.s.attach((r.make)(c.link_key())), None => a.s.bluetooth(true) }
@@ -765,6 +763,20 @@ impl Phone {
     pub fn meet(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| { a.meet(&code, &name, false)?; a.save(); Ok(()) }) }
     /// The same person with a new code, as after a restart. Replaces the one we know by that name.
     pub fn meet_again(&self, code: String, name: String) -> Result<(), Oops> { self.act(move |a| { a.meet(&code, &name, true)?; a.save(); Ok(()) }) }
+    /// Show someone as one of `looks`, or as their first letter again. They aren't told.
+    pub fn set_look(&self, code: String, look: Option<String>) -> Result<(), Oops> {
+        self.act(move |a| {
+            let Some(k) = key(&code).filter(|k| a.names.contains_key(k)) else { return oops("You haven't met them.") };
+            match look {
+                None => { a.looks.remove(&k); }
+                Some(l) if LOOKS.contains(&&*l) => { a.looks.insert(k, l); }
+                _ => return oops("There's no such picture."),
+            }
+            a.changed = true;
+            a.save();
+            Ok(())
+        })
+    }
     /// What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
     pub fn set_name(&self, name: String) -> Result<(), Oops> {
         if name.trim().len() > MAX_NAME { return oops("That name is too long."); }
@@ -902,6 +914,10 @@ mod tests {
         struct Old5 { private: Vec<u8>, crowd: Option<String>, names: HashMap<Key, String>, nearby: Vec<Key>, backed: HashSet<Id>, seen: HashMap<Id, u64>, quiet: Option<u64>, useless: HashSet<Id>, cleared: HashSet<(Id, bool)>, read: HashSet<Id> }
         let old = Old5 { private: vec![1, 2], crowd: None, names: HashMap::from([([3; 32], "Ben".into())]), nearby: vec![], backed: HashSet::new(), seen: HashMap::new(), quiet: None, useless: HashSet::new(), cleared: HashSet::new(), read: HashSet::from([[5; 32]]) };
         let e = Everything::read(&postcard::to_stdvec(&old).unwrap()).unwrap();
-        assert!(e.names[&[3; 32]] == "Ben" && e.read.contains(&[5; 32]) && e.me.is_empty());
+        assert!(e.names[&[3; 32]] == "Ben" && e.read.contains(&[5; 32]) && e.me.is_empty() && e.looks.is_empty());
+        // And one from now.
+        let new = Everything { me: "Ben".into(), looks: HashMap::from([([3; 32], "🦊".into())]), ..e };
+        let e = Everything::read(&postcard::to_stdvec(&new).unwrap()).unwrap();
+        assert!(e.me == "Ben" && e.looks[&[3; 32]] == "🦊" && e.read.contains(&[5; 32]));
     }
 }

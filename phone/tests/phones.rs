@@ -524,10 +524,17 @@ fn removing_someone_and_meeting_again_at_once_works() {
     for i in 0..2 { v[i].p.remove(v[1 - i].see().my_code).unwrap(); }
     until("removed", || v.iter().all(|a| a.see().contacts.is_empty()));
     together();
+    // A picture for someone is ours alone, and goes when they do.
+    let code = v[1].see().my_code;
+    v[0].p.set_look(code.clone(), Some("🦊".into())).unwrap();
+    assert!(v[0].p.set_look(code.clone(), Some("x".into())).is_err());
+    until("picture", || v[0].see().contacts[0].look == "🦊");
+    assert!(v[1].see().contacts[0].look.is_empty() && v[0].see().contacts[0].colour < 8);
     // Only one does.
     v[0].p.remove(v[1].see().my_code).unwrap();
     until("removed", || v[0].see().contacts.is_empty());
     together();
+    assert!(v[0].see().contacts[0].look.is_empty());
     v[0].p.chat("Hi".into(), Some(v[1].see().my_code), None).unwrap();
     until("heard", || v[1].see().chat.iter().any(|l| l.text == "Hi"));
 }

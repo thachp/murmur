@@ -516,6 +516,11 @@ void uniffi_murmur_phone_fn_method_phone_save(uint64_t ptr, RustCallStatus *_Non
 uint32_t uniffi_murmur_phone_fn_method_phone_send_photo(uint64_t ptr, RustBuffer jpeg, RustBuffer to, RustBuffer re, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_LOOK
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_LOOK
+void uniffi_murmur_phone_fn_method_phone_set_look(uint64_t ptr, RustBuffer code, RustBuffer look, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_NAME
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_SET_NAME
 void uniffi_murmur_phone_fn_method_phone_set_name(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
@@ -785,6 +790,12 @@ void uniffi_murmur_phone_fn_func_forget(RustBuffer keep, RustCallStatus *_Nonnul
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_KEPT
 RustBuffer uniffi_murmur_phone_fn_func_kept(RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_LOOKS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_LOOKS
+RustBuffer uniffi_murmur_phone_fn_func_looks(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_FUNC_MAX_PHOTO
@@ -1138,6 +1149,12 @@ uint16_t uniffi_murmur_phone_checksum_func_kept(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_LOOKS
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_LOOKS
+uint16_t uniffi_murmur_phone_checksum_func_looks(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_FUNC_MAX_PHOTO
 uint16_t uniffi_murmur_phone_checksum_func_max_photo(void
@@ -1369,6 +1386,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_save(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_PHOTO
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SEND_PHOTO
 uint16_t uniffi_murmur_phone_checksum_method_phone_send_photo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SET_LOOK
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_SET_LOOK
+uint16_t uniffi_murmur_phone_checksum_method_phone_set_look(void
     
 );
 #endif

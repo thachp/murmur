@@ -4,6 +4,8 @@ import SwiftUI
 struct People: View {
     @Environment(Model.self) private var model
     @State private var removing: Contact?
+    /// Whose picture we're choosing, by code.
+    @State private var dressing: String?
 
     var body: some View {
         let now = model.now
@@ -18,6 +20,7 @@ struct People: View {
                 if !now.contacts.isEmpty { Section {
                     ForEach(now.contacts) { c in
                         HStack(spacing: 4) {
+                            Button { dressing = c.code } label: { Who(c: c).padding(.vertical, 6).padding(.trailing, 8).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Choose a picture for \(c.name)")
                             LabeledContent(c.name) { if !c.reachable { Text("Can't reach them now") } }
                             if c.reachable, !model.highRisk {
                                 Button("Find") { Task { await model.act { try $0.find(code: c.code) } } }.buttonStyle(Small()).accessibilityLabel("Find \(c.name)").padding(.vertical, 4)
@@ -34,10 +37,37 @@ struct People: View {
             .scrollContentBackground(.hidden).contentMargins(.top, 4, for: .scrollContent).contentMargins(.bottom, 30, for: .scrollContent)
         }
         .background(Color.ink)
+        .sheet(isPresented: Binding { dressing != nil } set: { if !$0 { dressing = nil } }) { if let c = now.contacts.first(where: { $0.code == dressing }) { Dress(c: c) { dressing = nil } } }
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "look" { dressing = now.contacts.first?.code } }
         .confirmationDialog(removing.map { "Remove \($0.name)? Their warnings stop counting for you, and your messages with them are erased from this phone. They aren't told. To undo it, meet again." } ?? "", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, titleVisibility: .visible, presenting: removing) { c in
             Button("Remove \(c.name)", role: .destructive) { Task { if await model.act({ try $0.remove(code: c.code) }) != nil { model.say("\(c.name) is removed.") } } }
         }
     }
+}
+
+/// Pick an emoji for someone, or go back to their letter.
+private struct Dress: View {
+    @Environment(Model.self) private var model
+    let c: Contact
+    let done: () -> Void
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Who(c: c, size: 88).padding(.top, 28)
+                VStack(spacing: 4) { Text(c.name).font(.title2.bold()); Text("Only you see this.").foregroundStyle(Color.quiet) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
+                    ForEach(looks(), id: \.self) { l in
+                        Button { pick(l) } label: { Text(l).font(.system(size: 30)).frame(width: 50, height: 50).background(c.look == l ? Color.sky : .clear, in: .circle) }
+                            .buttonStyle(.plain).accessibilityAddTraits(c.look == l ? .isSelected : [])
+                    }
+                }
+                if !c.look.isEmpty { Button("Use their letter") { pick(nil) }.foregroundStyle(Color.sky).frame(minHeight: 44) }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 20)
+        }
+        .foregroundStyle(Color.paper).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.panel)
+    }
+    private func pick(_ l: String?) { Task { if await model.act({ try $0.setLook(code: c.code, look: l) }) != nil { done() } } }
 }
 
 /// Behind the cog: everything about the app itself.

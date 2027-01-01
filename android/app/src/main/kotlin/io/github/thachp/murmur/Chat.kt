@@ -143,10 +143,10 @@ fun Chat() {
                 val w = 20.dp.toPx()
                 drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
             }.horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 20.dp), Arrangement.spacedBy(4.dp)) {
-                Face("Everyone", to == To.Met, Icons.Filled.Groups, to != To.Met && "" in now.unread, "Everyone you've met") { go(To.Met) }
+                Face("Everyone", to == To.Met, Icons.Filled.Groups, to != To.Met && "" in now.unread, spoken = "Everyone you've met") { go(To.Met) }
                 // Strangers could use it to send people into a trap, so not when that matters.
                 if (!still) Face("Public", to == To.Anyone, Icons.Filled.Public) { go(To.Anyone) }
-                now.contacts.forEach { c -> Face(c.name, to == To.One(c.code), new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
+                now.contacts.forEach { c -> Face(c.name, to == To.One(c.code), who = c, new = to != To.One(c.code) && c.code in now.unread) { go(To.One(c.code)) } }
             }
             if (!still) Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp)) { Modes(plain = true) }
         }
@@ -201,16 +201,17 @@ fun Chat() {
     }
 }
 
-/** Someone to talk to: a circle with a picture or their first letter, and the name under it. */
+/** Someone to talk to, with the name under it. */
 @Composable
-private fun Face(name: String, on: Boolean, icon: ImageVector? = null, new: Boolean = false, spoken: String = name, tap: () -> Unit) = Column(
+private fun Face(name: String, on: Boolean, icon: ImageVector? = null, new: Boolean = false, who: Contact? = null, spoken: String = name, tap: () -> Unit) = Column(
     Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = tap).clearAndSetSemantics { contentDescription = if (new) "$spoken, new messages" else spoken; selected = on; role = Role.Button; onClick { tap(); true } }.padding(top = 2.dp, bottom = 2.dp),
     Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
     Box {
-        Box(Modifier.size(50.dp).background(Raised, CircleShape).then(if (on) Modifier.border(2.5.dp, Sky, CircleShape) else Modifier), Alignment.Center) {
-            if (icon != null) Icon(icon, null, Modifier.size(26.dp), Paper)
-            // A whole character, even if it's an emoji.
-            else Say(if (name.isEmpty()) "" else String(Character.toChars(name.codePointAt(0))).uppercase(), 20, Paper, bold = true, lines = 1)
+        // A gap inside the ring, so it shows on every colour.
+        val size = if (on) 41 else 50
+        Box(Modifier.size(50.dp).then(if (on) Modifier.border(2.5.dp, Sky, CircleShape) else Modifier), Alignment.Center) {
+            if (who != null) Who(who, size)
+            else if (icon != null) Box(Modifier.size(size.dp).background(Raised, CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(26.dp), Paper) }
         }
         if (new) Dot(14, Modifier.align(Alignment.TopEnd), Sky)
     }

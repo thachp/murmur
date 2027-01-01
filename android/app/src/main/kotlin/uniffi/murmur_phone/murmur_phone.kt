@@ -867,6 +867,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_func_kept(
     ): Int
+    external fun uniffi_murmur_phone_checksum_func_looks(
+    ): Int
     external fun uniffi_murmur_phone_checksum_func_max_photo(
     ): Int
     external fun uniffi_murmur_phone_checksum_func_new_crowd_code(
@@ -944,6 +946,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_phone_save(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_send_photo(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_set_look(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_set_name(
     ): Int
@@ -1099,6 +1103,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_send_photo(`ptr`: Long,`jpeg`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`re`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_murmur_phone_fn_method_phone_set_look(`ptr`: Long,`code`: RustBuffer.ByValue,`look`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_set_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_set_passphrase(`ptr`: Long,`pass`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1206,6 +1212,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_func_forget(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_func_kept(`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_murmur_phone_fn_func_looks(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_murmur_phone_fn_func_max_photo(uniffi_out_err: Pointer, 
     ): Int
@@ -1364,6 +1372,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_func_kept() and 0xFFFF) != 39939) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_func_looks() and 0xFFFF) != 31534) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_func_max_photo() and 0xFFFF) != 38618) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1479,6 +1490,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_send_photo() and 0xFFFF) != 58634) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_set_look() and 0xFFFF) != 57676) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_set_name() and 0xFFFF) != 41326) {
@@ -3818,6 +3832,11 @@ public interface PhoneInterface {
     fun `sendPhoto`(`jpeg`: kotlin.ByteArray, `to`: kotlin.String?, `re`: kotlin.String?): kotlin.UInt
     
     /**
+     * Show someone as one of `looks`, or as their first letter again. They aren't told.
+     */
+    fun `setLook`(`code`: kotlin.String, `look`: kotlin.String?)
+    
+    /**
      * What to call ourselves in our code. Kept with everything else; nobody hears it unless they scan us.
      */
     fun `setName`(`name`: kotlin.String)
@@ -4421,6 +4440,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Show someone as one of `looks`, or as their first letter again. They aren't told.
+     */
+    @Throws(Oops::class)override fun `setLook`(`code`: kotlin.String, `look`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_set_look(
+        it,
+        
+        FfiConverterString.lower(`code`),
+        FfiConverterOptionalString.lower(`look`),_status)
+}
+    }
+    
     
 
     
@@ -5676,6 +5713,16 @@ data class Contact (
      * We have a current key for them, so messages reach them.
      */
     var `reachable`: kotlin.Boolean
+    , 
+    /**
+     * Which of the eight colours is theirs. Goes by the name, so it stays when they get a new code.
+     */
+    var `colour`: kotlin.UByte
+    , 
+    /**
+     * The emoji we picked for them, or empty. Only on this phone.
+     */
+    var `look`: kotlin.String
     
 ){
     
@@ -5695,19 +5742,25 @@ public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: Contact) = (
             FfiConverterString.allocationSize(value.`code`) +
             FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterBoolean.allocationSize(value.`reachable`)
+            FfiConverterBoolean.allocationSize(value.`reachable`) +
+            FfiConverterUByte.allocationSize(value.`colour`) +
+            FfiConverterString.allocationSize(value.`look`)
     )
 
     override fun write(value: Contact, buf: ByteBuffer) {
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`reachable`, buf)
+            FfiConverterUByte.write(value.`colour`, buf)
+            FfiConverterString.write(value.`look`, buf)
     }
 }
 
@@ -8172,6 +8225,16 @@ public object FfiConverterSequenceTypeTouching: FfiConverterRustBuffer<List<Touc
     
         
         FfiConverterTypeKeep.lower(`keep`),_status)
+}
+    )
+    }
+    
+ fun `looks`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_func_looks(
+    
+        _status)
 }
     )
     }
