@@ -117,6 +117,8 @@ fun NewPlanScreen(close: () -> Unit) {
     fun at(day: Int, hour: Int, minute: Int) = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, day); set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0) }.timeInMillis
     /** Only what was said. The rest stays as it was. */
     fun fill(said: String) {
+        // When and where are only picked out of English.
+        if (Model.tongue != Tongue.EN) { heard = said; what = said; return }
         val now = Calendar.getInstance()
         val p = hearPlan(said, ((now[Calendar.DAY_OF_WEEK] + 5) % 7).toUInt(), (now[Calendar.HOUR_OF_DAY] * 60 + now[Calendar.MINUTE]).toUInt())
         heard = said
@@ -143,6 +145,7 @@ fun NewPlanScreen(close: () -> Unit) {
                 ear.doing == Ear.Doing.LISTENING -> "Listening. Tap again when you're done."
                 ear.doing == Ear.Doing.WRITING -> "Writing it down."
                 heard.isNotEmpty() -> "Heard: \"$heard\" Check it below."
+                Model.tongue != Tongue.EN -> "Or tap the mic and say what it is in ${Model.tongue.title}. Fill in when and where below."
                 Model.highRisk -> "Or tap the mic and say it all: \"Silent vigil tomorrow at 6, meet at the courtyard steps\""
                 else -> "Or tap the mic and say it all: \"Watch the fireworks by the river at 9, meet under the clock tower\""
             }, 14, Quiet)

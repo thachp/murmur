@@ -9,6 +9,7 @@ fn speech_becomes_text() {
     let said = v.text(wav[78..].to_vec(), "en".into()).unwrap().to_lowercase();
     assert!(said.contains("ask not what your country can do for you"), "{said}");
     // Silence, nothing, half a sample, and a language it doesn't have.
+    for l in ["en", "es", "it", "pt"] { assert_eq!(v.text(vec![0; 64_000], l.into()).unwrap(), ""); }
     for nothing in [vec![0; 64_000], vec![], vec![1]] { assert_eq!(v.text(nothing, "en".into()).unwrap(), ""); }
     assert!(v.text(vec![0; 100], "xx".into()).is_err());
     assert!(Voice::load("/nowhere".into(), "/nowhere".into()).is_err());

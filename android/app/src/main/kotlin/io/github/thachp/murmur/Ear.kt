@@ -35,6 +35,16 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.concurrent.thread
 
+/** What `words.pack` can write down. Each in its own words, for whoever can't read the rest. */
+enum class Tongue(val code: String, val title: String) {
+    EN("en", "English"), ES("es", "Español"), IT("it", "Italiano"), PT("pt", "Português");
+    companion object {
+        /** The phone's own language, if it's one of these. */
+        val usual get() = of(java.util.Locale.getDefault().language) ?: EN
+        fun of(code: String?) = entries.find { it.code == code }
+    }
+}
+
 /** Typing by speaking. The sound stays in memory, becomes text on this phone, and is gone. */
 class Ear(private val app: Context) {
     enum class Doing { NOTHING, LISTENING, WRITING }
@@ -91,9 +101,10 @@ class Ear(private val app: Context) {
         doing = Doing.WRITING
         try {
             val sound = withContext(Dispatchers.IO) { m.stop() }
-            val t = v.await().use { withContext(Dispatchers.Default) { it.text(sound, "en") } }
+            val tongue = Model.tongue
+            val t = v.await().use { withContext(Dispatchers.Default) { it.text(sound, tongue.code) } }
             sound.fill(0)
-            if (t.isEmpty()) Model.say("No words heard. Hold the button while you speak.")
+            if (t.isEmpty()) Model.say("No ${tongue.title} words heard. Hold the button while you speak. You can change the language in Settings.")
             return t.ifEmpty { null }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Model.say((e as? uniffi.murmur_phone.Oops.Say)?.text ?: "That couldn't be written down."); return null } finally { doing = Doing.NOTHING }
     }

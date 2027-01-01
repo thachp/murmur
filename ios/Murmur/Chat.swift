@@ -180,7 +180,7 @@ struct Chat: View {
                         .autocorrectionDisabled().lineLimit(1...5).focused($typing).padding(.vertical, 12)
                 } else {
                     HStack {
-                        Text(ear.doing == .writing ? "Writing it down..." : "Listening, \(Ear.longest - ear.seconds) seconds left").monospacedDigit()
+                        Text(ear.doing == .writing ? "Writing it down..." : "Listening: \(model.tongue.name), \(Ear.longest - ear.seconds) s left").monospacedDigit()
                         Spacer(minLength: 0)
                         if ear.doing == .listening { Button("Cancel") { ear.cancel() }.padding(.trailing, 8) }
                     }

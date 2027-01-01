@@ -1,6 +1,15 @@
 import AVFoundation
 import SwiftUI
 
+/// What `words.pack` can write down. Each in its own words, for whoever can't read the rest.
+enum Tongue: String, CaseIterable, Identifiable {
+    case en, es, it, pt
+    var id: Self { self }
+    var name: String { switch self { case .en: "English"; case .es: "Español"; case .it: "Italiano"; case .pt: "Português" } }
+    /// The phone's own language, if it's one of these.
+    static var usual: Tongue { Locale.preferredLanguages.first.flatMap { Tongue(rawValue: String($0.prefix { $0 != "-" && $0 != "_" })) } ?? .en }
+}
+
 /// Typing by speaking. The sound stays in memory, becomes text on this phone, and is gone.
 @MainActor @Observable
 final class Ear {
@@ -58,9 +67,9 @@ final class Ear {
         doing = .writing
         defer { doing = .nothing }
         do {
-            let v = try await voice.value
-            let t = try await Task.detached(priority: .userInitiated) { try v.text(sound: sound, language: "en") }.value
-            if t.isEmpty { model.say("No words heard. Hold the button while you speak.") }
+            let v = try await voice.value, tongue = model.tongue
+            let t = try await Task.detached(priority: .userInitiated) { try v.text(sound: sound, language: tongue.rawValue) }.value
+            if t.isEmpty { model.say("No \(tongue.name) words heard. Hold the button while you speak. You can change the language in Settings.") }
             return t.isEmpty ? nil : t
         } catch { model.tell(error); return nil }
     }

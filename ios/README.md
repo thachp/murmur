@@ -43,7 +43,9 @@ With a free account the app stops opening after 7 days. Press Run again to renew
   Anyone with the map can pass the file on. Wiping deletes it too.
 - **Type by speaking.** In Chat, hold the microphone while you talk, or tap to start and stop. The words
   land in the message box to check before sending. It works without internet: the sound becomes text on
-  the phone and is never saved or sent. English only for now. Mistakes are common with noise around.
+  the phone and is never saved or sent. English, Spanish, Italian or Portuguese:
+  the phone's own language to begin with, or the one picked under **Voice typing** in Settings. Saying a whole plan, with
+  when and where, only works in English. Mistakes are common with noise around.
 - Warnings use squares of about 100 meters, worked out from the phone's own
   location. Laptops show the same squares as plain numbers.
 - **Become someone new** takes Crowdhum off the air for about 20 minutes, by which time the iPhone

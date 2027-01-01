@@ -247,7 +247,7 @@ fun Chat() {
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (keyboardUp()) 8.dp else 26.dp).fillMaxWidth().background(Panel, shape).border(1.dp, if (to == To.Anyone && quiet) Amber else Edge, shape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
             if (quiet) Field(text, when { to == To.Anyone -> "Message everyone nearby"; person != null -> "Message only ${person.name}"; else -> "Message ${now.contacts.size} people you've met" }, Modifier.weight(1f).focusRequester(typing), one = false, bare = true) { text = it }
             else Row(Modifier.weight(1f).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening, ${Ear.LONGEST - ear.seconds} seconds left", 16, modifier = Modifier.weight(1f))
+                Say(if (ear.doing == Ear.Doing.WRITING) "Writing it down..." else "Listening: ${Model.tongue.title}, ${Ear.LONGEST - ear.seconds} s left", 16, modifier = Modifier.weight(1f))
                 if (ear.doing == Ear.Doing.LISTENING) Link("Cancel") { ear.cancel() }
             }
             val was = to

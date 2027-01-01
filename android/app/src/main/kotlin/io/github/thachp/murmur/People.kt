@@ -140,6 +140,14 @@ fun Options(close: () -> Unit) {
             Section { Toggle("Save maps automatically", m.saveMaps, !m.highRisk) { m.mapsByThemselves(it) } }
             Say("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.", 14, Quiet)
             Section {
+                var picking by remember { mutableStateOf(false) }
+                Box {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = androidx.compose.ui.semantics.Role.DropdownList) { picking = true }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Say("Voice typing", modifier = Modifier.weight(1f)); Say(m.tongue.title, color = Sky, bold = true) }
+                    androidx.compose.material3.DropdownMenu(picking, { picking = false }, containerColor = Raised) { for (t in Tongue.entries) androidx.compose.material3.DropdownMenuItem({ Say(t.title, 16, if (t == m.tongue) Sky else Paper, bold = true) }, { picking = false; m.speak(t) }) }
+                }
+            }
+            Say("The language you speak when you tap the microphone. It works without internet.", 14, Quiet)
+            Section {
                 Toggle("Keep the screen on", m.stayAwake) { m.stayAwake = it }
                 Act("Bluetooth status") { m.go { act { it.status() } } }
             }

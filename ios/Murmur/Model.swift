@@ -58,6 +58,8 @@ final class Model {
         UNUserNotificationCenter.current().setBadgeCount(n)
     }
     /// Get the street map here without being asked.
+    /// What we speak when typing by voice.
+    var tongue = UserDefaults.standard.string(forKey: "tongue").flatMap(Tongue.init) ?? .usual { didSet { UserDefaults.standard.set(tongue.rawValue, forKey: "tongue") } }
     /// Has held the map once, so no more tips about it.
     var heldMap = UserDefaults.standard.bool(forKey: "heldMap") { didSet { UserDefaults.standard.set(heldMap, forKey: "heldMap") } }
     var saveMaps = UserDefaults.standard.object(forKey: "saveMaps") == nil || UserDefaults.standard.bool(forKey: "saveMaps") { didSet { UserDefaults.standard.set(saveMaps, forKey: "saveMaps") } }
