@@ -51,7 +51,6 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.floor
 
@@ -89,8 +88,8 @@ object Streets {
     private lateinit var app: Context
     private val folder get() = File(app.filesDir, "maps")
     private val coming get() = File(app.filesDir, "streets.part")
-    // Free daily maps by the Protomaps project. Fine for a prototype; a real release needs its own copy.
-    private const val SERVER = "https://build.protomaps.com/"
+    // Our own copy of a map by the Protomaps project. See maps/copy.py.
+    private const val SERVER = "https://maps.crowdhum.dev/"
 
     fun open(c: Context) {
         app = c.applicationContext
@@ -155,29 +154,32 @@ object Streets {
     fun stop() { paused = true; job?.cancel() }
 
     private suspend fun fetch(cutter: MapCutter) = coroutineScope {
-        var source: String? = null
+        // Asked once, so a map that's replaced meanwhile isn't mixed with the new one.
+        val source = latest()
         while (true) {
             val part = cutter.next() ?: break
             ensureActive()
-            // There's a new map most days; look for the latest.
-            var data = source?.let { get(it, part) }
-            if (source == null) for (day in 0..8) { val u = SERVER + name(day); data = get(u, part); if (data != null) { source = u; break } }
-            cutter.give(data ?: throw IOException("no map"))
+            cutter.give(get(source, part) ?: throw IOException("no map"))
             val (p, s) = cutter.progress() to cutter.size()
             withContext(Dispatchers.Main) { progress = p; megabytes = (s / 1_000_000u).toInt() }
         }
     }
-    private fun get(url: String, p: Part): ByteArray? {
+    private fun get(url: String, p: Part) = ask(url, 206, "bytes=${p.from}-${p.from + p.length - 1u}")
+    private fun latest(): String {
+        val name = ask(SERVER + "latest.txt", 200)?.decodeToString()?.trim()
+        if (name == null || !Regex("[0-9]{8}\\.pmtiles").matches(name)) throw IOException("no map")
+        return SERVER + name
+    }
+    private fun ask(url: String, want: Int, range: String? = null): ByteArray? {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 30_000; c.readTimeout = 60_000; c.useCaches = false
-            c.setRequestProperty("Range", "bytes=${p.from}-${p.from + p.length - 1u}")
+            if (range != null) c.setRequestProperty("Range", range)
             // Otherwise it would name this phone.
             c.setRequestProperty("User-Agent", "pmtiles")
-            return if (c.responseCode == 206) c.inputStream.use { it.readBytes() } else null
+            return if (c.responseCode == want) c.inputStream.use { it.readBytes() } else null
         } finally { c.disconnect() }
     }
-    private fun name(daysAgo: Int) = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(System.currentTimeMillis() - daysAgo * 86_400_000L)) + ".pmtiles"
 
     /** Use a map file someone gave us. */
     fun open(given: Uri) = Model.go {

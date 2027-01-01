@@ -37,8 +37,8 @@ final class Streets {
     /// No spaces in these paths; the map library can't read them. Versions with a single map called it "streets.pmtiles".
     private static var new: URL { URL.libraryDirectory.appending(path: "streets-\(UUID().uuidString).pmtiles") }
     private static let coming = URL.libraryDirectory.appending(path: "streets.part")
-    // Free daily maps by the Protomaps project. Fine for a prototype; a real release needs its own copy.
-    private static let server = "https://build.protomaps.com/"
+    // Our own copy of a map by the Protomaps project. See maps/copy.py.
+    private static let server = URL(string: "https://maps.crowdhum.dev")!
 
     init() { look() }
 
@@ -101,18 +101,11 @@ final class Streets {
         // Leaves no cookies or copies behind.
         let web = URLSession(configuration: .ephemeral)
         defer { web.invalidateAndCancel() }
-        var source: URL?
+        // Asked once, so a map that's replaced meanwhile isn't mixed with the new one.
+        let source = try await latest(web)
         while let part = cutter.next() {
             try Task.checkCancellation()
-            var data: Data?
-            if let source { data = try await get(web, source, part) } else {
-                // There's a new map most days; look for the latest.
-                for day in 0..<9 {
-                    guard let u = URL(string: Self.server + Self.name(day)) else { continue }
-                    if let d = try await get(web, u, part) { data = d; source = u; break }
-                }
-            }
-            guard let data else { throw NoMap() }
+            guard let data = try await get(web, source, part) else { throw NoMap() }
             try await Task.detached { try cutter.give(bytes: data) }.value
             progress = cutter.progress()
             megabytes = Int(cutter.size() / 1_000_000)
@@ -126,13 +119,13 @@ final class Streets {
         let (data, answer) = try await web.data(for: r)
         return (answer as? HTTPURLResponse)?.statusCode == 206 ? data : nil
     }
-    private static func name(_ daysAgo: Int) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyyMMdd"
-        return f.string(from: .now.addingTimeInterval(-86400 * Double(daysAgo))) + ".pmtiles"
+    private func latest(_ web: URLSession) async throws -> URL {
+        var r = URLRequest(url: Self.server.appending(path: "latest.txt"), timeoutInterval: 60)
+        r.setValue("pmtiles", forHTTPHeaderField: "User-Agent")
+        let (data, answer) = try await web.data(for: r)
+        let name = String(decoding: data.prefix(100), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (answer as? HTTPURLResponse)?.statusCode == 200, name.wholeMatch(of: /[0-9]{8}\.pmtiles/) != nil else { throw NoMap() }
+        return Self.server.appending(path: name)
     }
 
     /// Use a map file someone gave us.
