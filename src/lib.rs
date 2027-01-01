@@ -129,6 +129,10 @@ pub enum Body {
     PinPart { pin: Id, n: u8, data: Vec<u8> },
     /// The same as `Pin`, but chat to everyone we've met, signed by us. The photo's pieces are `Part`s, and `pieces` may be 0.
     Mark { text: String, square: (i16, i16), at: u64, pieces: u8, print: [u8; 32] },
+    /// A comment on a `Mark`, to everyone we've met. Chat as well, but shown with the pin only.
+    Note { text: String, at: u64, pin: Id },
+    /// A comment on a `Pin`, for anyone in the crowd. Signed with a passing key like `Post`, with the same limits.
+    PinNote { text: String, at: u64, pin: Id },
 }
 
 impl Body {
@@ -139,6 +143,7 @@ impl Body {
             Body::Reply { text, to, at, re } => Some((text, *to, *at, Some(*re))),
             Body::Photo { to, at, re, .. } | Body::Film { to, at, re, .. } => Some(("", *to, *at, *re)),
             Body::Mark { text, at, .. } => Some((text, None, *at, None)),
+            Body::Note { text, at, pin } => Some((text, None, *at, Some(*pin))),
             _ => None,
         }
     }
@@ -482,7 +487,7 @@ impl Node {
         }
         // Only warnings may be public, and messages meant to be, one at a time.
         let b = seal::open(env, [seal::hash("murmur/public/v0", &[])])?;
-        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. } | Body::Warning { .. }, .. }]))
+        parse(b).filter(|m| matches!(m[..], [Msg { body: Body::Post { .. } | Body::PinNote { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. } | Body::Warning { .. }, .. }]))
     }
     /// Meant for anyone in the crowd. Nothing else may come in an envelope of that kind, nor this in any other.
     /// Whether whoever wrote `m`, which came in this public envelope, did the work for it.
@@ -689,7 +694,8 @@ impl Node {
             Body::Photo { pieces, .. } if !(1..=photo::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
             Body::Film { pieces, .. } if !(1..=film::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
             Body::Mark { text, pieces, .. } if text.len() > pins::MAX_PIN || text.trim().is_empty() && *pieces == 0 || *pieces as usize > photo::MAX_PIECES => return Err(Reject::TooLong),
-            Body::Chat { .. } | Body::Reply { .. } | Body::Photo { .. } | Body::Film { .. } | Body::Mark { .. } => {
+            Body::Note { text, .. } if text.len() > pins::MAX_PIN || text.trim().is_empty() => return Err(Reject::TooLong),
+            Body::Chat { .. } | Body::Reply { .. } | Body::Photo { .. } | Body::Film { .. } | Body::Mark { .. } | Body::Note { .. } => {
                 let Some((_, to, at, _)) = m.body.chat() else { return Err(Reject::NotForUs) };
                 let me = self.key();
                 if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
@@ -709,7 +715,7 @@ impl Node {
             // Kept in the album, and by the engine.
             Body::Part { .. } | Body::Got { .. } | Body::Met { .. } | Body::React { .. } | Body::Cheer { .. } | Body::Seek { .. } | Body::Here { .. } => return Err(Reject::NotForUs),
             // Kept on the board, apart from everything that can be trusted.
-            Body::Post { .. } | Body::Pin { .. } | Body::PinPart { .. } => return Err(Reject::Stranger),
+            Body::PinNote { .. } | Body::Post { .. } | Body::Pin { .. } | Body::PinPart { .. } => return Err(Reject::Stranger),
             Body::SpotPiece { proposal, piece } => {
                 let (lock, reveal_at) = self.locked(proposal).ok_or(Reject::UnknownProposal)?;
                 if now + CLOCK_SKEW < reveal_at { return Err(Reject::TooEarly); }

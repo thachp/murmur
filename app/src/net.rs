@@ -375,7 +375,9 @@ impl Session {
     pub fn film(&mut self, mp4: &[u8], to: Option<Key>, re: Option<Id>) -> Option<usize> { let (sent, out) = self.engine.film(mp4, to, re, now()); self.done(out); sent }
     pub fn photo(&mut self, jpeg: &[u8], to: Option<Key>, re: Option<Id>) -> Option<usize> { let (sent, out) = self.engine.photo(jpeg, to, re, now()); self.done(out); sent }
     /// To anyone in the crowd. False if that's too many in a minute.
-    /// `m`: from `Engine::draft_post`.
+    /// See `Engine::note`.
+    pub fn note(&mut self, text: String, pin: Id) -> Option<usize> { let (sent, out) = self.engine.note(text, pin, now()); self.done(out); sent }
+    /// `m`: from `Engine::draft_post` or `draft_note`.
     pub fn publish(&mut self, m: &murmur::Msg, work: &[u8]) -> bool { let (ok, out) = self.engine.publish(m, work, now()); self.done(out); ok }
     /// React to a chat message. 0 takes it back. False if the message is gone.
     pub fn react(&mut self, of: Id, kind: u8) -> bool { let out = self.engine.react(of, kind, now()); out.map(|o| self.done(o)).is_some() }

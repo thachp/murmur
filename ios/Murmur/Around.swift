@@ -92,6 +92,7 @@ struct Around: View {
             Button("Send a warning") { warning = s }
             Button("Share something nice") { sharing = s }
         }
+        .fullScreenCover(isPresented: .init { model.pinOpen != nil } set: { if !$0 { model.pinOpen = nil } }) { PinPage(id: model.pinOpen ?? "", position: position) }
         .fullScreenCover(item: $sharing) { Share(spot: $0, position: position) }
         // A new warning never waits behind pins.
         .onChange(of: model.now.alerts.count) { was, now in if now > was { pinned = false; if let c = chosen, pins[c] != nil { chosen = nil } } }

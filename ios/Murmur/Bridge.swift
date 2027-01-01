@@ -1666,6 +1666,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func comeBack() throws 
     
     /**
+     * Say something about a pin, to whoever can see it. Returns how many of the people we've met can't get it yet, if it's for them.
+     */
+    func comment(pin: String, text: String) throws  -> UInt32
+    
+    /**
      * Ask someone we've met whether we may find them. Once they say yes, see `Snapshot::seeking`.
      */
     func find(code: String) throws 
@@ -1680,6 +1685,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * Stop showing public messages from whoever wrote this one.
      */
     func hide(id: String) throws 
+    
+    /**
+     * Stop showing a comment. In public, that hides everything from whoever wrote it, as `hide` does.
+     */
+    func hideNote(id: String) throws 
     
     /**
      * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too. Not for people we've met.
@@ -2052,6 +2062,20 @@ open func comeBack()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
 }
     
     /**
+     * Say something about a pin, to whoever can see it. Returns how many of the people we've met can't get it yet, if it's for them.
+     */
+open func comment(pin: String, text: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_comment(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(pin),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Ask someone we've met whether we may find them. Once they say yes, see `Snapshot::seeking`.
      */
 open func find(code: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
@@ -2083,6 +2107,18 @@ open func here(place: Place, off: Double)throws   {try rustCallWithError(FfiConv
 open func hide(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_hide(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Stop showing a comment. In public, that hides everything from whoever wrote it, as `hide` does.
+     */
+open func hideNote(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_hide_note(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
     )
@@ -4440,6 +4476,75 @@ public func FfiConverterTypeNewPlan_lift(_ buf: RustBuffer) throws -> NewPlan {
 
 
 /**
+ * A comment on a pin. `from`: empty if it's ours.
+ */
+public struct Note: Equatable, Hashable {
+    public var id: String
+    public var from: String
+    public var mine: Bool
+    public var text: String
+    public var at: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, from: String, mine: Bool, text: String, at: UInt64) {
+        self.id = id
+        self.from = from
+        self.mine = mine
+        self.text = text
+        self.at = at
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Note: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNote: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Note {
+        return
+            try Note(
+                id: FfiConverterString.read(from: &buf), 
+                from: FfiConverterString.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                at: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Note, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterUInt64.write(value.at, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNote_lift(_ buf: RustBuffer) throws -> Note {
+    return try FfiConverterTypeNote.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNote_lower(_ value: Note) -> RustBuffer {
+    return FfiConverterTypeNote.lower(value)
+}
+
+
+/**
  * Where we parked. `photo`: whether there's one, for `Phone::parked_photo`.
  */
 public struct Parked: Equatable, Hashable {
@@ -4687,6 +4792,11 @@ public struct Pin: Equatable, Hashable {
      * Only between people who've met, rather than for anyone in the crowd.
      */
     public var met: Bool
+    public var reacts: [Reaction]
+    /**
+     * Comments, oldest first.
+     */
+    public var notes: [Note]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4702,7 +4812,10 @@ public struct Pin: Equatable, Hashable {
          */photo: Photo?, 
         /**
          * Only between people who've met, rather than for anyone in the crowd.
-         */met: Bool) {
+         */met: Bool, reacts: [Reaction] = [], 
+        /**
+         * Comments, oldest first.
+         */notes: [Note] = []) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -4711,6 +4824,8 @@ public struct Pin: Equatable, Hashable {
         self.at = at
         self.photo = photo
         self.met = met
+        self.reacts = reacts
+        self.notes = notes
     }
 
     
@@ -4736,7 +4851,9 @@ public struct FfiConverterTypePin: FfiConverterRustBuffer {
                 square: FfiConverterTypeSquare.read(from: &buf), 
                 at: FfiConverterUInt64.read(from: &buf), 
                 photo: FfiConverterOptionTypePhoto.read(from: &buf), 
-                met: FfiConverterBool.read(from: &buf)
+                met: FfiConverterBool.read(from: &buf), 
+                reacts: FfiConverterSequenceTypeReaction.read(from: &buf), 
+                notes: FfiConverterSequenceTypeNote.read(from: &buf)
         )
     }
 
@@ -4749,6 +4866,8 @@ public struct FfiConverterTypePin: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.at, into: &buf)
         FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
         FfiConverterBool.write(value.met, into: &buf)
+        FfiConverterSequenceTypeReaction.write(value.reacts, into: &buf)
+        FfiConverterSequenceTypeNote.write(value.notes, into: &buf)
     }
 }
 
@@ -7163,6 +7282,31 @@ fileprivate struct FfiConverterSequenceTypeLine: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNote: FfiConverterRustBuffer {
+    typealias SwiftType = [Note]
+
+    public static func write(_ value: [Note], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNote.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Note] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Note]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNote.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePin: FfiConverterRustBuffer {
     typealias SwiftType = [Pin]
 
@@ -7688,6 +7832,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_come_back() != 37416) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_comment() != 6827) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_find() != 31679) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7695,6 +7842,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_hide_note() != 43467) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_hide_pin() != 24940) {

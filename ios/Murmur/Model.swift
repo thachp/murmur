@@ -11,6 +11,8 @@ final class Model {
     var tab = Tab.around
     /// Photos on pins, once they're here.
     var pinShots: [String: UIImage] = [:]
+    /// The pin whose page is open.
+    var pinOpen: String?
     /// Strangers' messages, only for those who ask for them. Warnings come in either way.
     var publicOn = UserDefaults.standard.bool(forKey: "publicOn") { didSet { UserDefaults.standard.set(publicOn, forKey: "publicOn") } }
     /// Came in to chat with people nearby, so chat begins in public, if that's on.
@@ -463,6 +465,10 @@ extension Model {
         if show == "streetsquiet" { now.alerts = [] }
         func pin(_ id: String, _ text: String, _ east: Int32, _ north: Int32, _ photo: Bool, _ ago: UInt64, mine: Bool = false, met: String? = nil) -> Pin { Pin(id: id, from: mine ? "" : met ?? "Guest K7QJ", mine: mine, text: text, square: squareAt(lat: 35.6892, lon: 51.389, east: east, north: north)!, at: t - ago, photo: photo ? Photo(have: 5, of: 5, sending: 0, lost: false, video: false) : nil, met: met != nil) }
         now.pins = [pin("x", "Best peaches, $4", 2, 3, true, 240, met: "Sara"), pin("y", "Live music by the fountain", -2, 2, false, 900), pin("z", "Tiny book shop, go inside", -2, 2, true, 1800), pin("w", "Fresh bread until 5", -1, -3, false, 2400, mine: true, met: "")]
+        now.pins[0].reacts = [Reaction(face: "👍", count: 2, mine: true, who: ["Omid"]), Reaction(face: "❤️", count: 1, mine: false, who: ["Leila"])]
+        now.pins[0].notes = [Note(id: "n1", from: "Omid", mine: false, text: "Are there any left?", at: t - 180), Note(id: "n2", from: "", mine: true, text: "I just got some, about ten boxes left", at: t - 120), Note(id: "n3", from: "Leila", mine: false, text: "On my way!", at: t - 30)]
+        now.pins[1].notes = [Note(id: "n4", from: "Guest 4TXA", mine: false, text: "They play until 6", at: t - 300)]
+        if show.hasPrefix("streetspin:") { let id = String(show.dropFirst(11)); Task { try? await Task.sleep(for: .seconds(1)); pinOpen = id } }
         if show == "alone" { (now.chat, now.alerts, now.plans) = ([], [], []) }
         tab = show == "newplan" ? .plans : ["scan", "mycode", "met", "look"].contains(show) ? .people : ["public", "live", "nearby", "crowds", "alone"].contains(show) ? .chat : Tab(rawValue: show) ?? .around
         if show == "film" {

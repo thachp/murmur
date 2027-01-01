@@ -153,7 +153,7 @@ fn meeting(secret: &[u8; 16]) -> [u8; 32] { seal::hash("murmur/meet/v0", &[secre
 fn env_id(env: &[u8]) -> Id { seal::hash("murmur/envelope/v0", &[env]) }
 
 /// Only in an envelope anyone can open, where the limits are.
-fn public(m: &Msg) -> bool { matches!(m.body, Body::Post { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. }) }
+fn public(m: &Msg) -> bool { matches!(m.body, Body::Post { .. } | Body::PinNote { .. } | Body::Cheer { .. } | Body::Pin { .. } | Body::PinPart { .. }) }
 
 fn is_plan(node: &Node, id: &Id) -> bool { node.item(id).is_some_and(|m| matches!(m.body, Body::Proposal { .. })) }
 
@@ -250,7 +250,7 @@ impl Engine {
             return out;
         }
         let inside = self.node.open(&env);
-        if let Some([m @ Msg { body: Body::Post { .. }, .. }]) = inside.as_deref() {
+        if let Some([m @ Msg { body: Body::Post { .. } | Body::PinNote { .. }, .. }]) = inside.as_deref() {
             if !Node::worked(&env, m) || !self.board.receive_from(m, from, now) { self.turn_away(id, until); return out; }
             self.carry_post(id, env.clone(), from, until, Lane::Say);
             if self.may_pass(from, Lane::Say, now) { out.send.push(env); }
@@ -337,7 +337,7 @@ impl Engine {
 
     fn read(&mut self, m: Msg, now: u64, out: &mut Out) { self.read_from(m, None, now, out) }
     fn read_from(&mut self, m: Msg, from: Option<u64>, now: u64, out: &mut Out) {
-        if matches!(m.body, Body::Post { .. }) { self.board.receive(&m, now); return; }
+        if matches!(m.body, Body::Post { .. } | Body::PinNote { .. }) { self.board.receive(&m, now); return; }
         if matches!(m.body, Body::Pin { .. }) { self.pins.receive_from(&m, None, now); return; }
         if matches!(m.body, Body::PinPart { .. }) { self.pins.piece(&m); return; }
         if matches!(m.body, Body::Cheer { .. }) { self.cheers.keep(&m, None, react::PUBLIC, now); return; }
@@ -553,6 +553,10 @@ impl Engine {
     }
     /// The same in two steps, to do the work in between somewhere else, as it takes a while: see `work::solve`.
     pub fn draft_post(&mut self, text: String, re: Option<Id>, now: u64) -> Option<Msg> { self.board.answer(text, re, now) }
+    /// A comment on a pin for everyone, for `publish`. None if that's too many in a minute.
+    pub fn draft_note(&mut self, text: String, pin: Id, now: u64) -> Option<Msg> { self.board.note(text, pin, now) }
+    /// A comment on a pin for people we've met. It goes to everyone we've met, like the pin itself. See `answer`.
+    pub fn note(&mut self, text: String, pin: Id, now: u64) -> (Option<usize>, Out) { self.tell(Body::Note { text, at: now, pin }, None, now) }
     pub fn publish(&mut self, m: &Msg, work: &[u8], now: u64) -> (bool, Out) {
         let mut out = Out::default();
         let Some(env) = seal_worked(m, work, now) else { return (false, out) };
@@ -606,7 +610,7 @@ impl Engine {
     }
     /// The same for a public message. Not linked to us.
     pub fn cheer(&mut self, of: Id, kind: u8, now: u64) -> Result<Out, NoCheer> {
-        if !self.board.posts().any(|m| m.id() == of) { return Err(NoCheer::Gone); }
+        if !self.board.posts().chain(self.pins.all()).any(|m| m.id() == of) { return Err(NoCheer::Gone); }
         let board = &self.board;
         let at = self.cheers.next_at(&of, |k| board.is_me(k), now);
         let m = self.board.sign(Body::Cheer { of, at, kind }, now);

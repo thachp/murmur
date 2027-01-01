@@ -28,6 +28,8 @@ object Model {
     /** Strangers' messages, only for those who ask for them. Warnings come in either way. */
     var publicOn by mutableStateOf(false)
         private set
+    /** The pin whose page is open. */
+    var pinOpen by mutableStateOf<String?>(null)
     fun public(on: Boolean) { publicOn = on; settings.edit().putBoolean("publicOn", on).apply() }
     /** Came in to chat with people nearby, so chat begins in public, if that's on. */
     var nearby = false

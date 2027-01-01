@@ -36,6 +36,11 @@ impl Board {
         let m = self.sign(Body::Post { text, at: now, re }, now);
         (!self.too_many(&m.author, now)).then_some(m)
     }
+    /// A comment on a pin. It counts as a message.
+    pub fn note(&mut self, text: String, pin: Id, now: u64) -> Option<Msg> {
+        let m = self.sign(Body::PinNote { text, at: now, pin }, now);
+        (!self.too_many(&m.author, now)).then_some(m)
+    }
     /// With the key we write with now.
     pub fn sign(&mut self, body: Body, now: u64) -> Msg {
         if self.me.as_ref().map_or(true, |(_, at)| now >= at + CHAT_LIFE || *at > now + CLOCK_SKEW) {
@@ -49,7 +54,7 @@ impl Board {
     /// True if it's new and within the limits, so worth keeping and passing on.
     pub fn receive(&mut self, m: &Msg, now: u64) -> bool { self.receive_from(m, None, now) }
     pub fn receive_from(&mut self, m: &Msg, from: Option<u64>, now: u64) -> bool {
-        let Body::Post { text, at, .. } = &m.body else { return false };
+        let (Body::Post { text, at, .. } | Body::PinNote { text, at, .. }) = &m.body else { return false };
         if text.trim().is_empty() || text.len() > MAX_POST || *at > now + CLOCK_SKEW || now >= at.saturating_add(CHAT_LIFE) { return false; }
         self.purge(now);
         if self.posts.contains(m) || self.too_many(&m.author, *at) || !m.valid() { return false; }
@@ -78,7 +83,9 @@ impl Board {
     /// This phone is gone. All who left share one place, so coming back again and again gains nothing.
     pub fn left(&mut self, from: u64) { self.from.retain(|_, f| *f != from); }
     /// What to show, oldest first.
-    pub fn posts(&self) -> impl Iterator<Item = &Msg> { self.posts.iter().filter(|m| !self.hidden.contains(&m.author)) }
+    pub fn posts(&self) -> impl Iterator<Item = &Msg> { self.posts.iter().filter(|m| matches!(m.body, Body::Post { .. }) && !self.hidden.contains(&m.author)) }
+    /// Comments on this pin, oldest first.
+    pub fn notes(&self, on: Id) -> impl Iterator<Item = &Msg> { self.posts.iter().filter(move |m| matches!(m.body, Body::PinNote { pin, .. } if pin == on) && !self.hidden.contains(&m.author)) }
     pub fn is_mine(&self, m: &Msg) -> bool { self.is_me(&m.author) }
     pub fn is_me(&self, k: &Key) -> bool { self.me.as_ref().is_some_and(|(me, _)| me.verifying_key().to_bytes() == *k) || self.past.iter().any(|(p, _)| p == k) }
     pub fn is_hidden(&self, k: &Key) -> bool { self.hidden.contains(k) }
@@ -97,12 +104,12 @@ pub fn loudest<T: std::hash::Hash + Eq + Copy>(all: impl Iterator<Item = T> + Cl
     let most = n.values().copied().max()?;
     all.into_iter().find(|t| n[t] == most)
 }
-fn time(m: &Msg) -> u64 { match m.body { Body::Post { at, .. } => at, _ => 0 } }
+fn time(m: &Msg) -> u64 { match m.body { Body::Post { at, .. } | Body::PinNote { at, .. } => at, _ => 0 } }
 /// Anyone in the crowd can open it.
 pub fn seal_post(m: &Msg, now: u64) -> Option<Vec<u8>> { seal_worked(m, &[], now) }
 /// `work`: see `work`. It comes after the message, where versions from before it don't look.
 pub fn seal_worked(m: &Msg, work: &[u8], now: u64) -> Option<Vec<u8>> {
-    if !matches!(m.body, Body::Post { .. } | Body::Pin { .. } | Body::PinPart { .. }) { return None; }
+    if !matches!(m.body, Body::Post { .. } | Body::PinNote { .. } | Body::Pin { .. } | Body::PinPart { .. }) { return None; }
     seal::seal(&[&postcard::to_stdvec(std::slice::from_ref(m)).ok()?[..], work].concat(), &[seal::Reader::Secret(seal::hash("murmur/public/v0", &[]))], now)
 }
 

@@ -26,16 +26,18 @@ extension Pin {
     var color: Color { met ? .sky : .lilac }
 }
 
-/// Something nice at a place, and who pointed it out.
+private func place(_ away: Away?) -> String { away.map { $0.words == "here" ? "Right here" : $0.words } ?? "Place unknown" }
+private func credit(_ p: Pin) -> String { "\(!p.mine ? p.from : p.met ? "You, to people you've met" : "You, to everyone nearby"), \(ago(p.at))" }
+
+/// Something nice at a place, and who pointed it out. A tap opens its page.
 struct PinCard: View {
     @Environment(Model.self) private var model
     let p: Pin, away: Away?
-    @State private var large = false
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             if let f = p.photo {
                 if let i = model.pinShots[p.id] {
-                    Button { large = true } label: { Image(uiImage: i).resizable().scaledToFill().frame(width: 84, height: 84).clipShape(.rect(cornerRadius: 12)) }.buttonStyle(.plain).accessibilityLabel("Photo, open it")
+                    Image(uiImage: i).resizable().scaledToFill().frame(width: 84, height: 84).clipShape(.rect(cornerRadius: 12)).accessibilityLabel("Photo")
                 } else {
                     VStack(spacing: 6) { if f.lost { Image(systemName: "photo.badge.exclamationmark"); Text("Didn't arrive") } else { ProgressView(value: Double(f.have), total: Double(max(1, f.of))).tint(p.color).frame(width: 52); Text("Arriving") } }
                         .font(.caption).foregroundStyle(Color.quiet).frame(width: 84, height: 84).background(Color.raised, in: .rect(cornerRadius: 12))
@@ -43,21 +45,128 @@ struct PinCard: View {
             } else { Image(systemName: "star.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(p.color).frame(width: 46, height: 46).background(p.color.opacity(0.16), in: .circle).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 4) {
                 if !p.text.isEmpty { Text(p.text).font(.headline) }
-                Text(away.map { $0.words == "here" ? "Right here" : $0.words } ?? "Place unknown").font(.subheadline.weight(.semibold))
-                Text("\(!p.mine ? p.from : p.met ? "You, to people you've met" : "You, to everyone nearby"), \(ago(p.at))").font(.subheadline).foregroundStyle(Color.quiet)
+                Text(place(away)).font(.subheadline.weight(.semibold))
+                Text(credit(p)).font(.subheadline).foregroundStyle(Color.quiet)
                 if let f = p.photo, f.sending > 0 { Text("Sending. Keep Crowdhum open for a moment.").font(.footnote).foregroundStyle(Color.quiet) }
+                HStack(spacing: 8) {
+                    if !p.reacts.isEmpty { Chips(reacts: p.reacts).accessibilityElement().accessibilityLabel(aloud(p.reacts)) }
+                    Label(p.notes.isEmpty ? "Comment" : !p.reacts.isEmpty ? "\(p.notes.count)" : p.notes.count == 1 ? "1 comment" : "\(p.notes.count) comments", systemImage: "bubble.left").font(.subheadline.weight(.semibold)).foregroundStyle(p.color).lineLimit(1).fixedSize()
+                        .accessibilityLabel(p.notes.isEmpty ? "Comment" : p.notes.count == 1 ? "1 comment" : "\(p.notes.count) comments")
+                }
+                .padding(.top, 4)
             }
             Spacer(minLength: 0)
-            Menu {
-                Button("Hide this", systemImage: "eye.slash") { hide(all: false) }
-                if !p.mine, !p.met { Button("Hide everything from \(p.from)", systemImage: "person.slash", role: .destructive) { hide(all: true) } }
-            } label: { Image(systemName: "ellipsis").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.accessibilityLabel("More about this")
+            PinMenu(p: p)
         }
         .padding(14).background(Color.panel, in: .rect(cornerRadius: 16)).overlay { RoundedRectangle(cornerRadius: 16).stroke(p.color.opacity(0.5)) }
-        .fullScreenCover(isPresented: $large) { if let i = model.pinShots[p.id] { Whole(image: i) { large = false } } }
+        .contentShape(.rect(cornerRadius: 16)).onTapGesture { model.pinOpen = p.id }
+        .accessibilityAction(named: "Open") { model.pinOpen = p.id }
     }
-    private func hide(all: Bool) {
-        Task { await model.act { try $0.hidePin(id: p.id, all: all) } }
+}
+private struct PinMenu: View {
+    @Environment(Model.self) private var model
+    let p: Pin
+    var body: some View {
+        Menu {
+            Button("Hide this", systemImage: "eye.slash") { hide(all: false) }
+            if !p.mine, !p.met { Button("Hide everything from \(p.from)", systemImage: "person.slash", role: .destructive) { hide(all: true) } }
+        } label: { Image(systemName: "ellipsis").foregroundStyle(Color.quiet).frame(width: 44, height: 44) }.accessibilityLabel("More about this")
+    }
+    private func hide(all: Bool) { Task { await model.act { try $0.hidePin(id: p.id, all: all) } } }
+}
+
+/// All about one pin, and what people say about it. Whoever can see the pin can see that too.
+struct PinPage: View {
+    @Environment(Model.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let id: String, position: Position
+    @State private var large = false
+    @State private var picking = false
+    @State private var text = ""
+    @State private var busy = false
+    @FocusState private var typing: Bool
+    private var pin: Pin? { model.pins.first { $0.id == id } }
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var body: some View {
+        VStack(spacing: 0) {
+            if let p = pin {
+                HStack {
+                    Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).background(Color.raised, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close")
+                    Spacer()
+                    Label(p.met ? "People you've met" : "Everyone nearby", systemImage: p.met ? "person.2.fill" : "globe").font(.subheadline.weight(.semibold)).foregroundStyle(p.color)
+                    Spacer()
+                    PinMenu(p: p)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                ScrollViewReader { to in
+                    ScrollView { about(p).padding(16) }
+                        .scrollDismissesKeyboard(.interactively)
+                        .onChange(of: p.notes.count) { was, now in if now > was, p.notes.last?.mine == true { withAnimation { to.scrollTo("end", anchor: .bottom) } } }
+                }
+                // The usual place for it is behind this page.
+                if let note = model.note { Text(note).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.raised, in: .rect(cornerRadius: 14)).padding(.horizontal, 12).onTapGesture { model.note = nil } }
+                write(p)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Color.paper).background(Color.ink)
+        // Hidden, or its 3 hours are over.
+        .onChange(of: pin == nil, initial: true) { _, gone in if gone { dismiss() } }
+        .fullScreenCover(isPresented: $large) { if let i = model.pinShots[id] { Whole(image: i) { large = false } } }
+    }
+    private func about(_ p: Pin) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let f = p.photo {
+                if let i = model.pinShots[p.id] {
+                    Button { large = true } label: { Image(uiImage: i).resizable().scaledToFit().frame(maxHeight: 420).clipShape(.rect(cornerRadius: 18)).frame(maxWidth: .infinity) }.buttonStyle(.plain).accessibilityLabel("Photo, make it large")
+                } else {
+                    VStack(spacing: 10) { if f.lost { Image(systemName: "photo.badge.exclamationmark").font(.title2); Text("The photo didn't arrive") } else { ProgressView(value: Double(f.have), total: Double(max(1, f.of))).tint(p.color).frame(width: 120); Text("The photo is arriving") } }
+                        .font(.subheadline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, minHeight: 180).background(Color.panel, in: .rect(cornerRadius: 18))
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                if !p.text.isEmpty { Text(p.text).font(.title2.bold()) }
+                Label(place(position.away(p.square)), systemImage: "mappin.and.ellipse").font(.headline)
+                Text(credit(p)).font(.subheadline).foregroundStyle(Color.quiet)
+                if let f = p.photo, f.sending > 0 { Text("Sending. Keep Crowdhum open for a moment.").font(.footnote).foregroundStyle(Color.quiet) }
+            }
+            HStack(spacing: 8) {
+                Button { picking = true } label: { Image(systemName: "face.smiling").font(.title3).foregroundStyle(Color.quiet).frame(width: 44, height: 44).background(Color.raised, in: .circle) }
+                    .buttonStyle(.plain).accessibilityLabel("React").accessibilityValue(aloud(p.reacts))
+                    .popover(isPresented: $picking) { Faces(id: p.id, reacts: p.reacts) { picking = false }.frame(width: 302).foregroundStyle(Color.paper).background(Color.raised).presentationCompactAdaptation(.popover) }
+                if !p.reacts.isEmpty { Button { picking = true } label: { Chips(reacts: p.reacts).frame(minHeight: 44) }.buttonStyle(.plain).accessibilityHidden(true) }
+            }
+            Divider().overlay(Color.edge)
+            if p.notes.isEmpty { Text("No comments yet").foregroundStyle(Color.quiet) }
+            ForEach(p.notes, id: \.id) { n in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(Text(n.mine ? "You" : n.from).fontWeight(.semibold).foregroundStyle(n.mine ? Color.paper : p.color))  \(Text(ago(n.at)).foregroundStyle(Color.quiet))").font(.subheadline)
+                    Text(n.text)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).accessibilityElement(children: .combine)
+                .contextMenu { if !n.mine { Button(p.met ? "Hide this comment" : "Hide everything from \(n.from)", systemImage: "eye.slash", role: .destructive) { Task { await model.act { try $0.hideNote(id: n.id) } } } } }
+            }
+            Color.clear.frame(height: 1).id("end")
+        }
+    }
+    private func write(_ p: Pin) -> some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            TextField(p.met ? "Comment, for people you've met" : "Comment, for everyone nearby", text: $text, axis: .vertical).autocorrectionDisabled().lineLimit(1...4).focused($typing).padding(.vertical, 13).padding(.leading, 16)
+            Button(action: send) { Group { if busy { ProgressView().tint(Color.ink) } else { Image(systemName: "arrow.up").font(.subheadline.bold()) } }.frame(width: 32, height: 32).foregroundStyle(Color.ink).background(p.color, in: .circle).frame(width: 44, height: 48).contentShape(.rect) }
+                .buttonStyle(.plain).accessibilityLabel("Send").disabled(words.isEmpty || busy).opacity(words.isEmpty ? 0.4 : 1)
+        }
+        .background(Color.panel, in: .rect(cornerRadius: 24)).overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.edge) }.padding(12)
+    }
+    private func send() {
+        let (t, was) = (words, text)
+        busy = true
+        Task {
+            // Unless they went on writing meanwhile.
+            if let away = await model.act({ try $0.comment(pin: id, text: t) }) {
+                if text == was { text = "" }
+                if away > 0 { model.say("\(away) of the people you've met can't be reached now, and get it if they come near within the hour.") }
+            }
+            busy = false
+        }
     }
 }
 

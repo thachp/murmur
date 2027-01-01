@@ -919,11 +919,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_come_back(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_comment(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_find(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_here(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_hide_note(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide_pin(
     ): Int
@@ -1111,11 +1115,15 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_come_back(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_comment(`ptr`: Long,`pin`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_murmur_phone_fn_method_phone_find(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_here(`ptr`: Long,`place`: RustBuffer.ByValue,`off`: Double,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_hide_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide_pin(`ptr`: Long,`id`: RustBuffer.ByValue,`all`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1550,6 +1558,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_come_back() and 0xFFFF) != 37416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_comment() and 0xFFFF) != 6827) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_find() and 0xFFFF) != 31679) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1557,6 +1568,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide() and 0xFFFF) != 20933) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_hide_note() and 0xFFFF) != 43467) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide_pin() and 0xFFFF) != 24940) {
@@ -3813,6 +3827,11 @@ public interface PhoneInterface {
     fun `comeBack`()
     
     /**
+     * Say something about a pin, to whoever can see it. Returns how many of the people we've met can't get it yet, if it's for them.
+     */
+    fun `comment`(`pin`: kotlin.String, `text`: kotlin.String): kotlin.UInt
+    
+    /**
      * Ask someone we've met whether we may find them. Once they say yes, see `Snapshot::seeking`.
      */
     fun `find`(`code`: kotlin.String)
@@ -3827,6 +3846,11 @@ public interface PhoneInterface {
      * Stop showing public messages from whoever wrote this one.
      */
     fun `hide`(`id`: kotlin.String)
+    
+    /**
+     * Stop showing a comment. In public, that hides everything from whoever wrote it, as `hide` does.
+     */
+    fun `hideNote`(`id`: kotlin.String)
     
     /**
      * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too. Not for people we've met.
@@ -4263,6 +4287,25 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
 
     
     /**
+     * Say something about a pin, to whoever can see it. Returns how many of the people we've met can't get it yet, if it's for them.
+     */
+    @Throws(Oops::class)override fun `comment`(`pin`: kotlin.String, `text`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_comment(
+        it,
+        
+        FfiConverterString.lower(`pin`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Ask someone we've met whether we may find them. Once they say yes, see `Snapshot::seeking`.
      */
     @Throws(Oops::class)override fun `find`(`code`: kotlin.String)
@@ -4306,6 +4349,23 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     callWithHandle {
     uniffiRustCallWithError(Oops) { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_phone_hide(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Stop showing a comment. In public, that hides everything from whoever wrote it, as `hide` does.
+     */
+    @Throws(Oops::class)override fun `hideNote`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_hide_note(
         it,
         
         FfiConverterString.lower(`id`),_status)
@@ -6846,6 +6906,62 @@ public object FfiConverterTypeNewPlan: FfiConverterRustBuffer<NewPlan> {
 
 
 /**
+ * A comment on a pin. `from`: empty if it's ours.
+ */
+data class Note (
+    var `id`: kotlin.String
+    , 
+    var `from`: kotlin.String
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    var `text`: kotlin.String
+    , 
+    var `at`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNote: FfiConverterRustBuffer<Note> {
+    override fun read(buf: ByteBuffer): Note {
+        return Note(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Note) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterULong.allocationSize(value.`at`)
+    )
+
+    override fun write(value: Note, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterULong.write(value.`at`, buf)
+    }
+}
+
+
+
+/**
  * Where we parked. `photo`: whether there's one, for `Phone::parked_photo`.
  */
 data class Parked (
@@ -7039,6 +7155,13 @@ data class Pin (
      * Only between people who've met, rather than for anyone in the crowd.
      */
     var `met`: kotlin.Boolean
+    , 
+    var `reacts`: List<Reaction> = listOf() 
+    , 
+    /**
+     * Comments, oldest first.
+     */
+    var `notes`: List<Note> = listOf() 
     
 ){
     
@@ -7063,6 +7186,8 @@ public object FfiConverterTypePin: FfiConverterRustBuffer<Pin> {
             FfiConverterULong.read(buf),
             FfiConverterOptionalTypePhoto.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeReaction.read(buf),
+            FfiConverterSequenceTypeNote.read(buf),
         )
     }
 
@@ -7074,7 +7199,9 @@ public object FfiConverterTypePin: FfiConverterRustBuffer<Pin> {
             FfiConverterTypeSquare.allocationSize(value.`square`) +
             FfiConverterULong.allocationSize(value.`at`) +
             FfiConverterOptionalTypePhoto.allocationSize(value.`photo`) +
-            FfiConverterBoolean.allocationSize(value.`met`)
+            FfiConverterBoolean.allocationSize(value.`met`) +
+            FfiConverterSequenceTypeReaction.allocationSize(value.`reacts`) +
+            FfiConverterSequenceTypeNote.allocationSize(value.`notes`)
     )
 
     override fun write(value: Pin, buf: ByteBuffer) {
@@ -7086,6 +7213,8 @@ public object FfiConverterTypePin: FfiConverterRustBuffer<Pin> {
             FfiConverterULong.write(value.`at`, buf)
             FfiConverterOptionalTypePhoto.write(value.`photo`, buf)
             FfiConverterBoolean.write(value.`met`, buf)
+            FfiConverterSequenceTypeReaction.write(value.`reacts`, buf)
+            FfiConverterSequenceTypeNote.write(value.`notes`, buf)
     }
 }
 
@@ -9442,6 +9571,34 @@ public object FfiConverterSequenceTypeLine: FfiConverterRustBuffer<List<Line>> {
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeLine.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNote: FfiConverterRustBuffer<List<Note>> {
+    override fun read(buf: ByteBuffer): List<Note> {
+        val len = buf.getInt()
+        return List<Note>(len) {
+            FfiConverterTypeNote.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Note>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNote.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Note>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNote.write(it, buf)
         }
     }
 }

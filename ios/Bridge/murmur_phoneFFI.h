@@ -411,6 +411,11 @@ void uniffi_murmur_phone_fn_method_phone_clear(uint64_t ptr, RustBuffer id, Rust
 void uniffi_murmur_phone_fn_method_phone_come_back(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_COMMENT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_COMMENT
+uint32_t uniffi_murmur_phone_fn_method_phone_comment(uint64_t ptr, RustBuffer pin, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_FIND
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_FIND
 void uniffi_murmur_phone_fn_method_phone_find(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
@@ -424,6 +429,11 @@ void uniffi_murmur_phone_fn_method_phone_here(uint64_t ptr, RustBuffer place, do
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE
 void uniffi_murmur_phone_fn_method_phone_hide(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_NOTE
+void uniffi_murmur_phone_fn_method_phone_hide_note(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_PIN
@@ -1433,6 +1443,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_come_back(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_COMMENT
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_COMMENT
+uint16_t uniffi_murmur_phone_checksum_method_phone_comment(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_FIND
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_FIND
 uint16_t uniffi_murmur_phone_checksum_method_phone_find(void
@@ -1448,6 +1464,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_here(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE
 uint16_t uniffi_murmur_phone_checksum_method_phone_hide(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_NOTE
+uint16_t uniffi_murmur_phone_checksum_method_phone_hide_note(void
     
 );
 #endif

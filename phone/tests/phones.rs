@@ -1135,3 +1135,40 @@ fn several_crowds_share_one_connection() {
     v[0].p.leave_crowd(crowd(&v[0].see(), "Family").id).unwrap();
     until("only the open one", || chips[0].airs.lock().unwrap().len() == 1 && v[1].see().crowds.iter().all(|c| c.near == u32::from(c.code.is_none())));
 }
+
+#[test]
+fn whoever_sees_a_pin_can_react_and_comment() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    all_meet(&v[..2], &["Ana", "Ben"]);
+    let at = Square { x: 7, y: -3 };
+    // For people we've met: names, and nothing in the chat or for the third.
+    v[0].p.pin("Good shade".into(), at, None, false).unwrap();
+    until("Ben has it", || v[1].see().pins.len() == 1);
+    let id = v[1].see().pins[0].id.clone();
+    let face = faces()[0].clone();
+    assert!(v[1].p.comment(id.clone(), " ".into()).is_err() && v[1].p.comment(id.clone(), "x".repeat(300)).is_err() && v[2].p.comment(id.clone(), "hm".into()).is_err());
+    v[1].p.react(id.clone(), Some(face.clone())).unwrap();
+    assert_eq!(v[1].p.comment(id.clone(), "On my way".into()).unwrap(), 0);
+    until("both there", || { let s = v[0].see(); s.pins[0].notes.len() == 1 && s.pins[0].reacts.len() == 1 });
+    v[0].p.comment(id.clone(), "Bring water".into()).unwrap();
+    until("answered", || v[1].see().pins[0].notes.len() == 2);
+    let p = v[0].see().pins[0].clone();
+    assert!(p.notes[0].from == "Ben" && p.notes[0].text == "On my way" && !p.notes[0].mine && p.notes[1].mine && p.reacts[0].who == ["Ben"]);
+    for a in &v[..2] { let s = a.see(); assert!(s.chat.is_empty() && s.posts.is_empty() && s.unread.is_empty() && a.e.buzzes.lock().unwrap().is_empty()); }
+    v[1].p.hide_pin(id, false).unwrap();
+    until("gone with its comments", || { let s = v[1].see(); s.pins.is_empty() && s.chat.is_empty() && s.unread.is_empty() });
+    // For everyone: no names, and not in the public chat.
+    v[2].p.pin("Best peaches".into(), at, None, true).unwrap();
+    until("everyone has it", || v.iter().all(|a| a.see().pins.iter().any(|p| !p.met)));
+    let open = |a: &murmur_phone::Snapshot| a.pins.iter().find(|p| !p.met).cloned().unwrap();
+    let id = open(&v[0].see()).id;
+    v[0].p.comment(id.clone(), "Still some left?".into()).unwrap();
+    v[1].p.react(id.clone(), Some(face)).unwrap();
+    until("the others see that", || v.iter().all(|a| { let p = open(&a.see()); p.notes.len() == 1 && p.reacts.len() == 1 }));
+    let p = open(&v[2].see());
+    assert!(p.notes[0].from.starts_with("Guest ") && p.reacts[0].who.is_empty() && v.iter().all(|a| a.see().posts.is_empty() && a.see().chat.is_empty()));
+    // Whoever is rude can be hidden.
+    v[2].p.hide_note(p.notes[0].id.clone()).unwrap();
+    until("hidden", || open(&v[2].see()).notes.is_empty() && open(&v[1].see()).notes.len() == 1);
+}

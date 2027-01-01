@@ -15,7 +15,16 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Mood
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import uniffi.murmur_phone.Note
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -97,37 +106,130 @@ object PinShots {
     }
 }
 
-/** Something nice at a place, and who pointed it out. */
+private fun place(p: Pin) = Where.away(p.square)?.words?.let { if (it == "here") "Right here" else it } ?: "Place unknown"
+private fun credit(p: Pin) = "${if (!p.mine) p.from else if (p.met) "You, to people you've met" else "You, to everyone nearby"}, ${ago(p.at)}"
+
+/** Something nice at a place, and who pointed it out. A tap opens its page. */
 @Composable
 fun PinCard(p: Pin) {
-    var large by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val image = PinShots.all[p.id]
-    Row(Modifier.fillMaxWidth().clip(shape).background(Panel).border(1.dp, p.color.copy(alpha = 0.5f), shape).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().clip(shape).background(Panel).clickable(role = Role.Button, onClickLabel = "Open") { Model.pinOpen = p.id }.border(1.dp, p.color.copy(alpha = 0.5f), shape).padding(14.dp), Arrangement.spacedBy(12.dp)) {
         val f = p.photo
         if (f == null) Box(Modifier.size(46.dp).background(p.color.copy(alpha = 0.16f), CircleShape), Alignment.Center) { Icon(Icons.Filled.Star, null, Modifier.size(24.dp), p.color) }
-        else if (image != null) Image(image.asImageBitmap(), "Photo, open it", Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { large = true }, contentScale = ContentScale.Crop)
+        else if (image != null) Image(image.asImageBitmap(), "Photo", Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         else Column(Modifier.size(84.dp).background(Raised, RoundedCornerShape(12.dp)), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             if (f.lost) { Icon(Icons.Filled.BrokenImage, null, Modifier.size(24.dp), Quiet); Say("Didn't arrive", 12, Quiet) }
             else { LinearProgressIndicator({ f.have.toFloat() / maxOf(1f, f.of.toFloat()) }, Modifier.width(52.dp), color = p.color); Say("Arriving", 12, Quiet) }
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             if (p.text.isNotEmpty()) Say(p.text, 17, bold = true)
-            Say(Where.away(p.square)?.words?.let { if (it == "here") "Right here" else it } ?: "Place unknown", 15, bold = true)
-            Say("${if (!p.mine) p.from else if (p.met) "You, to people you've met" else "You, to everyone nearby"}, ${ago(p.at)}", 15, Quiet)
+            Say(place(p), 15, bold = true)
+            Say(credit(p), 15, Quiet)
             if (f != null && f.sending > 0u) Say("Sending. Keep Crowdhum open for a moment.", 13, Quiet)
-        }
-        Box {
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { more = true }.semantics { contentDescription = "More about this" }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Quiet) }
-            DropdownMenu(more, { more = false }, containerColor = Raised) {
-                fun hide(all: Boolean) { more = false; Model.go { act { it.hidePin(p.id, all) } } }
-                DropdownMenuItem({ Say("Hide this", 16, bold = true) }, { hide(false) })
-                if (!p.mine && !p.met) DropdownMenuItem({ Say("Hide everything from ${p.from}", 16, Coral, bold = true) }, { hide(true) })
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (p.reacts.isNotEmpty()) Chips(p.reacts) { Model.pinOpen = p.id }
+                val n = p.notes.size
+                val said = if (n == 0) "Comment" else if (n == 1) "1 comment" else "$n comments"
+                Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(18.dp), p.color)
+                Say(if (n > 0 && p.reacts.isNotEmpty()) "$n" else said, 15, p.color, bold = true, modifier = Modifier.semantics { contentDescription = said })
             }
         }
+        PinMenu(p)
     }
+}
+@Composable
+private fun PinMenu(p: Pin) {
+    var more by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { more = true }.semantics { contentDescription = "More about this" }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Quiet) }
+        DropdownMenu(more, { more = false }, containerColor = Raised) {
+            fun hide(all: Boolean) { more = false; Model.go { act { it.hidePin(p.id, all) } } }
+            DropdownMenuItem({ Say("Hide this", 16, bold = true) }, { hide(false) })
+            if (!p.mine && !p.met) DropdownMenuItem({ Say("Hide everything from ${p.from}", 16, Coral, bold = true) }, { hide(true) })
+        }
+    }
+}
+
+/** All about one pin, and what people say about it. Whoever can see the pin can see that too. */
+@Composable
+fun PinPage(id: String, close: () -> Unit) {
+    val p = Model.pins.find { it.id == id }
+    // Hidden, or its 3 hours are over.
+    LaunchedEffect(p == null) { if (p == null) close() }
+    var large by remember { mutableStateOf(false) }
+    Full(close) { Model.pins.find { it.id == id }?.let { PinAll(it, close) { large = true } } }
+    val image = PinShots.all[id]
     if (large && image != null) Large(image) { large = false }
+}
+@Composable
+private fun PinAll(p: Pin, close: () -> Unit, enlarge: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    var text by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    // Ours is the newest: show it.
+    var had by remember { mutableIntStateOf(p.notes.size) }
+    LaunchedEffect(p.notes.size) { if (p.notes.size > had && p.notes.last().mine) { withFrameNanos {}; scroll.animateScrollTo(scroll.maxValue) }; had = p.notes.size }
+    fun send() {
+        val t = text
+        if (t.isBlank() || busy) return
+        busy = true
+        Model.go {
+            act { it.comment(p.id, t) }?.let { away ->
+                // Unless they went on writing meanwhile.
+                if (text == t) text = ""
+                if (away > 0u) say("$away of the people you've met can't be reached now, and get it if they come near within the hour.")
+            }
+            busy = false
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Disc(Icons.Filled.Close, "Close", tap = close)
+        Row(Modifier.weight(1f), Arrangement.Center, Alignment.CenterVertically) { Icon(if (p.met) Icons.Filled.People else Icons.Filled.Public, null, Modifier.size(20.dp), p.color); Say(if (p.met) "People you've met" else "Everyone nearby", 15, p.color, bold = true, modifier = Modifier.padding(start = 6.dp)) }
+        PinMenu(p)
+    }
+    Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), Arrangement.spacedBy(14.dp)) {
+        val f = p.photo
+        val image = PinShots.all[p.id]
+        if (f != null && image != null) Image(image.asImageBitmap(), "Photo, make it large", Modifier.align(Alignment.CenterHorizontally).heightIn(max = 420.dp).aspectRatio(image.width.toFloat() / image.height, image.height > image.width).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = enlarge), contentScale = ContentScale.Fit)
+        else if (f != null) Column(Modifier.fillMaxWidth().height(180.dp).background(Panel, RoundedCornerShape(18.dp)), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            if (f.lost) { Icon(Icons.Filled.BrokenImage, null, Modifier.size(30.dp), Quiet); Say("The photo didn't arrive", 15, Quiet) }
+            else { LinearProgressIndicator({ f.have.toFloat() / maxOf(1f, f.of.toFloat()) }, Modifier.width(120.dp), color = p.color); Say("The photo is arriving", 15, Quiet) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (p.text.isNotEmpty()) Say(p.text, 22, bold = true)
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.LocationOn, null, Modifier.size(20.dp), Paper); Say(place(p), 17, bold = true, modifier = Modifier.padding(start = 6.dp)) }
+            Say(credit(p), 15, Quiet)
+            if (f != null && f.sending > 0u) Say("Sending. Keep Crowdhum open for a moment.", 13, Quiet)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Box(Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable(role = Role.Button) { picking = true }, Alignment.Center) { Icon(Icons.Outlined.Mood, "React", Modifier.size(24.dp), Quiet) }
+                DropdownMenu(picking, { picking = false }, containerColor = Raised) { Faces(p.id, p.reacts) { picking = false } }
+            }
+            if (p.reacts.isNotEmpty()) Chips(p.reacts) { picking = true }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Edge))
+        if (p.notes.isEmpty()) Say("No comments yet", color = Quiet)
+        for (n in p.notes) key(n.id) { Comment(p, n) }
+    }
+    Row(Modifier.fillMaxWidth().padding(12.dp).background(Panel, RoundedCornerShape(25.dp)).border(1.dp, Edge, RoundedCornerShape(25.dp)).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Field(text, if (p.met) "Comment, for people you've met" else "Comment, for everyone nearby", Modifier.weight(1f), one = false, bare = true) { text = it }
+        Box(Modifier.size(44.dp, 50.dp).alpha(if (text.isNotBlank()) 1f else 0.4f).clickable(text.isNotBlank() && !busy, role = Role.Button, onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) {
+            Box(Modifier.size(32.dp).background(p.color, CircleShape), Alignment.Center) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), Ink, 2.dp) else Icon(Icons.Filled.ArrowUpward, null, Modifier.size(20.dp), Ink) }
+        }
+    }
+}
+/** Held down, one from someone else can be hidden. */
+@Composable
+private fun Comment(p: Pin, n: Note) = Box {
+    var more by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().then(if (n.mine) Modifier else Modifier.pointerInput(n.id) { detectTapGestures(onLongPress = { more = true }) }.semantics { onLongClick("Hide") { more = true; true } }), Arrangement.spacedBy(2.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Say(if (n.mine) "You" else n.from, 15, if (n.mine) Paper else p.color, bold = true); Say(ago(n.at), 15, Quiet) }
+        Say(n.text, 17)
+    }
+    DropdownMenu(more, { more = false }, containerColor = Raised) { DropdownMenuItem({ Say(if (p.met) "Hide this comment" else "Hide everything from ${n.from}", 16, Coral, bold = true) }, { more = false; Model.go { act { it.hideNote(n.id) } } }) }
 }
 
 /** Point something out on the map, for people we've met or everyone nearby. Straight to the camera, with the words on the same screen. */

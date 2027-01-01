@@ -281,6 +281,11 @@ mode, as they show where you were. You pick who sees each one:
   them, and go after everything else. One name can add 2 pins a minute and have 5 at once. Nobody checks what's in them, but
   you can hide everything from whoever made one.
 
+Tap a pin for its page: the whole photo, reactions and comments. Whoever can see the pin can react and comment, and nobody
+gets a buzz. On a blue pin that goes to everyone you've met, with your name. Friends of theirs you haven't met don't see
+what you say. On a lilac pin you're a guest, and comments count toward the 5 public messages a minute. You can hide any
+comment. They go when the pin does.
+
 A pin can't be taken back, but you can hide any on your own phone. It's erased after 3 hours, and reaches those who come near
 later for the first hour. Laptops and older versions pass pins on without showing them on a map.
 
