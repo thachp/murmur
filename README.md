@@ -263,8 +263,9 @@ The phone apps show **Delivered** under a message once it has arrived: the other
 note that only you can read, after the message was opened there. A locked phone doesn't, nor do versions from
 before this, so "Sent" can also mean that. It says nothing about whether anyone has looked. Public messages have no such mark.
 
-The phone apps also have a **public chat**, for people you haven't met. "Chat with people nearby" on the
-first screen goes straight there, without a code:
+The phone apps also have a **public chat**, for people you haven't met. It's off until you turn it on, with one tap
+under Public in the chat, and that counts for all your crowds. While it's off you don't see those messages and can't write
+any, but your phone still passes them on for others, and warnings reach you as always.
 
 - Anyone in the crowd can read it and write in it. In the open crowd, that's anyone with Crowdhum.
 - Your messages there aren't tied to you. They're signed with a passing key, shown to others as

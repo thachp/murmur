@@ -23,7 +23,7 @@ struct Welcome: View {
                     // In high-risk mode there's no public chat, and a crowd with a code is safer.
                     if !model.highRisk {
                         Button { go(nil) } label: { Label("Chat with people nearby", systemImage: "globe").font(.title3.bold()).padding(.vertical, 8) }.buttonStyle(Big(fill: .sky, text: .onSky))
-                        Text("Anyone nearby can read what you write.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.bottom, 22)
+                        Text("No code needed. Public chat is off until you turn it on.").font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.bottom, 22)
                     }
                     Button("Join with a crowd code") { joining = true }.buttonStyle(model.highRisk ? Big() : Big(fill: .raised, text: .paper))
                     Button("Start a new crowd") { go(newCrowdCode()) }.buttonStyle(Big(fill: .raised, text: .paper))
@@ -76,7 +76,7 @@ struct Intro: View {
                 point("flag.fill", "Agree on a meeting place", "Propose a plan, and see who backs it.")
             }.tag(2)
             slide("Pick your crowd", "You can be in up to three at once.") { big("person.3.fill", .mint) } below: {
-                point("globe", "People nearby", "Anyone around with Crowdhum. They can read what you write in Public.")
+                point("globe", "People nearby", "Anyone around with Crowdhum. Public chat with them is off until you turn it on.")
                 point("person.badge.plus", "Your own crowd", "Family, friends or a club. Only people you invite.")
                 point("dot.radiowaves.left.and.right", "Keep Crowdhum open", "Phones in between pass messages on, so the more there are, the further you reach.")
             }.tag(3)

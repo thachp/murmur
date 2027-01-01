@@ -407,7 +407,7 @@ fun Welcome() {
                 // In high-risk mode there's no public chat, and a crowd with a code is safer.
                 if (!m.highRisk) {
                     Big("Chat with people nearby", Sky, OnSky, icon = Icons.Filled.Public, modifier = Modifier.heightIn(min = 68.dp)) { go(null) }
-                    Say("Anyone nearby can read what you write.", 15, Quiet, modifier = Modifier.padding(bottom = 22.dp))
+                    Say("No code needed. Public chat is off until you turn it on.", 15, Quiet, modifier = Modifier.padding(bottom = 22.dp))
                 }
                 Big("Join with a crowd code", if (m.highRisk) Paper else Raised, if (m.highRisk) Ink else Paper) { joining = true }
                 Big("Start a new crowd", Raised, Paper) { go(newCrowdCode()) }
@@ -459,7 +459,7 @@ private fun Intro() = Column(Modifier.fillMaxSize()) {
                 Point(Icons.Filled.Flag, "Agree on a meeting place", "Propose a plan, and see who backs it.")
             }
             else -> Slide("Pick your crowd", "You can be in up to three at once.", { Round(Icons.Filled.Groups, Mint) }) {
-                Point(Icons.Filled.Public, "People nearby", "Anyone around with Crowdhum. They can read what you write in Public.")
+                Point(Icons.Filled.Public, "People nearby", "Anyone around with Crowdhum. Public chat with them is off until you turn it on.")
                 Point(Icons.Filled.PersonAdd, "Your own crowd", "Family, friends or a club. Only people you invite.")
                 Point(Icons.Filled.Bluetooth, "Keep Crowdhum running", "Phones in between pass messages on, so the more there are, the further you reach.")
             }

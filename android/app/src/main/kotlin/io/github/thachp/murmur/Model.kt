@@ -25,7 +25,11 @@ object Model {
     var running by mutableStateOf(false)
     var starting by mutableStateOf(false)
     var tab by mutableStateOf(Tab.AROUND)
-    /** Came in to chat with people nearby, so chat begins in public. */
+    /** Strangers' messages, only for those who ask for them. Warnings come in either way. */
+    var publicOn by mutableStateOf(false)
+        private set
+    fun public(on: Boolean) { publicOn = on; settings.edit().putBoolean("publicOn", on).apply() }
+    /** Came in to chat with people nearby, so chat begins in public, if that's on or there's nobody else yet. */
     var nearby = false
     var note by mutableStateOf<String?>(null)
     /** Closed earlier with a passphrase set; it has to be typed to go on. */
@@ -119,6 +123,7 @@ object Model {
         saveMaps = settings.getBoolean("saveMaps", true)
         messageAlerts = settings.getBoolean("messageAlerts", true)
         introduced = settings.getBoolean("introduced", false)
+        publicOn = settings.getBoolean("publicOn", false)
         phoneLocked = Safe.hasKey(app)
         val k = Safe.keep(app) ?: return
         kept(k)?.let { waiting = true; now = now.copy(triesLeft = it) }

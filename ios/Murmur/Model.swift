@@ -9,7 +9,9 @@ final class Model {
     var running = false
     var starting = false
     var tab = Tab.around
-    /// Came in to chat with people nearby, so chat begins in public.
+    /// Strangers' messages, only for those who ask for them. Warnings come in either way.
+    var publicOn = UserDefaults.standard.bool(forKey: "publicOn") { didSet { UserDefaults.standard.set(publicOn, forKey: "publicOn") } }
+    /// Came in to chat with people nearby, so chat begins in public, if that's on or there's nobody else yet.
     var nearby = false
     var note: String?
     /// The bottom bar makes room for the keyboard.
