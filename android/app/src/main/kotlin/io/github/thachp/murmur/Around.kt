@@ -113,7 +113,6 @@ fun Around(warn: (Spot) -> Unit) {
     // The square that was held, when there's more than one thing to do there.
     var held by remember { mutableStateOf<Spot?>(null) }
     var sharing by remember { mutableStateOf<Spot?>(null) }
-    // Sharing is with strangers, so only with the public chat on.
     val hold = { s: Spot -> chosen = s; if (Model.social) held = s else warn(s) }
     held?.let { s -> Ask("What's there?", "Send a warning" to { warn(s) }, "Share something nice" to { sharing = s }, ink = Sky) { held = null } }
     sharing?.let { Share(it) { sharing = null } }

@@ -337,9 +337,10 @@ struct StreetMap: UIViewRepresentable {
             })
             car?.shape = map.car.map { let f = MLNPointFeature(); f.coordinate = .init(latitude: $0.lat, longitude: $0.lon); return f }
             pins?.shape = MLNShapeCollectionFeature(shapes: map.pins.compactMap { spot, all in
-                guard let p = all.first, let style = m.style else { return nil }
-                let photo = all.lazy.compactMap { self.map.shots[$0.id] }.first, icon = "pin-\(p.id)-\(photo != nil)-\(all.count)"
-                if drawn.insert(icon).inserted { style.setImage(pinImage(photo, more: all.count - 1), forName: icon) }
+                // People we've met first.
+                guard let p = all.first(where: \.met) ?? all.first, let style = m.style else { return nil }
+                let photo = map.shots[p.id], icon = "pin-\(p.id)-\(photo != nil)-\(all.count)"
+                if drawn.insert(icon).inserted { style.setImage(pinImage(photo, color: p.color, name: p.met ? (p.mine ? "You" : p.from) : "", more: all.count - 1), forName: icon) }
                 let f = MLNPointFeature(), c = middle(spot)
                 // Beside a warning rather than behind it.
                 f.coordinate = map.marks[spot] == nil ? c : .init(latitude: c.latitude + 0.0008, longitude: c.longitude)

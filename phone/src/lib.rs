@@ -129,16 +129,17 @@ pub struct Snapshot {
     /// In all our crowds together.
     pub unread_count: u32, pub parked: Option<Parked>, /// Whom we stay together with, or were asked to. See `Phone::stay`.
     #[uniffi(default = [])]
-    pub staying: Vec<Staying>, /// What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+    pub staying: Vec<Staying>, /// What people point out on the map, newest first. See `Phone::pin`.
     #[uniffi(default = [])]
     pub pins: Vec<Pin>,
 }
 /// Something nice at a place, from anyone in the crowd. Nobody confirmed it.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Pin { pub id: String, /// Empty if it's ours. Otherwise a name like in the public chat.
+pub struct Pin { pub id: String, /// Empty if it's ours. Otherwise their name, or one like in the public chat if it's for everyone.
     pub from: String, pub mine: bool, /// May be empty if there's a photo.
     pub text: String, pub square: Square, pub at: u64, /// Ask for it with `Phone::pin_photo`.
-    pub photo: Option<Photo> }
+    pub photo: Option<Photo>, /// Only between people who've met, rather than for anyone in the crowd.
+    pub met: bool }
 
 /// A crowd we're in. `code`: None for the open one. `here`: it's the one on screen.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -330,7 +331,7 @@ impl Room {
         self.empty();
     }
     fn empty(&mut self) { (self.backed, self.seen, self.useless, self.cleared, self.read) = Default::default(); }
-    fn unread(&self) -> impl Iterator<Item = &Msg> { let n = &self.s.engine.node; n.chats().iter().filter(|m| m.author != n.key() && !self.read.contains(&m.id())) }
+    fn unread(&self) -> impl Iterator<Item = &Msg> { let n = &self.s.engine.node; n.chats().iter().filter(|m| m.author != n.key() && !matches!(m.body, Body::Mark { .. }) && !self.read.contains(&m.id())) }
     fn joined(&mut self, here: bool) -> Joined {
         let alerts = self.s.engine.node.alerts_but(now(), |id, sure| self.cleared.contains(&(*id, sure)));
         let n = &self.s.engine.node;
@@ -457,7 +458,8 @@ impl App {
         st.contacts = self.names.iter().map(|(k, n)| Contact { code: letters(k), name: n.clone(), reachable: self.node().reachable(k, t), elsewhere: self.others.iter().find(|r| !self.node().reachable(k, t) && r.s.engine.node.reachable(k, t)).map(Room::id), colour: colour(n), look: self.looks.get(k).cloned().unwrap_or_default() }).collect();
         st.contacts.sort_by_key(|c| c.name.to_lowercase());
         st.nearby = self.nearby.iter().filter(|k| !self.names.contains_key(*k)).map(|k| letters(k)).collect();
-        st.chat = self.node().chats().iter().filter_map(|m| {
+        // Those marks are on the map instead.
+        st.chat = self.node().chats().iter().filter(|m| !matches!(m.body, Body::Mark { .. })).filter_map(|m| {
             let (text, to, at, re) = m.body.chat()?;
             let mine = m.author == me;
             // Only from the same conversation, so nothing private can be made to turn up elsewhere.
@@ -480,7 +482,7 @@ impl App {
         st.chat.sort_by_key(|l| l.at);
         let chats = self.here.s.engine.node.chats();
         self.here.read.retain(|id| chats.iter().any(|m| m.id() == *id));
-        for m in chats.iter().filter(|m| m.author != me && !self.here.read.contains(&m.id())) {
+        for m in chats.iter().filter(|m| m.author != me && !matches!(m.body, Body::Mark { .. }) && !self.here.read.contains(&m.id())) {
             let from = if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() };
             if !st.unread.contains(&from) { st.unread.push(from); }
         }
@@ -498,9 +500,16 @@ impl App {
             let (id, mine, of) = (m.id(), board.is_mine(m), *pieces as u32);
             let have = e.pins.have(&id) as u32;
             let photo = (of > 0).then(|| Photo { have, of, sending: e.pinning(&id) as u32, lost: have < of && t >= at + seal::CARRY_FOR, video: false });
-            Some(Pin { id: letters(&id), from: if mine { String::new() } else { guest(&m.author) }, mine, text: clean(text).replace('\n', " ").trim().into(), square: Square { x: square.0, y: square.1 }, at: *at, photo })
+            Some(Pin { id: letters(&id), from: if mine { String::new() } else { guest(&m.author) }, mine, text: clean(text).replace('\n', " ").trim().into(), square: Square { x: square.0, y: square.1 }, at: *at, photo, met: false })
         }).collect();
-        st.pins.reverse();
+        st.pins.extend(e.node.chats().iter().filter_map(|m| {
+            let Body::Mark { text, square, at, pieces, .. } = &m.body else { return None };
+            let (id, mine, of) = (m.id(), m.author == me, *pieces as u32);
+            let have = (e.album.have(&m.author, &id) as u32).min(of);
+            let photo = (of > 0).then(|| Photo { have, of, sending: e.sending(&id) as u32, lost: have < of && (mine || t >= at + seal::CARRY_FOR), video: false });
+            Some(Pin { id: letters(&id), from: self.who(&m.author), mine, text: clean(text).replace('\n', " ").trim().into(), square: Square { x: square.0, y: square.1 }, at: *at, photo, met: true })
+        }));
+        st.pins.sort_by_key(|p| std::cmp::Reverse(p.at));
         let gone = &mut self.here.cleared;
         gone.retain(|(id, _)| self.here.s.engine.node.item(id).is_some());
         // Back once it's confirmed, as that's when it matters most.
@@ -588,6 +597,8 @@ impl App {
                 stay::News::Over(k) => self.watcher.note(format!("You've stayed together with {} for 12 hours. Ask again to go on.", self.who(&k))),
                 stay::News::Back(k) => self.watcher.note(format!("{} is back in reach.", self.who(&k))),
             },
+            // Quiet, like all pins.
+            Update::Engine(Event::Chat(m)) if matches!(m.body, Body::Mark { .. }) => {}
             Update::Engine(Event::Chat(m)) => if let Some(n) = self.names.get(&m.author) {
                 self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() }, self.aside.clone());
             },
@@ -695,12 +706,17 @@ impl App {
         if text.len() > board::MAX_POST { return oops("That's too long for the public chat. Shorten it."); }
         if self.here.s.post(text.into(), re) { Ok(()) } else { oops(format!("Wait a moment. You can write {} public messages a minute.", board::POSTS_A_MINUTE)) }
     }
-    fn pin(&mut self, text: &str, at: Square, jpeg: Option<Vec<u8>>) -> Result<(), Oops> {
+    fn pin(&mut self, text: &str, at: Square, jpeg: Option<Vec<u8>>, everyone: bool) -> Result<u32, Oops> {
+        let most = if everyone { pins::MAX_PIN_PHOTO } else { photo::MAX_PHOTO };
         let text = text.trim();
         if text.is_empty() && jpeg.is_none() { return oops("Add a photo or a few words."); }
         if text.len() > pins::MAX_PIN { return oops("That's too long for a pin. Shorten it."); }
-        let jpeg = match jpeg { None => vec![], Some(p) => match photo::strip(&p) { None => return oops("That photo can't be used. Try another."), Some(p) if p.len() > pins::MAX_PIN_PHOTO => return oops("That photo is too big to send."), Some(p) => p } };
-        if self.here.s.pin(text.into(), (at.x, at.y), &jpeg) { Ok(()) } else { oops("Your last pin is still on its way. Try again in a minute.") }
+        let jpeg = match jpeg { None => vec![], Some(p) => match photo::strip(&p) { None => return oops("That photo can't be used. Try another."), Some(p) if p.len() > most => return oops("That photo is too big to send."), Some(p) => p } };
+        if !everyone {
+            if !jpeg.is_empty() && self.here.s.engine.busy() { return oops("Your last photo or video is still on its way. Try again in a few seconds."); }
+            return match self.here.s.mark(text.into(), (at.x, at.y), &jpeg) { Some(away) => Ok(away as u32), None => oops("Meet someone first, or nobody will get this.") };
+        }
+        if self.here.s.pin(text.into(), (at.x, at.y), &jpeg) { Ok(0) } else { oops("Your last pin is still on its way. Try again in a minute.") }
     }
     /// Both of us saw the same pictures. Their name is theirs to choose, so it mustn't replace anyone.
     fn touched(&mut self, k: Key, name: String) {
@@ -1195,15 +1211,22 @@ impl Phone {
     pub fn react(&self, id: String, face: Option<String>) -> Result<(), Oops> { self.send(move |a| a.react(&id, face)) }
     /// Stop showing public messages from whoever wrote this one.
     pub fn hide(&self, id: String) -> Result<(), Oops> { self.act(move |a| match key(&id) { Some(i) if a.here.s.engine.board.hide(&i) => Ok(()), _ => oops("That's gone already.") }) }
-    /// Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
-    /// It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
-    pub fn pin(&self, text: String, at: Square, jpeg: Option<Vec<u8>>) -> Result<(), Oops> { self.send(move |a| a.pin(&text, at, jpeg)) }
+    /// Point something out in a map square to everyone we've met, sealed, with our name. Returns how many of them can't get it
+    /// yet. `everyone`: to anyone in the crowd instead, met or not, without our name. It can't be taken back, and it's gone after
+    /// 3 hours. `jpeg`: at most `max_photo()` bytes, or `max_pin_photo()` for everyone; anything else in the file is removed.
+    pub fn pin(&self, text: String, at: Square, jpeg: Option<Vec<u8>>, everyone: bool) -> Result<u32, Oops> { self.send(move |a| a.pin(&text, at, jpeg, everyone)) }
     /// The photo with it, or None while it isn't all here.
-    pub fn pin_photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.act(move |a| Ok(key(&id).and_then(|i| a.here.s.engine.pins.photo(&i)))) }
-    /// Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+    pub fn pin_photo(&self, id: String) -> Result<Option<Vec<u8>>, Oops> { self.act(move |a| Ok(key(&id).and_then(|i| a.here.s.engine.pins.photo(&i)).or_else(|| a.photo(&id)))) }
+    /// Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too. Not for people we've met.
     pub fn hide_pin(&self, id: String, all: bool) -> Result<(), Oops> {
         self.act(move |a| {
             let e = &mut a.here.s.engine;
+            if let Some(i) = key(&id).filter(|i| e.node.chats().iter().any(|m| m.id() == *i && matches!(m.body, Body::Mark { .. }))) {
+                e.node.drop_chat(&i);
+                e.stop_sending();
+                a.changed = true;
+                return Ok(());
+            }
             let Some((i, k)) = key(&id).and_then(|i| Some((i, e.pins.author(&i)?))) else { return oops("That's gone already.") };
             if all { e.board.hide_all_of(k); }
             e.pins.hide(&i);

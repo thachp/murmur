@@ -1682,7 +1682,7 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func hide(id: String) throws 
     
     /**
-     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too. Not for people we've met.
      */
     func hidePin(id: String, all: Bool) throws 
     
@@ -1773,10 +1773,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func photo(id: String) throws  -> Data?
     
     /**
-     * Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
-     * It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+     * Point something out in a map square to everyone we've met, sealed, with our name. Returns how many of them can't get it
+     * yet. `everyone`: to anyone in the crowd instead, met or not, without our name. It can't be taken back, and it's gone after
+     * 3 hours. `jpeg`: at most `max_photo()` bytes, or `max_pin_photo()` for everyone; anything else in the file is removed.
      */
-    func pin(text: String, at: Square, jpeg: Data?) throws 
+    func pin(text: String, at: Square, jpeg: Data?, everyone: Bool) throws  -> UInt32
     
     /**
      * The photo with it, or None while it isn't all here.
@@ -2089,7 +2090,7 @@ open func hide(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_l
 }
     
     /**
-     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too.
+     * Stop showing a pin. `all`: and everything else from whoever made it, in the public chat too. Not for people we've met.
      */
 open func hidePin(id: String, all: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
@@ -2320,18 +2321,21 @@ open func photo(id: String)throws  -> Data?  {
 }
     
     /**
-     * Point something out in a map square to anyone in the crowd, met or not. Not signed by us, and it can't be taken back.
-     * It's gone after 3 hours. `jpeg`: at most `max_pin_photo()` bytes; anything else in the file is removed.
+     * Point something out in a map square to everyone we've met, sealed, with our name. Returns how many of them can't get it
+     * yet. `everyone`: to anyone in the crowd instead, met or not, without our name. It can't be taken back, and it's gone after
+     * 3 hours. `jpeg`: at most `max_photo()` bytes, or `max_pin_photo()` for everyone; anything else in the file is removed.
      */
-open func pin(text: String, at: Square, jpeg: Data?)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+open func pin(text: String, at: Square, jpeg: Data?, everyone: Bool)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_pin(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(text),
         FfiConverterTypeSquare_lower(at),
-        FfiConverterOptionData.lower(jpeg),uniffiCallStatus
+        FfiConverterOptionData.lower(jpeg),
+        FfiConverterBool.lower(everyone),uniffiCallStatus
     )
-}
+})
 }
     
     /**
@@ -4665,7 +4669,7 @@ public func FfiConverterTypePhoto_lift(_ buf: RustBuffer) throws -> Photo {
 public struct Pin: Equatable, Hashable {
     public var id: String
     /**
-     * Empty if it's ours. Otherwise a name like in the public chat.
+     * Empty if it's ours. Otherwise their name, or one like in the public chat if it's for everyone.
      */
     public var from: String
     public var mine: Bool
@@ -4679,19 +4683,26 @@ public struct Pin: Equatable, Hashable {
      * Ask for it with `Phone::pin_photo`.
      */
     public var photo: Photo?
+    /**
+     * Only between people who've met, rather than for anyone in the crowd.
+     */
+    public var met: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(id: String, 
         /**
-         * Empty if it's ours. Otherwise a name like in the public chat.
+         * Empty if it's ours. Otherwise their name, or one like in the public chat if it's for everyone.
          */from: String, mine: Bool, 
         /**
          * May be empty if there's a photo.
          */text: String, square: Square, at: UInt64, 
         /**
          * Ask for it with `Phone::pin_photo`.
-         */photo: Photo?) {
+         */photo: Photo?, 
+        /**
+         * Only between people who've met, rather than for anyone in the crowd.
+         */met: Bool) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -4699,6 +4710,7 @@ public struct Pin: Equatable, Hashable {
         self.square = square
         self.at = at
         self.photo = photo
+        self.met = met
     }
 
     
@@ -4723,7 +4735,8 @@ public struct FfiConverterTypePin: FfiConverterRustBuffer {
                 text: FfiConverterString.read(from: &buf), 
                 square: FfiConverterTypeSquare.read(from: &buf), 
                 at: FfiConverterUInt64.read(from: &buf), 
-                photo: FfiConverterOptionTypePhoto.read(from: &buf)
+                photo: FfiConverterOptionTypePhoto.read(from: &buf), 
+                met: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4735,6 +4748,7 @@ public struct FfiConverterTypePin: FfiConverterRustBuffer {
         FfiConverterTypeSquare.write(value.square, into: &buf)
         FfiConverterUInt64.write(value.at, into: &buf)
         FfiConverterOptionTypePhoto.write(value.photo, into: &buf)
+        FfiConverterBool.write(value.met, into: &buf)
     }
 }
 
@@ -5233,7 +5247,7 @@ public struct Snapshot: Equatable, Hashable {
      */
     public var staying: [Staying]
     /**
-     * What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+     * What people point out on the map, newest first. See `Phone::pin`.
      */
     public var pins: [Pin]
 
@@ -5287,7 +5301,7 @@ public struct Snapshot: Equatable, Hashable {
          * Whom we stay together with, or were asked to. See `Phone::stay`.
          */staying: [Staying] = [], 
         /**
-         * What people point out on the map, newest first. Seen by anyone in the crowd. See `Phone::pin`.
+         * What people point out on the map, newest first. See `Phone::pin`.
          */pins: [Pin] = []) {
         self.locked = locked
         self.triesLeft = triesLeft
@@ -7683,7 +7697,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_hide() != 20933) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_hide_pin() != 47374) {
+    if (uniffi_murmur_phone_checksum_method_phone_hide_pin() != 24940) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_join_crowd() != 47345) {
@@ -7737,7 +7751,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_photo() != 39196) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_phone_pin() != 7145) {
+    if (uniffi_murmur_phone_checksum_method_phone_pin() != 21620) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_pin_photo() != 64139) {

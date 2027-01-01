@@ -371,7 +371,7 @@ impl Engine {
         let reacts: Vec<Msg> = self.reacts.all().iter().filter(|m| m.author == me && matches!(m.body, Body::React { of, to, at, .. } if to.map_or(true, |t| t == k) && (now < at + CARRY_FOR || is_plan(&self.node, &of)))).cloned().collect();
         sets.extend(reacts.chunks(REACTS_AT_ONCE).map(<[Msg]>::to_vec));
         for msgs in sets { if let Some(env) = self.node.seal_for_one(&k, &msgs, now) { self.launch(env, now, out); } }
-        let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && matches!(m.body, Body::Photo { to, at, .. } | Body::Film { to, at, .. } if to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
+        let photos: Vec<Id> = self.node.chats().iter().filter(|m| m.author == me && m.body.shot().is_some() && m.body.chat().is_some_and(|(_, to, at, _)| to.map_or(true, |t| t == k) && now < at + CARRY_FOR)).map(Msg::id).collect();
         for p in photos { self.queue(p, Some(k), now); }
     }
     /// How many people have this message of ours.
@@ -490,6 +490,12 @@ impl Engine {
         let pieces = mp4.len().div_ceil(PIECE);
         if !(1..=film::MAX_PIECES).contains(&pieces) { return (None, Out::default()); }
         self.send_shot(mp4, Body::Film { to, at: now, re, pieces: pieces as u8, print: film::fingerprint(mp4) }, to, now)
+    }
+    /// Point something out on the map to everyone we've met. `jpeg` as in `photo`, or empty.
+    pub fn mark(&mut self, text: String, square: (i16, i16), jpeg: &[u8], now: u64) -> (Option<usize>, Out) {
+        let pieces = jpeg.len().div_ceil(PIECE);
+        if pieces > MAX_PIECES { return (None, Out::default()); }
+        self.send_shot(jpeg, Body::Mark { text, square, at: now, pieces: pieces as u8, print: fingerprint(jpeg) }, None, now)
     }
     fn send_shot(&mut self, file: &[u8], body: Body, to: Option<Key>, now: u64) -> (Option<usize>, Out) {
         let (away, out) = self.tell(body, to, now);

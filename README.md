@@ -267,17 +267,20 @@ and a private message that ends in `geo:` and the place, which older versions sh
 ## Pins
 
 "Share something nice" in the + menu opens the camera with a text box on the same screen, and pins what you share where you
-are. Holding a place on the map offers it too, next to a warning, with the public chat on. Share a photo, a few words like
-"Best peaches, $4", or both. No videos, as every phone around would have to carry them. Everyone nearby sees it on their map, strangers too. Pins are round and
-lilac, never buzz and can't be confirmed, so nobody takes one for a warning. They're off in high-risk mode.
+are. Holding a place on the map offers it too, next to a warning. Share a photo, a few words like "Best peaches, $4", or both.
+No videos. Pins are round, never buzz and can't be confirmed, so nobody takes one for a warning. They're off in high-risk
+mode, as they show where you were. You pick who sees each one:
 
-- **Your name isn't on it**, but it's signed with the same passing key as your public messages. Anyone can tell that
-  "Guest K7QJ" wrote both for up to 3 hours, and roughly where you were if you pinned the place you were at. A photo can show more.
-- It can't be taken back. It's erased after 3 hours, and phones pass it on to newcomers for the first hour.
-- You can hide one pin, or everything from whoever made it. Nobody checks what's in them.
-- Photos are smaller than those to people you've met, at most 14 KB, as every phone around carries them. They have a small space
-  of their own and go after everything else. One name can add 2 pins a minute and have 5 at once.
-- Laptops and versions from before pins pass them on without showing them.
+- **People you've met** (blue, with your name). Sealed like a message to all of them, so phones that pass it on can't read it.
+  Works with the public chat off. The photo can be as large as in the chat.
+- **Everyone nearby** (lilac, strangers too). Goes with the public chat. Your name isn't on it, but it's signed with the same
+  passing key as your public messages. Anyone can tell that "Guest K7QJ" wrote both for up to 3 hours, and roughly where you
+  were if you pinned the place you were at. A photo can show more. Photos are at most 14 KB, as every phone around carries
+  them, and go after everything else. One name can add 2 pins a minute and have 5 at once. Nobody checks what's in them, but
+  you can hide everything from whoever made one.
+
+A pin can't be taken back, but you can hide any on your own phone. It's erased after 3 hours, and reaches those who come near
+later for the first hour. Laptops and older versions pass pins on without showing them on a map.
 
 ## Chat
 

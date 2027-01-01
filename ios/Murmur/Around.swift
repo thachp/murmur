@@ -107,7 +107,8 @@ struct Around: View {
     }
     private var under: String { model.now.near == 0 ? "Nobody connected yet" : "\(model.now.near) connected nearby" }
     private var told: String? { chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + (social ? ". Hold it to warn or share" : ". Hold it to warn") } }
-    private var social: Bool { model.publicOn && !model.highRisk }
+    /// Sharing shows where you were, so not in high-risk mode.
+    private var social: Bool { !model.highRisk }
     /// The streets all over the screen, with everything else on top.
     private func whole(_ here: CLLocationCoordinate2D, _ area: Area, nearEdge: Bool) -> some View {
         GeometryReader { room in
@@ -188,7 +189,6 @@ struct Around: View {
     private func warn(_ s: Spot) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         chosen = s
-        // Sharing is with strangers, so only with the public chat on.
         if social { held = s } else { warning = s }
     }
     private func options(_ on: Area?, label: () -> some View) -> some View {

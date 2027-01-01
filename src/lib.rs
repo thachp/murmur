@@ -126,6 +126,8 @@ pub enum Body {
     Pin { text: String, square: (i16, i16), at: u64, pieces: u8, print: [u8; 32] },
     /// Piece number `n` of the photo with a pin, by the same author.
     PinPart { pin: Id, n: u8, data: Vec<u8> },
+    /// The same as `Pin`, but chat to everyone we've met, signed by us. The photo's pieces are `Part`s, and `pieces` may be 0.
+    Mark { text: String, square: (i16, i16), at: u64, pieces: u8, print: [u8; 32] },
 }
 
 impl Body {
@@ -135,11 +137,12 @@ impl Body {
             Body::Chat { text, to, at } => Some((text, *to, *at, None)),
             Body::Reply { text, to, at, re } => Some((text, *to, *at, Some(*re))),
             Body::Photo { to, at, re, .. } | Body::Film { to, at, re, .. } => Some(("", *to, *at, *re)),
+            Body::Mark { text, at, .. } => Some((text, None, *at, None)),
             _ => None,
         }
     }
     /// In how many pieces the photo or video comes, and its fingerprint, if this is one.
-    pub fn shot(&self) -> Option<(u8, &[u8; 32])> { match self { Body::Photo { pieces, print, .. } | Body::Film { pieces, print, .. } => Some((*pieces, print)), _ => None } }
+    pub fn shot(&self) -> Option<(u8, &[u8; 32])> { match self { Body::Photo { pieces, print, .. } | Body::Film { pieces, print, .. } => Some((*pieces, print)), Body::Mark { pieces, print, .. } if *pieces > 0 => Some((*pieces, print)), _ => None } }
     fn texts(&self) -> Vec<&str> {
         match self {
             Body::Proposal { what, area, .. } => vec![what, area],
@@ -394,6 +397,8 @@ impl Node {
         self.vouches.retain(|_, by| { by.remove(k); !by.is_empty() });
     }
     /// Erase what they wrote to us, and what we wrote to them alone.
+    /// Forget this one. It won't come back if it's sent again.
+    pub fn drop_chat(&mut self, id: &Id) { self.chats.retain(|c| c.id() != *id); }
     pub fn drop_chats(&mut self, k: &Key) { self.chats.retain(|c| c.author != *k && c.body.chat().and_then(|c| c.1) != Some(*k)); }
     pub fn add_vouch(&mut self, v: &Vouch) {
         if verify(&v.by, &Vouch::bytes(&v.by, &v.subject), &v.sig) { self.add_verified_vouch(v.by, v.subject); }
@@ -653,12 +658,14 @@ impl Node {
             }
             Body::Photo { pieces, .. } if !(1..=photo::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
             Body::Film { pieces, .. } if !(1..=film::MAX_PIECES).contains(&(*pieces as usize)) => return Err(Reject::TooLong),
-            Body::Chat { to, at, .. } | Body::Reply { to, at, .. } | Body::Photo { to, at, .. } | Body::Film { to, at, .. } => {
+            Body::Mark { text, pieces, .. } if text.len() > pins::MAX_PIN || text.trim().is_empty() && *pieces == 0 || *pieces as usize > photo::MAX_PIECES => return Err(Reject::TooLong),
+            Body::Chat { .. } | Body::Reply { .. } | Body::Photo { .. } | Body::Film { .. } | Body::Mark { .. } => {
+                let Some((_, to, at, _)) = m.body.chat() else { return Err(Reject::NotForUs) };
                 let me = self.key();
                 if m.author != me && !self.direct.contains(&m.author) { return Err(Reject::Stranger); }
                 // So a private message can't be passed off as one to everybody else.
                 if m.author != me && to.map_or(false, |t| t != me) { return Err(Reject::NotForUs); }
-                if *at > now + CLOCK_SKEW { return Err(Reject::BadTime); }
+                if at > now + CLOCK_SKEW { return Err(Reject::BadTime); }
                 let e = at + CHAT_LIFE;
                 if e <= now { return Err(Reject::Expired); }
                 if self.chats.iter().filter(|c| c.author == m.author).count() >= CHAT_CAP_EACH {

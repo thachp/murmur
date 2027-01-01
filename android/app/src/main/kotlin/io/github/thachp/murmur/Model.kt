@@ -380,8 +380,8 @@ object Model {
         tab = when (show) { "chat", "public", "crowds" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "together", "same", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
         highRisk = show == "risk"
-        fun pin(id: String, text: String, e: Int, n: Int, photo: Boolean, ago: Long, mine: Boolean = false) = Pin(id, if (mine) "" else "Guest K7QJ", mine, text, sq(e, n)!!, at(-ago), if (photo) Photo(5u, 5u, 0u, false, false) else null)
-        now = now.copy(pins = listOf(pin("x", "Best peaches, \$4", 2, 3, true, 240), pin("y", "Live music by the fountain", -2, 2, false, 900), pin("z", "Tiny book shop, go inside", -2, 2, true, 1800), pin("w", "Fresh bread until 5", -1, -3, false, 2400, mine = true)))
+        fun pin(id: String, text: String, e: Int, n: Int, photo: Boolean, ago: Long, mine: Boolean = false, met: String? = null) = Pin(id, if (mine) "" else met ?: "Guest K7QJ", mine, text, sq(e, n)!!, at(-ago), if (photo) Photo(5u, 5u, 0u, false, false) else null, met != null)
+        now = now.copy(pins = listOf(pin("x", "Best peaches, \$4", 2, 3, true, 240, met = "Sara"), pin("y", "Live music by the fountain", -2, 2, false, 900), pin("z", "Tiny book shop, go inside", -2, 2, true, 1800), pin("w", "Fresh bread until 5", -1, -3, false, 2400, mine = true, met = "")))
         if (show == "streetsquiet") now = now.copy(alerts = listOf())
         if (show.startsWith("streets")) here?.let(Streets::save)
     }

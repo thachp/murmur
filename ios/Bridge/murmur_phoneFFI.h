@@ -518,7 +518,7 @@ RustBuffer uniffi_murmur_phone_fn_method_phone_photo(uint64_t ptr, RustBuffer id
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN
-void uniffi_murmur_phone_fn_method_phone_pin(uint64_t ptr, RustBuffer text, RustBuffer at, RustBuffer jpeg, RustCallStatus *_Nonnull out_status
+uint32_t uniffi_murmur_phone_fn_method_phone_pin(uint64_t ptr, RustBuffer text, RustBuffer at, RustBuffer jpeg, int8_t everyone, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_PIN_PHOTO

@@ -394,9 +394,11 @@ private class Drawer(private var here: Location, private val density: Float) {
         parked.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(car?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })))
         map?.style?.let { style ->
             nice.setGeoJson(FeatureCollection.fromFeatures(pins.map { (s, all) ->
-                val photo = all.firstNotNullOfOrNull { shots[it.id] }
-                val icon = "pin-${all.first().id}-${photo != null}-${all.size}"
-                if (drawn.add(icon)) style.addImage(icon, pinImage(photo, all.size - 1, density))
+                // People we've met first.
+                val p = all.firstOrNull { it.met } ?: all.first()
+                val photo = shots[p.id]
+                val icon = "pin-${p.id}-${photo != null}-${all.size}"
+                if (drawn.add(icon)) style.addImage(icon, pinImage(photo, p.color, if (!p.met) "" else if (p.mine) "You" else p.from, all.size - 1, density))
                 val at = middle(s)
                 // Beside a warning rather than behind it.
                 Feature.fromGeometry(Point.fromLngLat(at.longitude, at.latitude + if (s in marks) 0.0008 else 0.0)).apply { addStringProperty("icon", icon) }

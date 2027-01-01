@@ -722,9 +722,9 @@ fn pins_show_up_for_strangers_without_a_name_and_can_be_hidden() {
     let (_rt, v) = room(3, 2);
     until("connected", || v.iter().all(|a| a.see().near == 2));
     let at = Square { x: 7, y: -3 };
-    assert!(v[0].p.pin(" ".into(), at, None).is_err() && v[0].p.pin("x".repeat(300), at, None).is_err() && v[0].p.pin("x".into(), at, Some(vec![1, 2, 3])).is_err());
-    assert!(v[0].p.pin("x".into(), at, Some(jpeg(max_pin_photo() as usize))).is_err());
-    v[0].p.pin("Best peaches, $4".into(), at, Some(jpeg(6000))).unwrap();
+    assert!(v[0].p.pin(" ".into(), at, None, true).is_err() && v[0].p.pin("x".repeat(300), at, None, true).is_err() && v[0].p.pin("x".into(), at, Some(vec![1, 2, 3]), true).is_err());
+    assert!(v[0].p.pin("x".into(), at, Some(jpeg(max_pin_photo() as usize)), true).is_err());
+    v[0].p.pin("Best peaches, $4".into(), at, Some(jpeg(6000)), true).unwrap();
     until("pinned", || v.iter().all(|a| a.see().pins.len() == 1));
     let p = v[1].see().pins[0].clone();
     assert!(p.text == "Best peaches, $4" && p.square == at && !p.mine && p.from.starts_with("Guest ") && v[0].see().pins[0].mine);
@@ -739,6 +739,33 @@ fn pins_show_up_for_strangers_without_a_name_and_can_be_hidden() {
     until("posted", || v[1].see().posts.len() == 1 && v[2].see().posts.len() == 1);
     v[2].p.hide_pin(p.id, true).unwrap();
     until("all hidden", || v[2].see().pins.is_empty() && v[2].see().posts.is_empty());
+}
+#[test]
+fn pins_for_people_we_have_met_reach_only_them() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    let at = Square { x: 7, y: -3 };
+    assert!(v[0].p.pin("x".into(), at, None, false).is_err(), "nobody met yet");
+    all_meet(&v[..2], &["Ana", "Ben"]);
+    // Larger than one for everyone may be.
+    let pic = jpeg(max_pin_photo() as usize + 3000);
+    assert!(v[0].p.pin("x".into(), at, Some(pic.clone()), true).is_err());
+    assert!(v[0].p.pin(" ".into(), at, None, false).is_err() && v[0].p.pin("x".repeat(300), at, None, false).is_err());
+    assert_eq!(v[0].p.pin("Meet at this stall".into(), at, Some(pic), false).unwrap(), 0);
+    until("Ben has it", || v[1].see().pins.first().is_some_and(|p| p.photo.as_ref().is_some_and(|f| f.have == f.of)));
+    let p = v[1].see().pins[0].clone();
+    assert!(p.met && !p.mine && p.from == "Ana" && p.text == "Meet at this stall" && p.square == at);
+    let got = v[1].p.pin_photo(p.id.clone()).unwrap().unwrap();
+    assert!(!got.windows(3).any(|w| w == b"GPS"));
+    // It's on the map only, and quiet.
+    for a in &v[..2] { let s = a.see(); assert!(s.chat.is_empty() && s.unread.is_empty() && s.unread_count == 0 && s.pins.len() == 1 && a.e.buzzes.lock().unwrap().is_empty()); }
+    assert!(v[0].see().pins[0].mine && v[0].see().pins[0].met);
+    assert!(v[2].see().pins.is_empty() && v[2].p.pin_photo(p.id.clone()).unwrap().is_none());
+    // Words alone, and hiding.
+    v[1].p.pin("Live music".into(), at, None, false).unwrap();
+    until("the second", || v[0].see().pins.len() == 2 && v[0].see().pins.iter().any(|p| p.from == "Ben" && p.photo.is_none()));
+    v[1].p.hide_pin(p.id, false).unwrap();
+    until("hidden", || v[1].see().pins.len() == 1 && v[1].see().pins[0].mine && v[0].see().pins.len() == 2);
 }
 #[test]
 fn photos_reach_only_whom_they_are_for_and_carry_no_place() {
