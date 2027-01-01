@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -244,12 +244,12 @@ fun SaveStreets(here: Location, edge: Area? = null) = Column(Modifier.padding(ve
     if (listing) YourMaps(here) { listing = false }
 }
 @Composable
-fun MapOptions(here: Location, on: Area?) = Box {
+fun MapOptions(here: Location, on: Area?, round: Boolean = false) = Box {
     var shown by remember { mutableStateOf(false) }
     var listing by remember { mutableStateOf(false) }
     val c = LocalContext.current
     val open = opener()
-    Link("Map options") { shown = true }
+    if (round) Round(Icons.Filled.MoreHoriz, "Map options") { shown = true } else Link("Map options") { shown = true }
     DropdownMenu(shown, { shown = false }) {
         if (on != null) DropdownMenuItem({ Say("Give this map to someone", 16, Paper) }, { shown = false; Streets.share(c, on) })
         DropdownMenuItem({ Say("Open a map file", 16, Paper) }, { shown = false; open() })
@@ -277,10 +277,10 @@ private fun YourMaps(here: Location, close: () -> Unit) = Over("Your maps", clos
     }
 }
 
-/** Streets with the warning squares on top. `picked`: the marked square. `hold`: null if this map only shows it, closer in. */
+/** Streets with the warning squares on top. `height`: null to fill the screen, with the title and the rest over it. `picked`: the marked square. `hold`: null if this map only shows it, closer in. */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int, hold: ((Spot) -> Unit)?, car: uniffi.murmur_phone.Place? = null, tap: (Spot) -> Unit) = key(area.id) {
+fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?, height: Int?, hold: ((Spot) -> Unit)?, car: uniffi.murmur_phone.Place? = null, center: Int = 0, tap: (Spot) -> Unit) = key(area.id) {
     val c = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val drawer = remember {
@@ -293,7 +293,7 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
     val now by rememberUpdatedState(tap)
     val held by rememberUpdatedState(hold)
     val view = remember {
-        MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).logoEnabled(false).attributionEnabled(false).compassEnabled(true).compassGravity(Gravity.TOP or Gravity.START).tiltGesturesEnabled(false).minZoomPreference(10.0).maxZoomPreference(18.0)
+        MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).logoEnabled(false).attributionEnabled(false).compassEnabled(true).compassGravity(Gravity.TOP or Gravity.START).apply { if (height == null) c.resources.displayMetrics.density.let { d -> compassMargins(intArrayOf((12 * d).toInt(), (112 * d).toInt(), 0, 0)) } }.tiltGesturesEnabled(false).minZoomPreference(10.0).maxZoomPreference(18.0)
             .foregroundLoadColor(0xFF10141A.toInt()).camera(CameraPosition.Builder().target((if (hold == null) picked?.let(drawer::middle) else null) ?: LatLng(here.latitude, here.longitude)).zoom(if (hold == null) 15.2 else 14.6).build())).apply {
             onCreate(null)
             // Or the page would scroll instead of the map.
@@ -316,7 +316,7 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch); drawer.map = null; stop(); view.onDestroy() }
     }
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "Street map. Hold a place to warn about it" }) {
+    Box((if (height == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(14.dp))).semantics { contentDescription = "Street map. Hold a place to warn about it" }) {
         AndroidView({ view }, Modifier.fillMaxSize()) { drawer.draw(here, marks, picked, car) }
         for ((s, a) in marks) key(a.id, a.sure) {
             // Where it is on the screen, once the map is there.
@@ -324,10 +324,15 @@ fun StreetMap(area: Area, here: Location, marks: Map<Spot, Alert>, picked: Spot?
             LaunchedEffect(Unit) { while (at == null) { at = drawer.place(s); delay(200) } }
             at?.let { p -> Pulse(a, Modifier.offset { p - IntOffset(20.dp.roundToPx(), 20.dp.roundToPx()) }.size(40.dp)) }
         }
-        if (hold != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(46.dp).clip(CircleShape).background(Ink.copy(alpha = 0.85f)).clickable(role = Role.Button) { drawer.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.latitude, here.longitude), 14.6)) }.semantics { contentDescription = "Back to where you are" }, Alignment.Center) { Icon(Icons.Filled.MyLocation, null, tint = Sky) }
-        Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Ink.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) { Say("\u00a9 OpenStreetMap", 11, Quiet, lines = 1) }
+        LaunchedEffect(center) { if (center > 0) drawer.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.latitude, here.longitude), 14.6)) }
+        if (height != null) Credit(Modifier.align(Alignment.BottomEnd).padding(6.dp))
     }
 }
+@Composable
+fun Credit(modifier: Modifier = Modifier) = Box(modifier.background(Ink.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) { Say("\u00a9 OpenStreetMap", 11, Quiet, lines = 1) }
+/** A button on top of the map. */
+@Composable
+fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, what: String, tap: () -> Unit) = Box(Modifier.size(46.dp).clip(CircleShape).background(Ink.copy(alpha = 0.85f)).clickable(role = Role.Button, onClick = tap).semantics { contentDescription = what }, Alignment.Center) { Icon(icon, null, tint = Sky) }
 
 private class Drawer(private var here: Location) {
     var map: MapLibreMap? = null

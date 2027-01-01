@@ -75,36 +75,12 @@ struct Around: View {
     @State private var listing = false
     /// The square that was tapped.
     @State private var chosen: Spot?
+    /// Whether all warnings show, rather than one.
+    @State private var spread = UserDefaults.standard.string(forKey: "spread") != nil
 
     var body: some View {
-        VStack(spacing: 0) {
-            Header(title: "Map", under: model.now.near == 0 ? "Nobody connected yet" : "\(model.now.near) connected nearby")
-            ScrollView {
-                VStack(spacing: 10) {
-                    if let here = position.here {
-                        let on = streets.here(here)
-                        if let on {
-                            StreetMap(area: on.area, here: here, marks: marks, picked: chosen, car: car, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
-                                .id(on.area.id).frame(height: 380).clipShape(.rect(cornerRadius: 14))
-                                .overlay(alignment: .topTrailing) { Button { center += 1 } label: { Image(systemName: "location.fill").frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }.accessibilityLabel("Back to where you are").padding(8) }
-                                .overlay(alignment: .bottomTrailing) { Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4)).padding(6) }
-                        } else { Grid7(marks: marks, picked: chosen, car: car.flatMap { p in position.cell.map { Spot(east: Int((p.lon * 1000).rounded(.down)) - $0.east, north: Int((p.lat * 1000).rounded(.down)) - $0.north) } }, hold: warn) { chosen = $0 } }
-                        HStack(alignment: .top) {
-                            Text(chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + ". Hold it to warn" } ?? "Hold a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
-                            Spacer()
-                            if !streets.areas.isEmpty { options(on?.area) }
-                        }
-                        if let on, streets.progress == nil {
-                            if on.nearEdge && streets.notNow != on.area.id { SaveStreets(streets: streets, here: here, edge: on.area) }
-                        } else { SaveStreets(streets: streets, here: here) }
-                    } else { place }
-                    if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
-                    ForEach(model.now.alerts) { a in AlertRow(a: a, away: a.square.flatMap(position.away)) }
-                    // A place only you need, and it says a lot about you.
-                    if !model.highRisk { ParkedCard(position: position) }
-                }
-                .padding(16)
-            }
+        Group {
+            if let here = position.here, let on = streets.here(here) { whole(here, on.area, nearEdge: on.nearEdge) } else { plain }
         }
         .background(Color.ink)
         .fileImporter(isPresented: $opening, allowedContentTypes: [.data]) { if case .success(let f) = $0 { streets.open(f, model) } }
@@ -112,22 +88,95 @@ struct Around: View {
         .onChange(of: position.cell) { was, now in if let was, let now { chosen = chosen?.from(now, was: was) } }
         #if DEBUG
         .onAppear {
-            if UserDefaults.standard.string(forKey: "demo") == "streets", let here = position.here { streets.save(around: here, model) }
+            if UserDefaults.standard.string(forKey: "demo")?.hasPrefix("streets") == true, let here = position.here { streets.save(around: here, model) }
         }
         #endif
+    }
+    private var under: String { model.now.near == 0 ? "Nobody connected yet" : "\(model.now.near) connected nearby" }
+    private var told: String? { chosen.map { ($0 == Spot() ? "Where you are" : words($0) + " of you") + ". Hold it to warn" } }
+    /// The streets all over the screen, with everything else on top.
+    private func whole(_ here: CLLocationCoordinate2D, _ area: Area, nearEdge: Bool) -> some View {
+        GeometryReader { room in
+            StreetMap(area: area, here: here, marks: marks, picked: chosen, car: car, center: center, showing: model.tab == .around, fresh: model.unseen, hold: warn) { chosen = $0 }
+                .id(area.id).ignoresSafeArea(edges: .top)
+            VStack(alignment: .trailing, spacing: 8) {
+                // Dark behind it, so it reads on any street.
+                Header(title: "Map", under: under).padding(.bottom, 20)
+                    .background { LinearGradient(colors: [.ink, .ink.opacity(0.92), .ink.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
+                Group {
+                    Button { center += 1 } label: { round("location.fill") }.accessibilityLabel("Back to where you are")
+                    options(area) { round("ellipsis") }.accessibilityLabel("Map options")
+                }
+                .padding(.trailing, 12)
+                Spacer(minLength: 0)
+            }
+            below(here, area, nearEdge: nearEdge, most: room.size.height * 0.5).frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+    private func round(_ icon: String) -> some View { Image(systemName: icon).foregroundStyle(Color.sky).frame(width: 44, height: 44).background(Color.ink.opacity(0.85), in: .circle) }
+    private func pill(_ t: String) -> some View { Text(t).font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8).background(Color.ink.opacity(0.85), in: .capsule) }
+    /// The warning on the square that was tapped, or else the first one. The others are a tap away.
+    private func below(_ here: CLLocationCoordinate2D, _ area: Area, nearEdge: Bool, most: CGFloat) -> some View {
+        let all = model.now.alerts, parked = !model.highRisk && model.now.parked != nil
+        let first = chosen.flatMap { marks[$0] } ?? all.first
+        let more = all.count > 1 || !all.isEmpty && parked
+        return VStack(alignment: .leading, spacing: 8) {
+            if !all.isEmpty, let told { pill(told) }
+            HStack(alignment: .bottom) {
+                if all.isEmpty { pill(told ?? "No warnings. Hold the map to warn") }
+                else if more { Button { spread.toggle() } label: { pill(spread ? "Show less" : all.count > 1 ? "All \(all.count) warnings" : "Your car") }.buttonStyle(.plain) }
+                else if told == nil { pill("Hold the map to warn") }
+                Spacer(minLength: 8)
+                Text("\u{a9} OpenStreetMap").font(.caption2).foregroundStyle(Color.quiet).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).background(Color.ink.opacity(0.7), in: .rect(cornerRadius: 4))
+            }
+            let cards = VStack(spacing: 10) {
+                if streets.progress != nil { SaveStreets(streets: streets, here: here).modifier(Card()) }
+                else if nearEdge && streets.notNow != area.id { SaveStreets(streets: streets, here: here, edge: area).modifier(Card()) }
+                ForEach(spread && more ? all : first.map { [$0] } ?? []) { a in AlertRow(a: a, away: a.square.flatMap(position.away)).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                // A place only you need, and it says a lot about you.
+                if parked, spread || all.isEmpty { ParkedCard(position: position) }
+            }
+            AtMost(height: most) { ViewThatFits(in: .vertical) { cards; ScrollView { cards }.scrollIndicators(.hidden) } }
+        }
+        // Clear of the + button.
+        .padding(.horizontal, 12).padding(.bottom, 26)
+        .animation(.snappy, value: spread).animation(.snappy, value: all.map(\.id)).animation(.snappy, value: first?.id)
+    }
+    /// Without streets, or without knowing where we are.
+    private var plain: some View {
+        VStack(spacing: 0) {
+            Header(title: "Map", under: under)
+            ScrollView {
+                VStack(spacing: 10) {
+                    if let here = position.here {
+                        Grid7(marks: marks, picked: chosen, car: car.flatMap { p in position.cell.map { Spot(east: Int((p.lon * 1000).rounded(.down)) - $0.east, north: Int((p.lat * 1000).rounded(.down)) - $0.north) } }, hold: warn) { chosen = $0 }
+                        HStack(alignment: .top) {
+                            Text(told ?? "Hold a square to warn about it").font(.footnote).foregroundStyle(Color.quiet)
+                            Spacer()
+                            if !streets.areas.isEmpty { options(nil) { Text("Map options").font(.footnote.weight(.semibold)).frame(minHeight: 32) } }
+                        }
+                        SaveStreets(streets: streets, here: here)
+                    } else { place }
+                    if model.now.alerts.isEmpty { Text("No warnings").foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading) }
+                    ForEach(model.now.alerts) { a in AlertRow(a: a, away: a.square.flatMap(position.away)) }
+                    if !model.highRisk { ParkedCard(position: position) }
+                }
+                .padding(16)
+            }
+        }
     }
     private var car: Place? { model.highRisk ? nil : model.now.parked?.place }
     private func warn(_ s: Spot) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         (chosen, warning) = (s, s)
     }
-    private func options(_ on: Area?) -> some View {
+    private func options(_ on: Area?, label: () -> some View) -> some View {
         Menu {
             if let on { ShareLink(item: on.file) { Label("Give this map to someone", systemImage: "square.and.arrow.up") } }
             Button("Open a map file", systemImage: "folder") { opening = true }
             if let on { Button("Update this map", systemImage: "arrow.clockwise") { streets.update(on, model) } }
             Button("Your maps", systemImage: "map") { listing = true }
-        } label: { Text("Map options").font(.footnote.weight(.semibold)).frame(minHeight: 32) }
+        } label: { label() }
     }
     private var place: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -143,6 +192,14 @@ struct Around: View {
         for a in model.now.alerts { if let s = a.square, let w = position.away(s) { let k = Spot(east: Int(w.east), north: Int(w.north)); if m[k] == nil { m[k] = a } } }
         return m
     }
+}
+
+private struct Card: ViewModifier { func body(content: Content) -> some View { content.padding(.horizontal, 14).background(Color.panel, in: .rect(cornerRadius: 16)).overlay { RoundedRectangle(cornerRadius: 16).stroke(Color.edge) } } }
+/// As high as what's in it, up to a point.
+private struct AtMost: Layout {
+    let height: CGFloat
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(.init(width: p.width, height: min(p.height ?? height, height))) ?? .zero }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews.first?.place(at: b.origin, proposal: .init(b.size)) }
 }
 
 /// A warning, on the map screen and in the chat.

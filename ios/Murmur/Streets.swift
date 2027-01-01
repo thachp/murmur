@@ -205,6 +205,8 @@ struct StreetMap: UIViewRepresentable {
         m.logoView.isHidden = true
         m.attributionButton.isHidden = true
         m.allowsTilting = false
+        // All over the screen, the title and the menu are on top.
+        if hold != nil { m.compassViewPosition = .topLeft; m.compassViewMargins = .init(x: 12, y: 76) }
         m.minimumZoomLevel = 10
         m.maximumZoomLevel = 18
         m.tintColor = UIColor(Color.sky)

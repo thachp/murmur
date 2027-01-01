@@ -379,6 +379,7 @@ object Model {
         tab = when (show) { "chat", "public", "crowds" -> Tab.CHAT; "plans", "newplan" -> Tab.PLANS; "people", "scan", "mycode", "together", "same", "risk" -> Tab.PEOPLE; else -> Tab.AROUND }
         running = true
         highRisk = show == "risk"
-        if (show == "streets") here?.let(Streets::save)
+        if (show == "streetsquiet") now = now.copy(alerts = listOf())
+        if (show.startsWith("streets")) here?.let(Streets::save)
     }
 }

@@ -1,5 +1,13 @@
 package io.github.thachp.murmur
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.MyLocation
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -99,26 +107,74 @@ fun Around(warn: (Spot) -> Unit) {
     var chosen by remember { mutableStateOf<Spot?>(null) }
     Walked { now, was -> chosen = chosen?.from(now, was) }
     val now = Model.now
-    Column {
-        Header("Map", if (now.near == 0u) "Nobody connected yet" else "${now.near} connected nearby")
+    val here = Model.here
+    val under = if (now.near == 0u) "Nobody connected yet" else "${now.near} connected nearby"
+    val car = if (Model.highRisk) null else now.parked?.place
+    val hold = { s: Spot -> chosen = s; warn(s) }
+    val told = chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + ". Hold it to warn" }
+    val on = here?.let(Streets::here)
+    if (here != null && on != null) Whole(here, on.first, on.second, under, told, chosen, car, hold) { chosen = it }
+    // Without streets, or without knowing where we are.
+    else Column {
+        Header("Map", under)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
-            val here = Model.here
             if (here != null) {
-                val on = Streets.here(here)
-                val car = if (Model.highRisk) null else now.parked?.place
-                val hold = { s: Spot -> chosen = s; warn(s) }
-                if (on != null) StreetMap(on.first, here, marks(), chosen, 380, hold, car) { chosen = it } else Grid7(marks(), chosen, hold, car?.let { Spot(square(it.lon) - square(here.longitude), square(it.lat) - square(here.latitude)) }) { chosen = it }
-                Row(verticalAlignment = Alignment.CenterVertically) { Say(chosen?.let { (if (it == Spot()) "Where you are" else words(it) + " of you") + ". Hold it to warn" } ?: "Hold a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, on?.first) }
-                if (on == null || Streets.progress != null) SaveStreets(here)
-                else if (on.second && Streets.notNow != on.first.id) SaveStreets(here, on.first)
+                Grid7(marks(), chosen, hold, car?.let { Spot(square(it.lon) - square(here.longitude), square(it.lat) - square(here.latitude)) }) { chosen = it }
+                Row(verticalAlignment = Alignment.CenterVertically) { Say(told ?: "Hold a square to warn about it", 14, Quiet, modifier = Modifier.weight(1f)); if (Streets.areas.isNotEmpty()) MapOptions(here, null) }
+                SaveStreets(here)
             } else Place()
             if (now.alerts.isEmpty()) Say("No warnings", color = Quiet)
             now.alerts.forEach { a -> key(a.id) { AlertRow(a) } }
-            // A place only you need, and it says a lot about you.
             if (!Model.highRisk) ParkedCard()
         }
     }
 }
+/** The streets all over the screen, with everything else on top. */
+@Composable
+private fun Whole(here: Location, area: Area, nearEdge: Boolean, under: String, told: String?, chosen: Spot?, car: uniffi.murmur_phone.Place?, hold: (Spot) -> Unit, pick: (Spot) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val most = maxHeight / 2
+    var center by remember { mutableIntStateOf(0) }
+    // Whether all warnings show, rather than one.
+    var spread by remember { mutableStateOf(false) }
+    // Behind the clock too, unless there's a bar above us.
+    val clock = WindowInsets.statusBars.getTop(LocalDensity.current)
+    var top by remember { mutableIntStateOf(0) }
+    val up = if (top in 1..clock) top else 0
+    val past = Modifier.layout { m, c -> val p = m.measure(c.copy(minHeight = c.minHeight + up, maxHeight = c.maxHeight + up)); layout(p.width, p.height - up) { p.place(0, -up) } }
+    val marks = marks()
+    Box(Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot().y.toInt() }.then(past)) { StreetMap(area, here, marks, chosen, null, hold, car, center, pick) }
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Dark behind it, so it reads on any street.
+        Box { Box(Modifier.matchParentSize().then(past).background(Brush.verticalGradient(listOf(Ink, Ink.copy(alpha = 0.92f), Ink.copy(alpha = 0.8f), Color.Transparent)))); Box(Modifier.padding(bottom = 20.dp)) { Header("Map", under) } }
+        Column(Modifier.padding(end = 12.dp), Arrangement.spacedBy(8.dp)) { Round(Icons.Filled.MyLocation, "Back to where you are") { center++ }; MapOptions(here, area, round = true) }
+    }
+    val all = Model.now.alerts
+    val parked = !Model.highRisk && Model.now.parked != null
+    // The warning on the square that was tapped, or else the first one. The others are a tap away.
+    val first = chosen?.let(marks::get) ?: all.firstOrNull()
+    val more = all.size > 1 || all.isNotEmpty() && parked
+    // Clear of the + button.
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 26.dp), Arrangement.spacedBy(8.dp)) {
+        if (all.isNotEmpty() && told != null) Pill(told)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f)) {
+                if (all.isEmpty()) Pill(told ?: "No warnings. Hold the map to warn")
+                else if (more) Pill(if (spread) "Show less" else if (all.size > 1) "All ${all.size} warnings" else "Your car") { spread = !spread }
+                else if (told == null) Pill("Hold the map to warn")
+            }
+            Credit(Modifier.padding(start = 8.dp))
+        }
+        Column(Modifier.heightIn(max = most).animateContentSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+            val edge = nearEdge && Streets.notNow != area.id
+            if (Streets.progress != null || edge) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp, Edge, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp)) { if (Streets.progress != null) SaveStreets(here) else SaveStreets(here, area) }
+            (if (spread && more) all else listOfNotNull(first)).forEach { a -> key(a.id) { AlertRow(a) } }
+            // A place only you need, and it says a lot about you.
+            if (parked && (spread || all.isEmpty())) ParkedCard()
+        }
+    }
+}
+@Composable
+private fun Pill(text: String, tap: (() -> Unit)? = null) = Box(Modifier.clip(CircleShape).background(Ink.copy(alpha = 0.85f)).then(if (tap != null) Modifier.clickable(role = Role.Button, onClick = tap) else Modifier).padding(horizontal = 12.dp, vertical = 8.dp)) { Say(text, 14, bold = true) }
 private fun square(v: Double) = kotlin.math.floor(v * 1000).toInt()
 private fun marks(): Map<Spot, Alert> {
     val m = mutableMapOf<Spot, Alert>()
