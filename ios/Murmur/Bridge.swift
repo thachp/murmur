@@ -1702,6 +1702,11 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      */
     func letFind(code: String, yes: Bool) throws 
     
+    /**
+     * Say yes or no to someone in `Snapshot::staying`. Also to stop it later, whoever asked.
+     */
+    func letStay(code: String, yes: Bool) throws 
+    
     func lock() throws 
     
     /**
@@ -1854,6 +1859,16 @@ public protocol PhoneProtocol: AnyObject, Sendable {
      * How Bluetooth is doing; the answer arrives as a note.
      */
     func status() 
+    
+    /**
+     * Ask someone we've met to stay together: both phones then tell when they lose each other. See `Snapshot::staying`.
+     */
+    func stay(code: String) throws 
+    
+    /**
+     * With nobody any more, as in high-risk mode.
+     */
+    func stayWithNobody() throws 
     
     func stopFinding() throws 
     
@@ -2101,6 +2116,19 @@ open func leaveCrowd(id: UInt32)throws   {try rustCallWithError(FfiConverterType
 open func letFind(code: String, yes: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_let_find(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),
+        FfiConverterBool.lower(yes),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Say yes or no to someone in `Snapshot::staying`. Also to stop it later, whoever asked.
+     */
+open func letStay(code: String, yes: Bool)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_let_stay(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(code),
         FfiConverterBool.lower(yes),uniffiCallStatus
@@ -2496,6 +2524,29 @@ open func status()  {try! rustCall() {
 }
 }
     
+    /**
+     * Ask someone we've met to stay together: both phones then tell when they lose each other. See `Snapshot::staying`.
+     */
+open func stay(code: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_stay(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * With nobody any more, as in high-risk mode.
+     */
+open func stayWithNobody()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_stay_with_nobody(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
 open func stopFinding()throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_phone_stop_finding(
@@ -2797,6 +2848,16 @@ public protocol Watcher: AnyObject, Sendable {
     func sought(from: String) 
     
     /**
+     * Someone we've met wants to stay together and waits for a yes. See `Phone::let_stay`.
+     */
+    func stays(from: String) 
+    
+    /**
+     * Nothing heard for a while of someone we stay together with.
+     */
+    func lost(who: String) 
+    
+    /**
      * A line to show briefly.
      */
     func note(text: String) 
@@ -2904,6 +2965,30 @@ open func sought(from: String)  {try! rustCall() {
     uniffi_murmur_phone_fn_method_watcher_sought(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(from),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Someone we've met wants to stay together and waits for a yes. See `Phone::let_stay`.
+     */
+open func stays(from: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_watcher_stays(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(from),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Nothing heard for a while of someone we stay together with.
+     */
+open func lost(who: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_watcher_lost(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(who),uniffiCallStatus
     )
 }
 }
@@ -3050,6 +3135,58 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
                 }
                 return uniffiObj.sought(
                      from: try FfiConverterString.lift(from)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        stays: { (
+            uniffiHandle: UInt64,
+            from: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let from = from
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeWatcher.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.stays(
+                     from: try FfiConverterString.lift(from)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        lost: { (
+            uniffiHandle: UInt64,
+            who: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let who = who
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeWatcher.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.lost(
+                     who: try FfiConverterString.lift(who)
                 )
             }
 
@@ -4939,6 +5076,10 @@ public struct Snapshot: Equatable, Hashable {
      */
     public var unreadCount: UInt32
     public var parked: Parked?
+    /**
+     * Whom we stay together with, or were asked to. See `Phone::stay`.
+     */
+    public var staying: [Staying]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4985,7 +5126,10 @@ public struct Snapshot: Equatable, Hashable {
         /**
          * How many messages that is.
          * In all our crowds together.
-         */unreadCount: UInt32, parked: Parked?) {
+         */unreadCount: UInt32, parked: Parked?, 
+        /**
+         * Whom we stay together with, or were asked to. See `Phone::stay`.
+         */staying: [Staying] = []) {
         self.locked = locked
         self.triesLeft = triesLeft
         self.canLock = canLock
@@ -5011,6 +5155,7 @@ public struct Snapshot: Equatable, Hashable {
         self.unread = unread
         self.unreadCount = unreadCount
         self.parked = parked
+        self.staying = staying
     }
 
     
@@ -5053,7 +5198,8 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
                 plans: FfiConverterSequenceTypePlan.read(from: &buf), 
                 unread: FfiConverterSequenceString.read(from: &buf), 
                 unreadCount: FfiConverterUInt32.read(from: &buf), 
-                parked: FfiConverterOptionTypeParked.read(from: &buf)
+                parked: FfiConverterOptionTypeParked.read(from: &buf), 
+                staying: FfiConverterSequenceTypeStaying.read(from: &buf)
         )
     }
 
@@ -5083,6 +5229,7 @@ public struct FfiConverterTypeSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.unread, into: &buf)
         FfiConverterUInt32.write(value.unreadCount, into: &buf)
         FfiConverterOptionTypeParked.write(value.parked, into: &buf)
+        FfiConverterSequenceTypeStaying.write(value.staying, into: &buf)
     }
 }
 
@@ -5291,6 +5438,85 @@ public func FfiConverterTypeSquare_lift(_ buf: RustBuffer) throws -> Square {
 #endif
 @Sendable public func FfiConverterTypeSquare_lower(_ value: Square) -> RustBuffer {
     return FfiConverterTypeSquare.lower(value)
+}
+
+
+/**
+ * `agreed`: both said yes. `mine`: we asked. `lost`: nothing heard of them for a while. `last`: when they were last in reach,
+ * or None while there's a direct connection. `alert`: when to say they're lost, unless something is heard before that.
+ * A phone that puts apps to sleep has to plan that ahead.
+ */
+public struct Staying: Equatable, Hashable {
+    public var code: String
+    public var name: String
+    public var agreed: Bool
+    public var mine: Bool
+    public var lost: Bool
+    public var last: UInt64?
+    public var alert: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, name: String, agreed: Bool, mine: Bool, lost: Bool, last: UInt64?, alert: UInt64?) {
+        self.code = code
+        self.name = name
+        self.agreed = agreed
+        self.mine = mine
+        self.lost = lost
+        self.last = last
+        self.alert = alert
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Staying: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStaying: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Staying {
+        return
+            try Staying(
+                code: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                agreed: FfiConverterBool.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                lost: FfiConverterBool.read(from: &buf), 
+                last: FfiConverterOptionUInt64.read(from: &buf), 
+                alert: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Staying, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.agreed, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterBool.write(value.lost, into: &buf)
+        FfiConverterOptionUInt64.write(value.last, into: &buf)
+        FfiConverterOptionUInt64.write(value.alert, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStaying_lift(_ buf: RustBuffer) throws -> Staying {
+    return try FfiConverterTypeStaying.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStaying_lower(_ value: Staying) -> RustBuffer {
+    return FfiConverterTypeStaying.lower(value)
 }
 
 
@@ -6836,6 +7062,31 @@ fileprivate struct FfiConverterSequenceTypeSought: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStaying: FfiConverterRustBuffer {
+    typealias SwiftType = [Staying]
+
+    public static func write(_ value: [Staying], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStaying.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Staying] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Staying]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStaying.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTouching: FfiConverterRustBuffer {
     typealias SwiftType = [Touching]
 
@@ -7244,6 +7495,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_let_find() != 7284) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_let_stay() != 38354) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_lock() != 19759) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7337,6 +7591,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_phone_status() != 22088) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_murmur_phone_checksum_method_phone_stay() != 23796) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_stay_with_nobody() != 33553) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_murmur_phone_checksum_method_phone_stop_finding() != 32862) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7370,7 +7630,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_watcher_sought() != 18885) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_watcher_note() != 15523) {
+    if (uniffi_murmur_phone_checksum_method_watcher_stays() != 7014) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_watcher_lost() != 39969) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_watcher_note() != 12611) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_air_alone() != 19081) {

@@ -5,7 +5,7 @@
 //! the whole visible state goes to the app; the app keeps none of its own.
 use data_encoding::BASE32_NOPAD;
 use murmur::*;
-use murmur_app::{bt::{self, Radio}, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::{Fix, News}, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
+use murmur_app::{bt::{self, Radio}, crowd::{self, Crowd}, engine::{Engine, Event, NoCheer, Private}, net::{now, quiet_time, Session, Update}, seek::{Fix, News}, stay, vault::{open_file, seal_file, Lock, Locked, MIN_PASSPHRASE}, wipe};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{mpsc as wait, Arc}, time::{Duration, Instant}};
 use tokio::sync::mpsc;
@@ -127,7 +127,9 @@ pub struct Snapshot {
     pub posts: Vec<Line>, pub alerts: Vec<Alert>, pub plans: Vec<Plan>, /// Whose messages to us alone we haven't looked at, by code. Empty text: those to everyone.
     pub unread: Vec<String>, /// How many messages that is.
     /// In all our crowds together.
-    pub unread_count: u32, pub parked: Option<Parked>,
+    pub unread_count: u32, pub parked: Option<Parked>, /// Whom we stay together with, or were asked to. See `Phone::stay`.
+    #[uniffi(default = [])]
+    pub staying: Vec<Staying>,
 }
 
 /// A crowd we're in. `code`: None for the open one. `here`: it's the one on screen.
@@ -153,6 +155,11 @@ pub struct Seeking { pub code: String, pub name: String, pub agreed: bool, pub l
     pub placed: u64,
     #[uniffi(default = 0)]
     pub off: u32 }
+/// `agreed`: both said yes. `mine`: we asked. `lost`: nothing heard of them for a while. `last`: when they were last in reach,
+/// or None while there's a direct connection. `alert`: when to say they're lost, unless something is heard before that.
+/// A phone that puts apps to sleep has to plan that ahead.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Staying { pub code: String, pub name: String, pub agreed: bool, pub mine: bool, pub lost: bool, pub last: Option<u64>, pub alert: Option<u64> }
 /// `agreed`: we said yes, so they can see how close we are.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Sought { pub code: String, pub name: String, pub agreed: bool }
@@ -181,6 +188,10 @@ pub trait Watcher: Send + Sync {
     fn message(&self, from: String, code: String, crowd: Option<String>);
     /// Someone we've met is looking for us and waits for a yes. See `Phone::let_find`.
     fn sought(&self, from: String);
+    /// Someone we've met wants to stay together and waits for a yes. See `Phone::let_stay`.
+    fn stays(&self, from: String);
+    /// Nothing heard for a while of someone we stay together with.
+    fn lost(&self, who: String);
     /// A line to show briefly.
     fn note(&self, text: String);
 }
@@ -423,6 +434,7 @@ impl App {
             place: v.place.map(|f| Place { lat: f.lat as f64 / 1e5, lon: f.lon as f64 / 1e5 }), placed: v.place.map_or(0, |f| f.at), off: v.place.map_or(0, |f| f.off as u32) });
         let mut sought: Vec<(Key, bool)> = vec![];
         for (k, yes) in self.rooms().flat_map(|r| r.s.sought()) { match sought.iter_mut().find(|s| s.0 == k) { Some(s) => s.1 |= yes, None => sought.push((k, yes)) } }
+        st.staying = self.rooms().flat_map(|r| r.s.staying()).map(|v| Staying { code: letters(&v.who), name: self.who(&v.who), agreed: v.yes, mine: v.mine, lost: v.lost, last: v.last.filter(|_| v.yes), alert: v.last.filter(|_| v.yes && !v.lost).map(|t| t + stay::LOST_AFTER) }).collect();
         st.sought = sought.into_iter().map(|(k, agreed)| Sought { code: letters(&k), name: self.who(&k), agreed }).collect();
         st.crowd = self.here.crowd.clone();
         st.crowd_name = self.here.title();
@@ -546,13 +558,23 @@ impl App {
                 News::Silent(k) => self.watcher.note(format!("No answer from {}.", self.who(&k))),
                 News::Over(k) => self.watcher.note(format!("You've been looking for {} for 20 minutes. Ask again to go on.", self.who(&k))),
             },
+            Update::Stay(n) => match n {
+                stay::News::Asks(k) => self.watcher.stays(self.who(&k)),
+                stay::News::Lost(k) => self.watcher.lost(self.who(&k)),
+                stay::News::Yes(k) => self.watcher.note(format!("You're staying together with {}.", self.who(&k))),
+                stay::News::No(k) => self.watcher.note(format!("{} can't stay together right now.", self.who(&k))),
+                stay::News::Stopped(k) => self.watcher.note(format!("{} stopped staying together.", self.who(&k))),
+                stay::News::Silent(k) => self.watcher.note(format!("No answer from {}. They need the newest Crowdhum for this.", self.who(&k))),
+                stay::News::Over(k) => self.watcher.note(format!("You've stayed together with {} for 12 hours. Ask again to go on.", self.who(&k))),
+                stay::News::Back(k) => self.watcher.note(format!("{} is back in reach.", self.who(&k))),
+            },
             Update::Engine(Event::Chat(m)) => if let Some(n) = self.names.get(&m.author) {
                 self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() }, self.aside.clone());
             },
             Update::Engine(Event::SpotOpen(_)) => self.buzz(Buzz::PlaceOpen),
-            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.here.s.seek_forget(&k); self.looks.remove(&k); self.names.remove(&k) } {
+            Update::Engine(Event::Gone(k)) => if let Some(n) = { self.here.s.seek_forget(&k); self.here.s.stay_forget(&k); self.looks.remove(&k); self.names.remove(&k) } {
                 // They told one crowd, but they're gone from all.
-                for r in &mut self.others { r.s.seek_forget(&k); r.s.engine.node.forget(&k); }
+                for r in &mut self.others { r.s.seek_forget(&k); r.s.stay_forget(&k); r.s.engine.node.forget(&k); }
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));
             },
             _ => {}
@@ -593,6 +615,7 @@ impl App {
     fn remove(&mut self, k: &Key) {
         self.each(|a| {
             a.here.s.seek_forget(k);
+            a.here.s.stay_forget(k);
             a.here.s.engine.node.forget(k);
             a.here.s.engine.node.drop_chats(k);
             a.here.s.engine.stop_sending();
@@ -1067,6 +1090,22 @@ impl Phone {
             Ok(())
         })
     }
+    /// Ask someone we've met to stay together: both phones then tell when they lose each other. See `Snapshot::staying`.
+    pub fn stay(&self, code: String) -> Result<(), Oops> {
+        self.send(move |a| {
+            let Some(k) = key(&code).filter(|k| a.names.contains_key(k)) else { return oops("You haven't met them yet.") };
+            let t = now();
+            if a.rooms().any(|r| r.s.staying().iter().any(|v| v.who == k && (v.yes || v.mine))) { return Ok(()); }
+            if !a.rooms().any(|r| r.s.engine.node.reachable(&k, t)) { return oops(format!("{} can't be reached right now. Walk around a little and try again.", a.who(&k))); }
+            let mut asked = false;
+            a.each(|a| if !asked && a.node().reachable(&k, t) { a.here.s.stay(k); asked = true; });
+            Ok(())
+        })
+    }
+    /// Say yes or no to someone in `Snapshot::staying`. Also to stop it later, whoever asked.
+    pub fn let_stay(&self, code: String, yes: bool) -> Result<(), Oops> { self.act(move |a| { if let Some(k) = key(&code) { a.each(|a| a.here.s.stay_answer(&k, yes)); } Ok(()) }) }
+    /// With nobody any more, as in high-risk mode.
+    pub fn stay_with_nobody(&self) -> Result<(), Oops> { self.act(|a| { a.each(|a| a.here.s.stay_stop_all()); Ok(()) }) }
     pub fn stop_finding(&self) -> Result<(), Oops> { self.act(|a| { a.each(|a| a.here.s.seek_stop()); Ok(()) }) }
     /// Where this phone is, for whoever we let find us. Call it while `Snapshot::sought` has someone we agreed to. `off`: in meters.
     /// It's sealed for them alone, and never kept or sent otherwise.

@@ -721,6 +721,12 @@ internal interface UniffiCallbackInterfaceWatcherMethod3 : com.sun.jna.Callback 
     fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceWatcherMethod4 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceWatcherMethod5 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`who`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceWatcherMethod6 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod0 : com.sun.jna.Callback {
@@ -741,7 +747,7 @@ internal interface UniffiCallbackInterfaceCallMethod1 : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfaceCallMethod2 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "changed", "buzz", "message", "sought", "note")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "changed", "buzz", "message", "sought", "stays", "lost", "note")
 internal open class UniffiVTableCallbackInterfaceWatcher(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -749,7 +755,9 @@ internal open class UniffiVTableCallbackInterfaceWatcher(
     @JvmField internal var `buzz`: UniffiCallbackInterfaceWatcherMethod1? = null,
     @JvmField internal var `message`: UniffiCallbackInterfaceWatcherMethod2? = null,
     @JvmField internal var `sought`: UniffiCallbackInterfaceWatcherMethod3? = null,
-    @JvmField internal var `note`: UniffiCallbackInterfaceWatcherMethod4? = null,
+    @JvmField internal var `stays`: UniffiCallbackInterfaceWatcherMethod4? = null,
+    @JvmField internal var `lost`: UniffiCallbackInterfaceWatcherMethod5? = null,
+    @JvmField internal var `note`: UniffiCallbackInterfaceWatcherMethod6? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -758,8 +766,10 @@ internal open class UniffiVTableCallbackInterfaceWatcher(
         `buzz`: UniffiCallbackInterfaceWatcherMethod1? = null,
         `message`: UniffiCallbackInterfaceWatcherMethod2? = null,
         `sought`: UniffiCallbackInterfaceWatcherMethod3? = null,
-        `note`: UniffiCallbackInterfaceWatcherMethod4? = null,
-    ): UniffiVTableCallbackInterfaceWatcher(`uniffiFree`,`uniffiClone`,`changed`,`buzz`,`message`,`sought`,`note`,), Structure.ByValue
+        `stays`: UniffiCallbackInterfaceWatcherMethod4? = null,
+        `lost`: UniffiCallbackInterfaceWatcherMethod5? = null,
+        `note`: UniffiCallbackInterfaceWatcherMethod6? = null,
+    ): UniffiVTableCallbackInterfaceWatcher(`uniffiFree`,`uniffiClone`,`changed`,`buzz`,`message`,`sought`,`stays`,`lost`,`note`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceWatcher) {
         `uniffiFree` = other.`uniffiFree`
@@ -768,6 +778,8 @@ internal open class UniffiVTableCallbackInterfaceWatcher(
         `buzz` = other.`buzz`
         `message` = other.`message`
         `sought` = other.`sought`
+        `stays` = other.`stays`
+        `lost` = other.`lost`
         `note` = other.`note`
     }
 
@@ -919,6 +931,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_let_find(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_let_stay(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_lock(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_meet(
@@ -981,6 +995,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_status(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_stay(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_stay_with_nobody(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_stop_finding(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_touch(
@@ -1002,6 +1020,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_murmur_phone_checksum_method_watcher_message(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_watcher_sought(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_watcher_stays(
+    ): Int
+    external fun uniffi_murmur_phone_checksum_method_watcher_lost(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_watcher_note(
     ): Int
@@ -1095,6 +1117,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_let_find(`ptr`: Long,`code`: RustBuffer.ByValue,`yes`: Byte,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_let_stay(`ptr`: Long,`code`: RustBuffer.ByValue,`yes`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_lock(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_meet(`ptr`: Long,`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1157,6 +1181,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_stay(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_stay_with_nobody(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_stop_finding(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_touch(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
@@ -1184,6 +1212,10 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_watcher_message(`ptr`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`crowd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_watcher_sought(`ptr`: Long,`from`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_watcher_stays(`ptr`: Long,`from`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_watcher_lost(`ptr`: Long,`who`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_watcher_note(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1520,6 +1552,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_let_find() and 0xFFFF) != 7284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_let_stay() and 0xFFFF) != 38354) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_lock() and 0xFFFF) != 19759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1613,6 +1648,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_phone_status() and 0xFFFF) != 22088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_stay() and 0xFFFF) != 23796) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_stay_with_nobody() and 0xFFFF) != 33553) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_stop_finding() and 0xFFFF) != 32862) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1646,7 +1687,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_watcher_sought() and 0xFFFF) != 18885) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_watcher_note() and 0xFFFF) != 15523) {
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_stays() and 0xFFFF) != 7014) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_lost() and 0xFFFF) != 39969) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_note() and 0xFFFF) != 12611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_air_alone() and 0xFFFF) != 19081) {
@@ -3774,6 +3821,11 @@ public interface PhoneInterface {
      */
     fun `letFind`(`code`: kotlin.String, `yes`: kotlin.Boolean)
     
+    /**
+     * Say yes or no to someone in `Snapshot::staying`. Also to stop it later, whoever asked.
+     */
+    fun `letStay`(`code`: kotlin.String, `yes`: kotlin.Boolean)
+    
     fun `lock`()
     
     /**
@@ -3926,6 +3978,16 @@ public interface PhoneInterface {
      * How Bluetooth is doing; the answer arrives as a note.
      */
     fun `status`()
+    
+    /**
+     * Ask someone we've met to stay together: both phones then tell when they lose each other. See `Snapshot::staying`.
+     */
+    fun `stay`(`code`: kotlin.String)
+    
+    /**
+     * With nobody any more, as in high-risk mode.
+     */
+    fun `stayWithNobody`()
     
     fun `stopFinding`()
     
@@ -4269,6 +4331,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     callWithHandle {
     uniffiRustCallWithError(Oops) { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_phone_let_find(
+        it,
+        
+        FfiConverterString.lower(`code`),
+        FfiConverterBoolean.lower(`yes`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Say yes or no to someone in `Snapshot::staying`. Also to stop it later, whoever asked.
+     */
+    @Throws(Oops::class)override fun `letStay`(`code`: kotlin.String, `yes`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_let_stay(
         it,
         
         FfiConverterString.lower(`code`),
@@ -4810,6 +4890,39 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_murmur_phone_fn_method_phone_status(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Ask someone we've met to stay together: both phones then tell when they lose each other. See `Snapshot::staying`.
+     */
+    @Throws(Oops::class)override fun `stay`(`code`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_stay(
+        it,
+        
+        FfiConverterString.lower(`code`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * With nobody any more, as in high-risk mode.
+     */
+    @Throws(Oops::class)override fun `stayWithNobody`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_stay_with_nobody(
         it,
         _status)
 }
@@ -5400,6 +5513,16 @@ public interface Watcher {
     fun `sought`(`from`: kotlin.String)
     
     /**
+     * Someone we've met wants to stay together and waits for a yes. See `Phone::let_stay`.
+     */
+    fun `stays`(`from`: kotlin.String)
+    
+    /**
+     * Nothing heard for a while of someone we stay together with.
+     */
+    fun `lost`(`who`: kotlin.String)
+    
+    /**
      * A line to show briefly.
      */
     fun `note`(`text`: kotlin.String)
@@ -5584,6 +5707,38 @@ open class WatcherImpl: Disposable, AutoCloseable, Watcher
 
     
     /**
+     * Someone we've met wants to stay together and waits for a yes. See `Phone::let_stay`.
+     */override fun `stays`(`from`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_watcher_stays(
+        it,
+        
+        FfiConverterString.lower(`from`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Nothing heard for a while of someone we stay together with.
+     */override fun `lost`(`who`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_watcher_lost(
+        it,
+        
+        FfiConverterString.lower(`who`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * A line to show briefly.
      */override fun `note`(`text`: kotlin.String)
         = 
@@ -5667,7 +5822,31 @@ internal object uniffiCallbackInterfaceWatcher {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `note`: UniffiCallbackInterfaceWatcherMethod4 {
+    internal object `stays`: UniffiCallbackInterfaceWatcherMethod4 {
+        override fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`stays`(
+                    FfiConverterString.lift(`from`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `lost`: UniffiCallbackInterfaceWatcherMethod5 {
+        override fun callback(`uniffiHandle`: Long,`who`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`lost`(
+                    FfiConverterString.lift(`who`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `note`: UniffiCallbackInterfaceWatcherMethod6 {
         override fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -5699,6 +5878,8 @@ internal object uniffiCallbackInterfaceWatcher {
         `buzz`,
         `message`,
         `sought`,
+        `stays`,
+        `lost`,
         `note`,
     )
 
@@ -7140,6 +7321,11 @@ data class Snapshot (
     var `unreadCount`: kotlin.UInt
     , 
     var `parked`: Parked?
+    , 
+    /**
+     * Whom we stay together with, or were asked to. See `Phone::stay`.
+     */
+    var `staying`: List<Staying> = listOf() 
     
 ){
     
@@ -7181,6 +7367,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceString.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterOptionalTypeParked.read(buf),
+            FfiConverterSequenceTypeStaying.read(buf),
         )
     }
 
@@ -7209,7 +7396,8 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceTypePlan.allocationSize(value.`plans`) +
             FfiConverterSequenceString.allocationSize(value.`unread`) +
             FfiConverterUInt.allocationSize(value.`unreadCount`) +
-            FfiConverterOptionalTypeParked.allocationSize(value.`parked`)
+            FfiConverterOptionalTypeParked.allocationSize(value.`parked`) +
+            FfiConverterSequenceTypeStaying.allocationSize(value.`staying`)
     )
 
     override fun write(value: Snapshot, buf: ByteBuffer) {
@@ -7238,6 +7426,7 @@ public object FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterSequenceString.write(value.`unread`, buf)
             FfiConverterUInt.write(value.`unreadCount`, buf)
             FfiConverterOptionalTypeParked.write(value.`parked`, buf)
+            FfiConverterSequenceTypeStaying.write(value.`staying`, buf)
     }
 }
 
@@ -7379,6 +7568,74 @@ public object FfiConverterTypeSquare: FfiConverterRustBuffer<Square> {
     override fun write(value: Square, buf: ByteBuffer) {
             FfiConverterShort.write(value.`x`, buf)
             FfiConverterShort.write(value.`y`, buf)
+    }
+}
+
+
+
+/**
+ * `agreed`: both said yes. `mine`: we asked. `lost`: nothing heard of them for a while. `last`: when they were last in reach,
+ * or None while there's a direct connection. `alert`: when to say they're lost, unless something is heard before that.
+ * A phone that puts apps to sleep has to plan that ahead.
+ */
+data class Staying (
+    var `code`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `agreed`: kotlin.Boolean
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    var `lost`: kotlin.Boolean
+    , 
+    var `last`: kotlin.ULong?
+    , 
+    var `alert`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStaying: FfiConverterRustBuffer<Staying> {
+    override fun read(buf: ByteBuffer): Staying {
+        return Staying(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Staying) = (
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`agreed`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterBoolean.allocationSize(value.`lost`) +
+            FfiConverterOptionalULong.allocationSize(value.`last`) +
+            FfiConverterOptionalULong.allocationSize(value.`alert`)
+    )
+
+    override fun write(value: Staying, buf: ByteBuffer) {
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`agreed`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterBoolean.write(value.`lost`, buf)
+            FfiConverterOptionalULong.write(value.`last`, buf)
+            FfiConverterOptionalULong.write(value.`alert`, buf)
     }
 }
 
@@ -9074,6 +9331,34 @@ public object FfiConverterSequenceTypeSought: FfiConverterRustBuffer<List<Sought
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSought.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStaying: FfiConverterRustBuffer<List<Staying>> {
+    override fun read(buf: ByteBuffer): List<Staying> {
+        val len = buf.getInt()
+        return List<Staying>(len) {
+            FfiConverterTypeStaying.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Staying>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStaying.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Staying>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStaying.write(it, buf)
         }
     }
 }

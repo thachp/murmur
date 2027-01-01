@@ -102,8 +102,6 @@ fun Tabs() {
     var planning by remember { mutableStateOf(Main.demo == "newplan") }
     var meeting by remember { mutableStateOf(Main.demo in listOf("scan", "mycode", "asked", "found", "together", "same")) }
     var inviting by remember { mutableStateOf(false) }
-    var moving by remember { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     var parking by remember { mutableStateOf(false) }
     var toCar by remember { mutableStateOf(Main.demo == "car") }
@@ -134,13 +132,14 @@ fun Tabs() {
             // In high-risk mode nobody gets to follow a signal to us.
             val sought = m.now.sought.firstOrNull()
             if (sought != null && m.now.quiet == null && !m.highRisk) LookedFor(sought)
+            else if (m.now.quiet == null && !m.highRisk) m.now.staying.find { it.lost || !it.agreed && !it.mine }?.let { StayBar(it) }
             if (m.now.crowds.size > 1) CrowdBar()
             Box(Modifier.weight(1f)) {
                 when (m.tab) { Tab.AROUND -> Around { warning = it }; Tab.CHAT -> key(m.crowd?.id) { Chat() }; Tab.PLANS -> Plans(); Tab.PEOPLE -> People() }
             }
             if (!typing) Bar(menu) { if (m.now.quiet == null) menu = true else m.say("You're in quiet time. Tap Come back now first.") }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { moving = true }, { leaving = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }) }
+        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) { Choices({ menu = false }, { warning = Spot() }, { planning = true }, { meeting = true }, { inviting = true }, { choosing = true }, { if (m.now.parked == null) parking = true else toCar = true }) }
     }
     warning?.let { Warn(it) { warning = null } }
     if (m.now.seeking != null) Finding()
@@ -150,12 +149,12 @@ fun Tabs() {
     if (planning) NewPlanScreen { planning = false }
     if (meeting) Meet { meeting = false }
     if (inviting) Invite { inviting = false }
-    if (leaving) m.crowd?.let { c ->
+    if (m.leaving) m.crowd?.let { c ->
         val code = if (c.code == null) "" else " You'll need its code to come back."
         Ask(if (m.now.crowds.size > 1) "Leave ${c.name}?$code Its messages are erased from this phone." else "Leave this crowd and go back to people nearby?$code\n\nThe people you've met stay on your list, but you can only reach each other in the same crowd.",
-            "Leave ${c.name}" to { m.go { leave(c) } }) { leaving = false }
+            "Leave ${c.name}" to { m.go { leave(c) } }) { m.leaving = false }
     }
-    if (moving) OwnCrowd({ moving = false }) { moving = false; inviting = true }
+    if (m.moving) OwnCrowd({ m.moving = false }) { m.moving = false; inviting = true }
 }
 /** All crowds we're in. The one picked is what every screen shows, and where everything goes. */
 @Composable
@@ -234,10 +233,9 @@ private fun RowScope.Wide(name: String, icon: ImageVector, on: Boolean, tap: () 
     val ink = if (on) Paper else Quiet
     Icon(icon, null, Modifier.size(20.dp), ink); Spacer(Modifier.width(8.dp)); Say(name, 15, ink, bold = true)
 }
-private fun another(move: () -> Unit) = if (Model.now.crowds.size < 3) move() else Model.say("You can be in three crowds at once. Leave one first.")
 /** Right above the thumb, with the warning biggest, as it can't wait. */
 @Composable
-private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, move: () -> Unit, leave: () -> Unit, find: () -> Unit, car: () -> Unit) {
+private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, find: () -> Unit, car: () -> Unit) {
     BackHandler(onBack = close)
     val lonely = Model.now.contacts.isEmpty()
     // The center button turns into the one that closes this. Not in high-risk mode, where only warnings move.
@@ -252,19 +250,13 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
             Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                 Choice("Propose a plan", Icons.Filled.Flag, !lonely) { close(); plan() }
                 Choice("Meet someone", Icons.Filled.QrCodeScanner, true, Model.now.nearby.isNotEmpty() || Model.now.asking.isNotEmpty()) { close(); meet() }
-                // An open crowd has no code to pass on, but it's a place to start one from.
-                if (Model.now.crowd == null) Choice("Start or join a crowd", Icons.Filled.Groups, true) { close(); another(move) }
-                else Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }
+                // An open crowd has no code to pass on.
+                if (Model.now.crowd != null) Choice("Invite to crowd", Icons.Filled.PersonAdd, true) { close(); invite() }
             }
             // In high-risk mode neither people nor places can be followed.
             if (!Model.highRisk) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
                 Wide("Find someone", Icons.Filled.Navigation, !lonely) { close(); find() }
                 Wide(if (Model.now.parked == null) "Save where I parked" else "Find my car", Icons.Filled.DirectionsCar, true) { close(); car() }
-            }
-            // In high-risk mode it's one crowd, and there's no public chat to go back to.
-            if (!Model.highRisk && (Model.now.crowd != null || Model.now.crowds.size > 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
-                if (Model.now.crowd != null) Wide("Start or join another", Icons.Filled.Groups, true) { close(); another(move) }
-                Wide("Leave this crowd", Icons.AutoMirrored.Filled.Logout, true) { close(); leave() }
             }
             Box(Modifier.size(66.dp).clip(CircleShape).background(lerp(Sky, Raised, t.coerceIn(0f, 1f))).clickable(role = Role.Button, onClick = close).semantics { contentDescription = "Close" }, Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(36.dp).rotate(45f * t), lerp(OnSky, Paper, t.coerceIn(0f, 1f))) }
         }

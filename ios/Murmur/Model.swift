@@ -33,6 +33,7 @@ final class Model {
             let on = !highRisk
             Task { await act { $0.remember(on: on) } }
             // The same signals in several crowds would give away that it's one phone.
+            if highRisk, !now.staying.isEmpty { Task { await act { try $0.stayWithNobody() } } }
             if highRisk, now.crowds.count > 1 { Task { await act { try $0.onlyHere() } } }
             say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") + (now.canLock ? "" : " Without a lock, Crowdhum now forgets everyone when it closes.") : "Everyday mode. Erasing everything is in Settings now.")
         }
@@ -229,6 +230,35 @@ final class Model {
         say(last ? "You're back with people nearby." : "You've left \(c.name).")
     }
     /// Why someone can't be written to right now.
+    /// Joining and leaving a crowd, asked for from the menu on any screen.
+    var moving = false
+    var leaving = false
+    func another() { if now.crowds.count < 3 { moving = true } else { say("You can be in three crowds at once. Leave one first.") } }
+    /// The one we stay together with, or asked to.
+    func staying(_ c: Contact) -> Staying? { highRisk ? nil : now.staying.first { $0.code == c.code && ($0.agreed || $0.mine) } }
+    @ObservationIgnored private var planned: [String: UInt64]?
+    /// An iPhone may put us to sleep once nobody is connected, so the alert is planned ahead, and put off at every sign of life.
+    func planAlerts() {
+        let center = UNUserNotificationCenter.current()
+        if planned == nil {
+            // From before the app was closed. Nobody's watching over those any more.
+            center.getPendingNotificationRequests { all in center.removePendingNotificationRequests(withIdentifiers: all.map(\.identifier).filter { $0.hasPrefix("lost ") }) }
+            planned = [:]
+        }
+        var new: [String: UInt64] = [:]
+        for s in highRisk ? [] : now.staying { if let t = s.alert { new[s.code] = t } }
+        guard new != planned else { return }
+        for s in now.staying { if let t = new[s.code], planned?[s.code] != t {
+            let c = UNMutableNotificationContent()
+            c.body = "You may have lost \(s.name)"
+            c.sound = .default
+            center.add(UNNotificationRequest(identifier: "lost \(s.code)", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, Double(t) - Date.now.timeIntervalSince1970), repeats: false)))
+        } }
+        let over = (planned ?? [:]).keys.filter { new[$0] == nil }
+        // Just lost: that one is going off right now.
+        center.removePendingNotificationRequests(withIdentifiers: over.filter { c in !now.staying.contains { $0.code == c && $0.lost } }.map { "lost \($0)" })
+        planned = new
+    }
     func away(_ c: Contact) -> String { now.crowds.first { $0.id == c.elsewhere }.map { "In \($0.name)" } ?? "Can't reach them now" }
     /// Off this phone only. It comes back if it's confirmed later.
     func clear(_ a: Alert) async {
@@ -313,7 +343,7 @@ private final class Eyes: Watcher, @unchecked Sendable {
     private func later(_ f: @escaping @MainActor (Model) -> Void) {
         DispatchQueue.main.async { MainActor.assumeIsolated { if let m = self.model { f(m) } } }
     }
-    func changed(now: Snapshot) { later { $0.now = now } }
+    func changed(now: Snapshot) { later { $0.now = now; $0.planAlerts() } }
     /// Three for danger, two when a meeting place opens, one for anything else.
     func buzz(why: Buzz, crowd: String?) {
         later { m in
@@ -370,6 +400,24 @@ private final class Eyes: Watcher, @unchecked Sendable {
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "sought", content: c, trigger: nil))
         }
     }
+    /// Like `sought`.
+    func stays(from: String) {
+        later { m in
+            guard !m.highRisk else { return }
+            if UIApplication.shared.applicationState == .active { return AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) }
+            let c = UNMutableNotificationContent()
+            c.body = "\(from) wants to stay together"
+            c.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "stays", content: c, trigger: nil))
+        }
+    }
+    /// With the app closed, the alert was planned already. See `planAlerts`.
+    func lost(who: String) {
+        later { m in
+            guard !m.highRisk, UIApplication.shared.applicationState == .active else { return }
+            for i in 0..<2 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7 * Double(i)) { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) } }
+        }
+    }
     func note(text: String) { later { $0.say(text) } }
 }
 
@@ -412,6 +460,9 @@ extension Model {
         }
         if show == "meet" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "Meet back here.", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878), meet: true)) }
         if show == "shared" { tab = .chat; now.chat.append(Line(id: "9", from: "Leila", mine: false, only: nil, text: "I parked here: Level 3, row C12", at: t - 5, re: nil, photo: nil, got: 0, place: Place(lat: 35.6905, lon: 51.3878))) }
+        if show == "stays" { now.staying = [Staying(code: "Leila", name: "Leila", agreed: false, mine: false, lost: false, last: nil, alert: nil)] }
+        if show == "lost" { now.staying = [Staying(code: "Leila", name: "Leila", agreed: true, mine: true, lost: true, last: t - 300, alert: nil)] }
+        if show == "staying" { tab = .people; now.staying = [Staying(code: "Leila", name: "Leila", agreed: true, mine: true, lost: false, last: nil, alert: nil), Staying(code: "Omid", name: "Omid", agreed: false, mine: true, lost: false, last: nil, alert: nil)] }
         running = true
         // To see things arrive.
         if show == "live" { Task {

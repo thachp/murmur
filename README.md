@@ -244,9 +244,17 @@ and the answer travel like private messages and carry a one-time secret. With th
 own direct connection, in a way that someone in between can't repeat. Nobody else learns that one of you is looking
 for the other. In high-risk mode it's off, and questions aren't shown.
 
+## Staying together
+
+In everyday mode, **Stay together** next to someone's name asks them, and once they say yes, both phones give an alert after about
+4 minutes without a sign of the other. It says nothing about where anyone is. A direct Bluetooth connection is sign enough; without one,
+each phone sends a short private message every 45 seconds, which other people's phones pass on. It ends after 12 hours, when either
+stops it, or when the app is closed for good. It's a guess, not a promise: with no direct connection and both iPhones asleep in a pocket,
+the signs can stop although you're close, so the alert says you *may* have lost them. Both need a version that has this.
+
 ## Where you parked
 
-In everyday mode, **Save where I parked** in the + menu or on the map screen keeps your place, a note such as the level, and a photo of
+In everyday mode, **Save where I parked** in the + menu keeps your place, a note such as the level, and a photo of
 the sign. They're encrypted with everything else on the phone and go nowhere until you share them. Sharing sends the photo
 and a private message that ends in `geo:` and the place, which older versions show as it is. Whoever gets it can save it on their own map.
 **Find my car** then points the way back with an arrow. In high-risk mode none of this shows.
@@ -276,7 +284,7 @@ any, but your phone still passes them on for others, and warnings reach you as a
 - It's off in high-risk mode, as a stranger could write "run to X" there. Laptops and older versions pass
   it on without showing it.
 
-From there you can start your own crowd, or join one with a code, without closing the app: tap +, then
+From there you can start your own crowd, or join one with a code, without closing the app: tap the menu at the top, then
 "Start or join a crowd". Others can only reach you there once they've joined the same crowd.
 
 **Several crowds.** A phone can be in up to three at once, say people nearby, your family and a hiking club.
@@ -291,7 +299,7 @@ Switch at the top of the screen; everything below it, and everything you send, b
 - Each crowd gets fewer Bluetooth connections (6 with one, 4 each with two, 3 each with three), and it takes more battery.
 - The laptop app is in one crowd at a time.
 
-To leave, tap +, then "Leave this crowd" (not in high-risk mode). On an iPhone, someone who connects by
+To leave, tap the menu at the top, then "Leave this crowd" (not in high-risk mode). On an iPhone, someone who connects by
 Bluetooth can still find the crowd's random-looking name until the app is closed.
 
 Hold a message to reply to it; your answer shows who and what it's about, under the name each person

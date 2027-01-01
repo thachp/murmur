@@ -60,7 +60,9 @@ fun People() {
                     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { dressing = p.code }.semantics { contentDescription = "Choose a picture for ${p.name}" }, Alignment.Center) { Who(p) }
                         Say(p.name, 16, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                        if (!p.reachable) Say(m.away(p), 15, Quiet)
+                        val s = m.staying(p)
+                        if (s != null && !s.lost) { Icon(Icons.Filled.Group, null, Modifier.size(18.dp), if (s.agreed) Mint else Quiet); Say(if (s.agreed) "Together" else "Asked", 15, if (s.agreed) Mint else Quiet, modifier = Modifier.padding(start = 6.dp)) }
+                        else if (!p.reachable) Say(m.away(p), 15, Quiet)
                         Box {
                             var more by remember { mutableStateOf(false) }
                             Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { more = true }.semantics { contentDescription = "More for ${p.name}" }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, Modifier.size(24.dp), Quiet) }
@@ -69,6 +71,8 @@ fun People() {
                                     androidx.compose.material3.DropdownMenuItem({ Say(what, 16, ink, bold = true) }, { more = false; tap() }, leadingIcon = { Icon(icon, null, Modifier.size(22.dp), ink) })
                                 Pick("Message", Icons.Filled.ChatBubble) { m.go { write(p) } }
                                 if ((p.reachable || p.elsewhere != null) && !m.highRisk) Pick("Find", Icons.Filled.Navigation) { m.go { act { it.find(p.code) } } }
+                                if (s != null) Pick("Stop staying together", Icons.Filled.Group) { m.go { act { it.letStay(p.code, false) } } }
+                                else if ((p.reachable || p.elsewhere != null) && !m.highRisk) Pick("Stay together", Icons.Filled.Group) { m.go { if (act { it.stay(p.code) } != null) say("Asked ${p.name}. Once they say yes, you both get an alert if your phones lose each other.") } }
                                 Pick("Choose a picture", Icons.Filled.Mood) { dressing = p.code }
                                 Pick("Remove", Icons.Filled.PersonRemove, Coral) { removing = p }
                             }
@@ -284,7 +288,7 @@ fun Meet(close: () -> Unit) = Full(close) {
                     Lens { t ->
                         when (val s = readQr(t)) {
                             is Scanned.Person -> if (s.code == m.now.myCode) m.say("That's your own code.") else found = Someone(s.code, s.name, s.ticket)
-                            is Scanned.Crowd -> m.say("That's a crowd invitation. Tap +, then Start or join ${if (m.now.crowd == null) "a crowd" else "another"}.")
+                            is Scanned.Crowd -> m.say("That's a crowd invitation. Tap the menu at the top, then Start or join ${if (m.now.crowd == null) "a crowd" else "another crowd"}.")
                             is Scanned.Other -> m.say("That isn't a Crowdhum code.")
                         }
                     }

@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.outlined.Circle
@@ -158,19 +162,29 @@ fun AlertRow(a: Alert, tap: (() -> Unit)? = null) = BoxWithConstraints(Modifier.
 private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
     val d = a.danger
     val ink = if (a.sure) OnAmber else Paper
-    val shape = RoundedCornerShape(14.dp)
-    Row(modifier.clip(shape).then(if (a.sure) Modifier.background(d?.fill ?: Amber) else if (d == Danger.HELP) Modifier.border(2.dp, Amber, shape) else Modifier.padding(1.dp).dashed(Edge, 14.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            val place = a.square?.let(Where::away)?.words ?: "place unknown"
-            val help = d == Danger.HELP
-            Say(if (d == null) "Go: ${a.text}" else if (help && a.from.isEmpty()) "You asked for help" else if (help) "Someone needs help, $place" else "${d.title}, $place", 17, ink, bold = true)
-            Say(if (a.sure) if (a.text.isEmpty() || d == null) "Confirmed" else "Confirmed: ${a.text}" else if (help && a.from.isEmpty()) "This doesn't call emergency services." else if (help) "From ${sender(a.from)}. Not confirmed, so be careful." else "Unconfirmed, may be false. From ${sender(a.from)}", 15, if (a.sure) OnAmber else Quiet)
+    val fill = d?.fill ?: Amber
+    val shape = RoundedCornerShape(16.dp)
+    // Our own call for help: nobody has to tell us whether it's true.
+    val own = d == Danger.HELP && a.from.isEmpty() && !a.sure
+    Row(modifier.clip(shape).background(if (a.sure) fill else Panel).then(if (a.sure) Modifier else if (d == Danger.HELP) Modifier.border(2.dp, Amber, shape) else Modifier.padding(1.dp).dashed(Edge, 16.dp)).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+        // Dark on a confirmed one, which is bright all over.
+        Box(Modifier.size(46.dp).background(if (a.sure) OnAmber else fill.copy(alpha = 0.16f), CircleShape), Alignment.Center) { Icon(d?.icon ?: Icons.AutoMirrored.Filled.DirectionsWalk, null, Modifier.size(24.dp), fill) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Say(if (d == null) "Go: ${a.text}" else if (d == Danger.HELP) if (a.from.isEmpty()) "You asked for help" else "Someone needs help" else d.title, 17, ink, bold = true, modifier = Modifier.weight(1f))
+                Say(ago(a.at), 14, if (a.sure) OnAmber else Quiet, bold = true, modifier = Modifier.padding(start = 8.dp))
+            }
+            if (d != null && !own) Marked(Icons.Filled.LocationOn, a.square?.let(Where::away)?.words?.let { if (it == "here") "Right here" else it } ?: "Place unknown", ink)
+            if (!own) Marked(if (a.sure) Icons.Filled.Verified else Icons.AutoMirrored.Filled.HelpOutline, if (a.sure) "Confirmed" else if (d == Danger.HELP) "Unconfirmed, so be careful" else "Unconfirmed, may be false", if (a.sure) OnAmber else fill)
+            val under = if (own) "This doesn't call emergency services." else if (!a.sure) "From ${sender(a.from)}" else if (d == null) "" else a.text
+            if (under.isNotEmpty()) Say(under, 15, if (a.sure) OnAmber else Quiet)
             // Under the text, so that gets the full width. Always in sight, as it's what confirms a warning.
-            if (!a.sure && !a.backed) Box(Modifier.padding(top = 8.dp)) { Small("I see it") { Model.go { act { it.back(a.id) } } } }
+            if (!a.sure && !a.backed) Box(Modifier.padding(top = 6.dp)) { Small("I see it") { Model.go { act { it.back(a.id) } } } }
         }
-        if (a.sure || a.backed) Say(ago(a.at), 15, ink, bold = true)
     }
 }
+@Composable
+private fun Marked(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, ink: androidx.compose.ui.graphics.Color) = Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, Modifier.size(16.dp), ink); Say(text, 15, ink, bold = true, modifier = Modifier.padding(start = 5.dp)) }
 
 /** You in the middle, three squares each way. */
 @OptIn(ExperimentalFoundationApi::class)

@@ -59,7 +59,7 @@ impl Say {
     /// Outer None: not one of these at all.
     pub fn unpack(b: &[u8]) -> Option<Option<Self>> { b.strip_prefix(MARK).map(|b| postcard::from_bytes(b).ok()) }
 }
-fn mark(token: &Token, bound: &[u8; 32], who: &Key) -> [u8; 32] { hash("murmur/seek-me/v0", &[token, bound, who]) }
+pub(crate) fn mark(token: &Token, bound: &[u8; 32], who: &Key) -> [u8; 32] { hash("murmur/seek-me/v0", &[token, bound, who]) }
 
 struct Hunt { who: Key, token: Token, until: u64, yes: bool, link: Option<LinkId>, signal: Signal, /// Where they are, or what we last told them about us.
     place: Option<Fix> }

@@ -55,6 +55,7 @@ object Model {
         // Everyday mode keeps people without a lock. Here that's erased at once.
         go { act { it.remember(!on) } }
         // The same signals in several crowds would give away that it's one phone.
+        if (on && now.staying.isNotEmpty()) go { act { it.stayWithNobody() } }
         if (on && now.crowds.size > 1) go { act { it.onlyHere() } }
         say(if (on) "High-risk mode. Hold the red button for a second to erase everything." + (if (now.canLock && phoneLocked) " Someone could make you unlock with your face or finger, so set a passphrase in Settings." else "") + (if (now.canLock) "" else " Without a lock, Crowdhum now forgets everyone when it closes.") else "Everyday mode. Erasing everything is in Settings now.")
     }
@@ -92,6 +93,12 @@ object Model {
         say(if (last) "You're back with people nearby." else "You've left ${c.name}.")
     }
     /** Why someone can't be written to right now. */
+    /** Joining and leaving a crowd, asked for from the menu on any screen. */
+    var moving by mutableStateOf(false)
+    var leaving by mutableStateOf(false)
+    fun another() { if (now.crowds.size < 3) moving = true else say("You can be in three crowds at once. Leave one first.") }
+    /** The one we stay together with, or asked to. */
+    fun staying(c: Contact) = if (highRisk) null else now.staying.find { it.code == c.code && (it.agreed || it.mine) }
     fun away(c: Contact) = now.crowds.find { it.id == c.elsewhere }?.let { "In ${it.name}" } ?: "Can't reach them now"
     /** Say so when someone we've met writes. Never in high-risk mode, where a buzz should only mean danger. */
     var messageAlerts by mutableStateOf(true)
@@ -319,13 +326,16 @@ object Model {
     }
 
     /** Someone waits for an answer, so a full buzz, and not only for those who want message alerts. */
-    fun sought(from: String) {
+    fun sought(from: String) = call("$from is looking for you", 4)
+    fun stays(from: String) = call("$from wants to stay together", 5)
+    fun lost(who: String) = call("You may have lost $who", 6, 0, 300, 200, 300)
+    private fun call(text: String, id: Int, vararg buzz: Long = longArrayOf(0, 300)) {
         if (highRisk) return
         @Suppress("DEPRECATION")
-        app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300), -1), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(buzz, -1), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         if (onScreen) return
         Stay.channels(app)
-        app.getSystemService(NotificationManager::class.java).notify(4, Notification.Builder(app, Stay.NEWS).setSmallIcon(R.drawable.bird).setContentTitle("$from is looking for you").setContentIntent(Stay.open(app)).setAutoCancel(true).build())
+        app.getSystemService(NotificationManager::class.java).notify(id, Notification.Builder(app, Stay.NEWS).setSmallIcon(R.drawable.bird).setContentTitle(text).setContentIntent(Stay.open(app)).setAutoCancel(true).build())
     }
 
     /** Called by the core, from its own thread. */
@@ -336,6 +346,8 @@ object Model {
         }
         override fun buzz(why: Buzz, crowd: String?) = later { this.buzz(why, crowd) }
         override fun sought(from: String) = later { this.sought(from) }
+        override fun stays(from: String) = later { this.stays(from) }
+        override fun lost(who: String) = later { this.lost(who) }
         override fun message(from: String, code: String, crowd: String?) = later { this.message(from, code, crowd) }
         override fun note(text: String) = later { if (BuildConfig.DEBUG) Log.i("murmur", text); say(text) }
     }

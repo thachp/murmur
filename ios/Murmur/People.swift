@@ -21,10 +21,12 @@ struct People: View {
                     ForEach(now.contacts) { c in
                         HStack(spacing: 4) {
                             Button { dressing = c.code } label: { Who(c: c).padding(.vertical, 6).padding(.trailing, 8).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Choose a picture for \(c.name)")
-                            LabeledContent(c.name) { if !c.reachable { Text(model.away(c)) } }
+                            LabeledContent(c.name) { if let s = model.staying(c), !s.lost { HStack(spacing: 5) { Image(systemName: "figure.2").font(.footnote); Text(s.agreed ? "Together" : "Asked") }.foregroundStyle(s.agreed ? Color.mint : .quiet) } else if !c.reachable { Text(model.away(c)) } }
                             Menu {
                                 Button("Message", systemImage: "bubble.left") { Task { await model.write(c) } }
                                 if c.reachable || c.elsewhere != nil, !model.highRisk { Button("Find", systemImage: "location.north") { Task { await model.act { try $0.find(code: c.code) } } } }
+                                if model.staying(c) != nil { Button("Stop staying together", systemImage: "figure.2") { Task { await model.act { try $0.letStay(code: c.code, yes: false) } } } }
+                                else if c.reachable || c.elsewhere != nil, !model.highRisk { Button("Stay together", systemImage: "figure.2") { Task { if await model.act({ try $0.stay(code: c.code) }) != nil { model.say("Asked \(c.name). Once they say yes, you both get an alert if your phones lose each other.") } } } }
                                 Button("Choose a picture", systemImage: "face.smiling") { dressing = c.code }
                                 Divider()
                                 Button("Remove", systemImage: "person.badge.minus", role: .destructive) { removing = c }
@@ -208,7 +210,7 @@ struct Meet: View {
             Lens { t in
                 switch readQr(text: t) {
                 case .person(let c, let n, let t): if c == model.now.myCode { model.say("That's your own code.") } else { found = Person(code: c, name: n, ticket: t) }
-                case .crowd: model.say("That's a crowd invitation. Tap +, then Start or join \(model.now.crowd == nil ? "a crowd" : "another").")
+                case .crowd: model.say("That's a crowd invitation. Tap the menu at the top, then Start or join \(model.now.crowd == nil ? "a crowd" : "another crowd").")
                 case .other: model.say("That isn't a Crowdhum code.")
                 }
             }

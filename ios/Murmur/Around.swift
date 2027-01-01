@@ -161,33 +161,41 @@ struct AlertRow: View {
         .scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
         .accessibilityAction(named: "Clear") { Task { await model.clear(a) } }
     }
+    private var ink: Color { a.sure ? .onAmber : .paper }
+    private var fill: Color { a.danger?.fill ?? .amber }
     private var row: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(under).font(.subheadline)
-                    .foregroundStyle(a.sure ? Color.onAmber : Color.quiet)
+        HStack(alignment: .top, spacing: 12) {
+            // Dark on a confirmed one, which is bright all over.
+            Image(systemName: a.danger?.icon ?? "figure.walk").font(.system(size: 20, weight: .semibold)).foregroundStyle(fill)
+                .frame(width: 46, height: 46).background(a.sure ? Color.onAmber : fill.opacity(0.16), in: .circle).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) { Text(title).font(.headline); Spacer(minLength: 8); Text(ago(a.at)).font(.footnote.weight(.semibold)).foregroundStyle(a.sure ? Color.onAmber : .quiet) }
+                if let p = place { Label(p, systemImage: "location.fill").labelStyle(Tight()).font(.subheadline.weight(.semibold)) }
+                if !own { Label(a.sure ? "Confirmed" : a.danger == .help ? "Unconfirmed, so be careful" : "Unconfirmed, may be false", systemImage: a.sure ? "checkmark.seal.fill" : "questionmark.circle").labelStyle(Tight()).font(.subheadline.weight(.semibold)).foregroundStyle(a.sure ? Color.onAmber : fill) }
+                if let u = under { Text(u).font(.subheadline).foregroundStyle(a.sure ? Color.onAmber : .quiet) }
                 // Under the text, so that gets the full width. Always in sight, as it's what confirms a warning.
-                if !a.sure && !a.backed { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()).padding(.top, 8) }
+                if !a.sure && !a.backed { Button("I see it") { Task { await model.act { try $0.back(id: a.id) } } }.buttonStyle(Small()).padding(.top, 6) }
             }
-            Spacer(minLength: 0)
-            if a.sure || a.backed { Text(ago(a.at)).font(.subheadline.weight(.semibold)) }
         }
-        .padding(14).foregroundStyle(a.sure ? Color.onAmber : Color.paper)
-        .background(a.sure ? (a.danger?.fill ?? .amber) : .clear, in: .rect(cornerRadius: 14))
-        .overlay { if !a.sure && a.danger == .help { RoundedRectangle(cornerRadius: 14).stroke(Color.amber, lineWidth: 2) } else if !a.sure { RoundedRectangle(cornerRadius: 14).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
+        .padding(14).foregroundStyle(ink)
+        .background(a.sure ? fill : .panel, in: .rect(cornerRadius: 16))
+        .overlay { if !a.sure && a.danger == .help { RoundedRectangle(cornerRadius: 16).stroke(Color.amber, lineWidth: 2) } else if !a.sure { RoundedRectangle(cornerRadius: 16).stroke(Color.edge, style: .init(lineWidth: 1.5, dash: [6, 5])) } }
+        .accessibilityElement(children: .combine)
     }
+    /// Our own call for help: nobody has to tell us whether it's true.
+    private var own: Bool { a.danger == .help && a.from.isEmpty && !a.sure }
     private var title: String {
         guard let d = a.danger else { return "Go: \(a.text)" }
-        let place = away?.words ?? "place unknown"
-        return d == .help ? (a.from.isEmpty ? "You asked for help" : "Someone needs help, \(place)") : "\(d.name), \(place)"
+        return d == .help ? (a.from.isEmpty ? "You asked for help" : "Someone needs help") : d.name
     }
-    private var under: String {
-        if a.sure { return a.text.isEmpty || a.danger == nil ? "Confirmed" : "Confirmed: \(a.text)" }
-        if a.danger == .help { return a.from.isEmpty ? "This doesn't call emergency services." : "From \(sender(a.from)). Not confirmed, so be careful." }
-        return "Unconfirmed, may be false. From \(sender(a.from))"
+    private var place: String? { a.danger == nil || own ? nil : away.map { $0.words == "here" ? "Right here" : $0.words } ?? "Place unknown" }
+    private var under: String? {
+        if own { return "This doesn't call emergency services." }
+        if a.sure { return a.text.isEmpty || a.danger == nil ? nil : a.text }
+        return "From \(sender(a.from))"
     }
 }
+private struct Tight: LabelStyle { func makeBody(configuration: Configuration) -> some View { HStack(alignment: .firstTextBaseline, spacing: 5) { configuration.icon.font(.footnote); configuration.title } } }
 
 /// Offers to save the map of this area, and shows how far along it is.
 struct SaveStreets: View {

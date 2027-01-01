@@ -3,7 +3,7 @@
 // connection_limits never emits events, which trips this lint in derived code.
 #![allow(unreachable_code)]
 use crate::engine::{Engine, Envelope, Event, NoCheer, Out, Private};
-use crate::{seek::{self, News, Seek}, touch::{Found, Say, Touch}, bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
+use crate::{seek::{self, News, Seek}, stay::{self, Stay}, touch::{Found, Say, Touch}, bt::{self, BtCmd, BtEvent, LinkId, Radio}, crowd::{Crowd, Finder}};
 use libp2p::{core::{upgrade::Version, Transport}, futures::StreamExt, multiaddr::Protocol, pnet::{PnetConfig, PreSharedKey},
     request_response as rr, swarm::{NetworkBehaviour, SwarmEvent},
     connection_limits, noise, tcp, yamux, core::transport::ListenerId, Multiaddr, PeerId, StreamProtocol, Swarm};
@@ -74,7 +74,8 @@ pub struct Behaviour {
 pub enum Update { Engine(Event), /// Everyone connected, and how many of them by Bluetooth.
     Peers(usize, usize), Hello(Key), /// We held our phones together, and both said yes. And what they call themselves.
     Touched(Key, String), /// Someone looks for us, or our own search is over.
-    Seek(News), Listening(Multiaddr), Note(String) }
+    Seek(News), /// About someone we stay together with.
+    Stay(stay::News), Listening(Multiaddr), Note(String) }
 
 struct Budget { left: f64, at: Instant }
 impl Budget {
@@ -122,6 +123,7 @@ pub struct Session {
     /// Looking for the phone next to us.
     touching: bool,
     seek: Seek,
+    stay: Stay,
     /// What the radio was last told: look harder, and measure.
     asked: (bool, bool),
 }
@@ -181,7 +183,7 @@ impl Session {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let finder = if discover { Some(Finder::start(crowd.clone())?) } else { None };
-        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None, moving: false, touch: Touch::default(), touching: false, seek: Seek::default(), asked: (false, false) })
+        Ok(Session { engine, swarm, peers: HashMap::new(), finder, found: HashMap::new(), port: None, fixed, ticker, sync_in: SYNC_EVERY.start, crowd: crowd.clone(), radio: None, radio_on: false, links: HashMap::new(), bt_sync_in: BT_SYNC_EVERY.start, showing: None, same: HashMap::new(), told: (0, 0), maybe: (0, 0), open, listener, nets: private_nets, quiet: None, moving: false, touch: Touch::default(), touching: false, seek: Seek::default(), stay: Stay::default(), asked: (false, false) })
     }
 
     /// Different computers and phones connected right now.
@@ -198,6 +200,8 @@ impl Session {
     /// Returns how many people nearby can pass on that the old us is gone.
     pub fn burn(&mut self, quiet: Option<Duration>) -> Result<usize, Box<dyn Error>> {
         let told = self.peer_count();
+        // Nobody we knew knows us any more.
+        self.stay = Stay::default();
         let (note, was) = (self.engine.burn(now()), self.quiet.take());
         let Some(d) = quiet else {
             if was.is_some() { self.quiet = was; self.come_back()?; } else { self.renew(self.finder.is_some())?; }
@@ -316,8 +320,8 @@ impl Session {
             BtEvent::Moved => { self.moving = false; vec![] }
             BtEvent::Note(n) => vec![Update::Note(n)],
             BtEvent::Up(id) => { self.links.insert(id, Budget { left: BUDGET, at: Instant::now() }); if self.is_showing() { self.small(id, &Small::Hello(self.engine.node.key())); } let hi = self.touch.up(id); self.tell(id, hi); let me = self.swarm.local_peer_id().to_bytes(); self.small(id, &Small::Me(me)); self.introduce(id); self.small_sync(id); vec![] }
-            BtEvent::Down(id) => { self.links.remove(&id); self.engine.left(Via::Bt(id).number()); self.same.remove(&id); self.touch.down(id); self.seek.down(id); self.radio_settle(); vec![] }
-            BtEvent::Bound(id, b) => { if self.links.contains_key(&id) { self.seek.up(id, b); } vec![] }
+            BtEvent::Down(id) => { self.links.remove(&id); self.engine.left(Via::Bt(id).number()); self.same.remove(&id); self.touch.down(id); self.seek.down(id); self.stay.down(id, now()); self.radio_settle(); vec![] }
+            BtEvent::Bound(id, b) => { if self.links.contains_key(&id) { self.seek.up(id, b); self.stay.up(id, b); } vec![] }
             BtEvent::Strength(id, s) => { if self.seek.measured(id, s) { self.small(id, &Small::Item(seek::Say::Strength(s).pack())); } vec![] }
             BtEvent::Msg(id, b) => {
                 let cost = 1.0 + b.len() as f64 / 1000.0;
@@ -339,9 +343,11 @@ impl Session {
                     Small::Item(b) if seek::Say::unpack(&b).is_some() => {
                         let Some(Some(m)) = seek::Say::unpack(&b) else { return vec![] };
                         let me = self.engine.node.key();
-                        for s in self.seek.take(id, m, &me) { self.small(id, &Small::Item(s.pack())); }
+                        let (mut say, news) = self.stay.take(id, &m, &me, now());
+                        say.extend(self.seek.take(id, m, &me));
+                        for s in say { self.small(id, &Small::Item(s.pack())); }
                         self.radio_settle();
-                        vec![]
+                        news.map(Update::Stay).into_iter().collect()
                     }
                     Small::Item(env) => self.arrived(vec![env], Via::Bt(id)),
                     Small::Have(ids) => {
@@ -415,6 +421,21 @@ impl Session {
         self.radio_settle();
         news.map(Update::Seek)
     }
+    /// Ask someone we've met to stay together, so that we both hear it when our phones lose each other.
+    pub fn stay(&mut self, k: Key) { let m = self.stay.ask(k, now()); self.stay_send(m); }
+    /// Say yes or no to that. Also to stop it later, whoever asked.
+    pub fn stay_answer(&mut self, k: &Key, yes: bool) { let m = self.stay.answer(k, yes, now()); self.stay_send(m); }
+    pub fn stay_stop_all(&mut self) { let m = self.stay.stop_all(); self.stay_send(m); }
+    pub fn stay_forget(&mut self, k: &Key) { self.stay.forget(k); }
+    pub fn staying(&self) -> Vec<stay::View> { self.stay.all() }
+    fn stay_send(&mut self, all: impl IntoIterator<Item = (Key, u8, seek::Token)>) { for (k, what, token) in all { let out = self.engine.seek(k, what, token, now()); self.done(out); } }
+    fn stay_tick(&mut self) -> Vec<Update> {
+        let me = self.engine.node.key();
+        let (say, send, news) = self.stay.tick(&me, now());
+        for (l, s) in say { self.small(l, &Small::Item(s.pack())); }
+        self.stay_send(send);
+        news.into_iter().map(Update::Stay).collect()
+    }
     /// Tell the radio what we need of it, if that changed.
     fn radio_settle(&mut self) {
         let want = (self.touching || self.seek.apart(), self.seek.on());
@@ -429,6 +450,7 @@ impl Session {
         self.touch(None);
         let m = self.seek.stop_all();
         self.seek_send(m);
+        self.stay_stop_all();
         // Reconnecting frees, and so erases, buffers that held our contact code.
         for p in self.peers.keys().copied().collect::<Vec<_>>() { let _ = self.swarm.disconnect_peer_id(p); }
         if let Some(r) = &self.radio { let _ = r.cmds.send(BtCmd::Reset); }
@@ -485,6 +507,7 @@ impl Session {
             all.extend(self.done(out));
         }
         all.into_iter().filter_map(|e| match e {
+            Event::Seek { who, what, token, at } if what >= stay::ASK => self.stay.heard(who, what, token, at, now()).map(Update::Stay),
             Event::Seek { who, what, token, at } => {
                 let news = self.seek.heard(who, what, token, at, now());
                 // Straight away, rather than at the next tick.
@@ -525,6 +548,7 @@ impl Session {
         }
         let mut all: Vec<Update> = events.into_iter().map(Update::Engine).collect();
         all.extend(self.seek_tick());
+        all.extend(self.stay_tick());
         let count = (self.peer_count(), self.links.len().min(self.peer_count()));
         if count == self.maybe && count != self.told { self.told = count; all.push(Update::Peers(count.0, count.1)); }
         self.maybe = count;

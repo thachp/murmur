@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
@@ -125,6 +126,14 @@ fun Modes(plain: Boolean = false) {
                 androidx.compose.material3.DropdownMenuItem({ Say(what, 16, bold = true) }, { menu = false; open = page }, leadingIcon = { Icon(icon, null, Modifier.size(22.dp), Paper) })
             // An open crowd has no code to pass on.
             if (Model.now.crowd != null) Pick("Invite to crowd", Icons.Filled.PersonAdd, "invite")
+            // In high-risk mode it's one crowd, and there's no public chat to go back to.
+            if (Model.now.quiet == null) {
+                @Composable fun Do(what: String, icon: ImageVector, ink: Color = Paper, tap: () -> Unit) =
+                    androidx.compose.material3.DropdownMenuItem({ Say(what, 16, ink, bold = true) }, { menu = false; tap() }, leadingIcon = { Icon(icon, null, Modifier.size(22.dp), ink) })
+                if (Model.now.crowd == null || !Model.highRisk) Do(if (Model.now.crowd == null) "Start or join a crowd" else "Start or join another crowd", Icons.Filled.Groups) { Model.another() }
+                if (!Model.highRisk && (Model.now.crowd != null || Model.now.crowds.size > 1)) Do("Leave this crowd", Icons.AutoMirrored.Filled.Logout, Coral) { Model.leaving = true }
+            }
+            androidx.compose.material3.HorizontalDivider(color = Edge)
             Pick("How it works", Icons.Filled.Lightbulb, "how")
             Pick("Settings", Icons.Filled.Settings, "settings")
             Pick("Help", Icons.Filled.QuestionMark, "help")

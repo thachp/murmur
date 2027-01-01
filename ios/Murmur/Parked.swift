@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-/// On the map screen: where the car is, or a way to save that. Stays on this phone until it's shared.
+/// On the map screen, once it's saved: where the car is. Stays on this phone until it's shared.
 struct ParkedCard: View {
     @Environment(Model.self) private var model
     let position: Position
@@ -14,7 +14,6 @@ struct ParkedCard: View {
     var body: some View {
         Group {
             if let p = model.now.parked { card(p) }
-            else { Button { saving = true } label: { Label("Save where I parked", systemImage: "car.fill").frame(maxWidth: .infinity) }.buttonStyle(Small()) }
         }
         .sheet(isPresented: $saving) { Park(position: position) }
     }

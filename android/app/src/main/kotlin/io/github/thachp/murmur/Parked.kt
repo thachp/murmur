@@ -29,12 +29,12 @@ import uniffi.murmur_phone.Parked
 import uniffi.murmur_phone.Place
 import uniffi.murmur_phone.wayTo
 
-/** On the map screen: where the car is, or a way to save that. Stays on this phone until it's shared. */
+/** On the map screen, once it's saved: where the car is. Stays on this phone until it's shared. */
 @Composable
 fun ParkedCard() {
     var saving by remember { mutableStateOf(Main.demo == "park") }
     val p = Model.now.parked
-    if (p != null) Car(p) else Small("Save where I parked") { saving = true }
+    if (p != null) Car(p)
     if (saving) Park { saving = false }
 }
 

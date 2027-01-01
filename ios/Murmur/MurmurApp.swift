@@ -91,8 +91,6 @@ struct Tabs: View {
     @State private var planning = false
     @State private var meeting = false
     @State private var inviting = false
-    @State private var moving = false
-    @State private var leaving = false
     @State private var choosing = false
     @State private var chosen: String?
     @State private var parking = false
@@ -110,6 +108,7 @@ struct Tabs: View {
         if let until = model.now.quiet { Hushed(until: until) }
         // In high-risk mode nobody gets to follow a signal to us.
         else if !model.highRisk, let s = model.now.sought.first { LookedFor(who: s) }
+        else if !model.highRisk, let s = model.now.staying.first(where: { $0.lost || !$0.agreed && !$0.mine }) { StayBar(who: s) }
         if model.now.crowds.count > 1 { CrowdBar() }
         TabView(selection: $model.tab) {
             Around(position: position, warning: $warning, streets: streets).toolbar(.hidden, for: .tabBar).tag(Tab.around)
@@ -127,8 +126,8 @@ struct Tabs: View {
         .fullScreenCover(isPresented: $meeting) { Meet() }
         .fullScreenCover(isPresented: Binding { model.now.seeking != nil } set: { _ in }) { if let s = model.now.seeking { Finding(who: s) } }
         .sheet(isPresented: $inviting) { Invite() }
-        .sheet(isPresented: $moving) { OwnCrowd() }
-        .confirmationDialog(leaveText, isPresented: $leaving, titleVisibility: .visible) { Button("Leave \(model.now.crowdName)", role: .destructive) { if let c = model.here { Task { await model.leave(c) } } } }
+        .sheet(isPresented: $model.moving) { OwnCrowd() }
+        .confirmationDialog(leaveText, isPresented: $model.leaving, titleVisibility: .visible) { Button("Leave \(model.now.crowdName)", role: .destructive) { if let c = model.here { Task { await model.leave(c) } } } }
         // Asked only once this sheet is gone, as the next screen can't come up over it.
         .sheet(isPresented: $choosing, onDismiss: { if let c = chosen { chosen = nil; Task { await model.act { try $0.find(code: c) } } } }) { FindWho { chosen = $0 } }
         .sheet(isPresented: $parking) { Park(position: position) }
@@ -194,9 +193,8 @@ struct Tabs: View {
                     choice("Propose a plan", "flag.fill", on: !model.now.contacts.isEmpty) { planning = true }
                     choice("Meet someone", "qrcode.viewfinder") { meeting = true }
                         .overlay(alignment: .topTrailing) { if codeNearby { Dot(size: 12).padding(10).accessibilityLabel("Code shown nearby") } }
-                    // An open crowd has no code to pass on, but it's a place to start one from.
-                    if model.now.crowd == nil { choice("Start or join a crowd", "person.3.fill") { another() } }
-                    else { choice("Invite to crowd", "person.badge.plus") { inviting = true } }
+                    // An open crowd has no code to pass on.
+                    if model.now.crowd != nil { choice("Invite to crowd", "person.badge.plus") { inviting = true } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 // In high-risk mode neither people nor places can be followed.
@@ -204,14 +202,6 @@ struct Tabs: View {
                     HStack(spacing: 10) {
                         row("Find someone", "location.north.fill", on: !model.now.contacts.isEmpty) { choosing = true }
                         if model.now.parked == nil { row("Save where I parked", "car.fill") { parking = true } } else { row("Find my car", "car.fill") { toCar = true } }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                // In high-risk mode it's one crowd, and there's no public chat to go back to.
-                if !model.highRisk && (model.now.crowd != nil || model.now.crowds.count > 1) {
-                    HStack(spacing: 10) {
-                        if model.now.crowd != nil { row("Start or join another", "person.3.fill") { another() } }
-                        row("Leave this crowd", "rectangle.portrait.and.arrow.right") { leaving = true }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -227,7 +217,6 @@ struct Tabs: View {
         .onDisappear { turned = false }
         .transition(.opacity).accessibilityAddTraits(.isModal)
     }
-    private func another() { if model.now.crowds.count < 3 { moving = true } else { model.say("You can be in three crowds at once. Leave one first.") } }
     private var codeNearby: Bool { !model.now.nearby.isEmpty || !model.now.asking.isEmpty }
     private func choice(_ name: String, _ icon: String, on: Bool = true, _ go: @escaping () -> Void) -> some View {
         Button { menu = false; go() } label: {

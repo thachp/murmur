@@ -71,6 +71,12 @@ struct Modes: View {
         Menu {
             // An open crowd has no code to pass on.
             if model.now.crowd != nil { Button("Invite to crowd", systemImage: "person.badge.plus") { open = .invite } }
+            // In high-risk mode it's one crowd, and there's no public chat to go back to.
+            if model.now.quiet == nil {
+                if model.now.crowd == nil || !model.highRisk { Button(model.now.crowd == nil ? "Start or join a crowd" : "Start or join another crowd", systemImage: "person.3") { model.another() } }
+                if !model.highRisk, model.now.crowd != nil || model.now.crowds.count > 1 { Button("Leave this crowd", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { model.leaving = true } }
+            }
+            Divider()
             Button("How it works", systemImage: "sparkles") { open = .how }
             Button("Settings", systemImage: "gearshape") { open = .settings }
             Button("Help", systemImage: "questionmark.circle") { open = .help }

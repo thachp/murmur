@@ -9,6 +9,8 @@ struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<S
 impl Watcher for Eyes {
     fn changed(&self, s: Snapshot) { *self.now.lock().unwrap() = s; }
     fn buzz(&self, why: Buzz, crowd: Option<String>) { self.aside.lock().unwrap().extend(crowd); self.buzzes.lock().unwrap().push(why); }
+    fn stays(&self, from: String) { self.notes.lock().unwrap().push(format!("{from} wants to stay")); }
+    fn lost(&self, who: String) { self.notes.lock().unwrap().push(format!("lost {who}")); }
     fn sought(&self, from: String) { self.notes.lock().unwrap().push(format!("sought by {from}")); }
     fn message(&self, from: String, code: String, crowd: Option<String>) { self.aside.lock().unwrap().extend(crowd); self.messages.lock().unwrap().push((from, code)); }
     fn note(&self, t: String) { self.notes.lock().unwrap().push(t); }
@@ -588,6 +590,38 @@ fn finding_someone_who_agrees() {
     until("asked again", || v[1].see().sought.len() == 1);
     v[1].p.let_find(me, false).unwrap();
     until("no", || v[0].see().seeking.is_none() && noted(0, "Liz can't be found right now"));
+}
+
+#[test]
+fn staying_together_takes_a_yes_and_either_can_stop() {
+    let (_rt, mut v) = room(3, 2);
+    let eyes = v[0].e.clone();
+    let other = v[1].e.clone();
+    let noted = |i: usize, t: &str| [&eyes, &other][i].notes.lock().unwrap().iter().any(|n| n.contains(t));
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    let (pat, liz) = (v[0].see().my_code, v[1].see().my_code);
+    assert!(v[0].p.stay(liz.clone()).is_err(), "a stranger");
+    for (a, b, n) in [(0, 1, "Liz"), (1, 0, "Patrick")] { v[a].p.meet(v[b].see().my_code, n.into()).unwrap(); }
+    until("reachable", || v[0].see().contacts[0].reachable && v[1].see().contacts[0].reachable);
+    v[0].p.stay(liz.clone()).unwrap();
+    until("asked", || noted(1, "Patrick wants to stay") && v[1].see().staying.iter().any(|s| !s.agreed && !s.mine));
+    assert!(v[0].see().staying[0].mine && !v[0].see().staying[0].agreed && v[2].see().staying.is_empty());
+    v[1].p.let_stay(pat.clone(), true).unwrap();
+    until("together", || v[..2].iter().all(|a| a.see().staying.iter().any(|s| s.agreed)) && noted(0, "staying together with Liz"));
+    until("they know their own connection", || v[..2].iter().all(|a| a.see().staying.iter().any(|s| s.last.is_none() && s.alert.is_none())));
+    v[1].p.let_stay(pat.clone(), false).unwrap();
+    until("over", || v[..2].iter().all(|a| a.see().staying.is_empty()) && noted(0, "Liz stopped"));
+    v[0].p.stay(liz.clone()).unwrap();
+    until("asked again", || v[1].see().staying.len() == 1);
+    v[1].p.stay_with_nobody().unwrap();
+    until("no", || noted(0, "can't stay together"));
+    // Then Liz's phone is gone.
+    v[0].p.stay(liz).unwrap();
+    until("asked once more", || v[1].see().staying.len() == 1);
+    v[1].p.let_stay(pat, true).unwrap();
+    until("connected again", || v[0].see().staying.iter().any(|s| s.agreed && s.last.is_none()));
+    drop(v.remove(1));
+    until("counting", || v[0].see().staying.iter().any(|s| !s.lost && s.alert > s.last && s.last.is_some()));
 }
 
 #[test]
