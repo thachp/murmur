@@ -240,7 +240,7 @@ private fun RowScope.Wide(name: String, icon: ImageVector, on: Boolean, tap: () 
     val ink = if (on) Paper else Quiet
     Icon(icon, null, Modifier.size(20.dp), ink); Spacer(Modifier.width(8.dp)); Say(name, 15, ink, bold = true)
 }
-/** Right above the thumb, with the warning biggest, as it can't wait. */
+/** Right above the thumb, with the warning first and in its own color, as it can't wait. Biggest in high-risk mode. */
 @Composable
 private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet: () -> Unit, invite: () -> Unit, find: () -> Unit, car: () -> Unit, signal: () -> Unit, share: () -> Unit) {
     BackHandler(onBack = close)
@@ -251,8 +251,8 @@ private fun Choices(close: () -> Unit, warn: () -> Unit, plan: () -> Unit, meet:
     val t by animateFloatAsState(if (turned) 1f else 0f, spring(0.65f, Spring.StiffnessMediumLow), label = "menu")
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable(remember { MutableInteractionSource() }, null, onClick = close)) {
         Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 23.dp).offset { IntOffset(0, ((1f - t) * 14.dp.toPx()).toInt()) }, Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp)).background(Amber).clickable(role = Role.Button) { close(); warn() }, Arrangement.Center, Alignment.CenterVertically) {
-                Icon(Icons.Filled.Warning, null, Modifier.size(28.dp), OnAmber); Spacer(Modifier.width(12.dp)); Say("Send a warning", 22, OnAmber, bold = true)
+            Row(Modifier.fillMaxWidth().heightIn(min = if (Model.highRisk) 92.dp else 58.dp).clip(RoundedCornerShape(18.dp)).background(Amber).clickable(role = Role.Button) { close(); warn() }, Arrangement.Center, Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, null, Modifier.size(if (Model.highRisk) 28.dp else 22.dp), OnAmber); Spacer(Modifier.width(10.dp)); Say("Send a warning", if (Model.highRisk) 22 else 17, OnAmber, bold = true)
             }
             // With strangers, so not in high-risk mode.
             if (!Model.highRisk) Row(Modifier.height(IntrinsicSize.Max)) { Wide("Share something nice", Icons.Filled.PhotoCamera, true) { close(); share() } }

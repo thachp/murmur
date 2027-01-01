@@ -187,14 +187,14 @@ struct Tabs: View {
         .padding(.horizontal, 8).padding(.top, 6)
         .background { Color.ink.ignoresSafeArea().overlay(alignment: .top) { Color.raised.frame(height: 1) } }
     }
-    /// Right above the thumb, with the warning biggest, as it can't wait.
+    /// Right above the thumb, with the warning first and in its own color, as it can't wait. Biggest in high-risk mode.
     private var choices: some View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(0.65).ignoresSafeArea().onTapGesture { menu = false }.accessibilityHidden(true)
             VStack(spacing: 10) {
                 Button { menu = false; warning = Spot() } label: {
-                    Label("Send a warning", systemImage: "exclamationmark.triangle.fill").font(.title2.bold()).foregroundStyle(Color.onAmber)
-                        .frame(maxWidth: .infinity, minHeight: 92).background(Color.amber, in: .rect(cornerRadius: 18))
+                    Label("Send a warning", systemImage: "exclamationmark.triangle.fill").font(model.highRisk ? .title2.bold() : .headline).foregroundStyle(Color.onAmber)
+                        .frame(maxWidth: .infinity, minHeight: model.highRisk ? 92 : 58).background(Color.amber, in: .rect(cornerRadius: 18))
                 }
                 // With strangers, so not in high-risk mode.
                 if !model.highRisk { row("Share something nice", "camera.fill") { if model.publicOn { sharing = Spot() } else { opening = true } }.fixedSize(horizontal: false, vertical: true) }
