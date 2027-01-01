@@ -550,10 +550,14 @@ impl Node {
         self.items.len() + self.arrival.len() + self.backing.len() + self.confirmed.len() + self.spots.len() + self.pieces.len() + self.holding.len() + self.chats.len() + self.seen.len()
     }
 
+    /// Seen before, and not worth another look. A key we've dropped is, because we removed them and met again.
+    fn had(&self, id: &Id, m: &Msg, now: u64) -> bool {
+        self.seen.get(id).is_some_and(|e| *e > now) && !(matches!(m.body, Body::Fresh { .. }) && !self.reachable(&m.author, now))
+    }
     pub fn receive(&mut self, m: &Msg, now: u64) -> Result<Received, Reject> {
         if m.body.texts().iter().any(|t| t.len() > MAX_TEXT) || m.body.chat().is_some_and(|c| c.0.len() > MAX_CHAT) { return Err(Reject::TooLong); }
         let id = m.id();
-        if self.seen.get(&id).map_or(false, |e| *e > now) { return Err(Reject::Duplicate); }
+        if self.had(&id, m, now) { return Err(Reject::Duplicate); }
         if !m.valid() { return Err(Reject::BadSignature); }
         self.accept_verified(id, m, now)
     }
@@ -563,7 +567,7 @@ impl Node {
     #[doc(hidden)]
     pub fn accept_verified(&mut self, id: Id, m: &Msg, now: u64) -> Result<Received, Reject> {
         self.purge(now);
-        if self.seen.contains_key(&id) { return Err(Reject::Duplicate); }
+        if self.had(&id, m, now) { return Err(Reject::Duplicate); }
         let stranger = !self.trusts(&m.author);
         let (target, expires) = match &m.body {
             Body::Proposal { starts_at, reveal_at, spot, .. } => {

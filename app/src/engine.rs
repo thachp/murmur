@@ -516,6 +516,8 @@ impl Engine {
         // They need our key before they can send us anything.
         self.announced = None;
         self.announce(now, &mut out);
+        // If we knew them before, their key may be among what we've read already.
+        if !self.node.reachable(&k, now) { for c in self.carry.values_mut().filter(|c| !c.post) { c.read = false; } }
         self.reread(now, &mut out);
         self.spots(&mut out);
         Some(out)

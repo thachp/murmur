@@ -505,6 +505,33 @@ fn a_message_from_someone_met_is_announced_once() {
     assert!(v[1].e.messages.lock().unwrap().is_empty() && v[2].e.messages.lock().unwrap().is_empty());
 }
 
+/// Keys for messages change only once an hour, so the same one arrives again.
+#[test]
+fn removing_someone_and_meeting_again_at_once_works() {
+    let (_rt, v) = room(2, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 1));
+    for (i, n) in [(0, "Patrick"), (1, "Liz")] { v[i].p.set_name(n.into()).unwrap(); }
+    let together = || {
+        for a in &v { a.p.touch(true).unwrap(); }
+        until("pictures", || v.iter().all(|a| a.see().touching.len() == 1));
+        for a in &v { a.p.same(a.see().touching[0].id, true).unwrap(); }
+        until("met", || v.iter().all(|a| a.see().together.is_some()));
+        for a in &v { a.p.touch(false).unwrap(); }
+        until("they reach each other", || v.iter().all(|a| a.see().contacts.len() == 1 && a.see().contacts[0].reachable));
+    };
+    together();
+    // Both remove the other.
+    for i in 0..2 { v[i].p.remove(v[1 - i].see().my_code).unwrap(); }
+    until("removed", || v.iter().all(|a| a.see().contacts.is_empty()));
+    together();
+    // Only one does.
+    v[0].p.remove(v[1].see().my_code).unwrap();
+    until("removed", || v[0].see().contacts.is_empty());
+    together();
+    v[0].p.chat("Hi".into(), Some(v[1].see().my_code), None).unwrap();
+    until("heard", || v[1].see().chat.iter().any(|l| l.text == "Hi"));
+}
+
 #[test]
 fn finding_someone_who_agrees() {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();

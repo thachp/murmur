@@ -497,7 +497,12 @@ impl App {
     /// Both of us saw the same pictures. Their name is theirs to choose, so it mustn't replace anyone.
     fn touched(&mut self, k: Key, name: String) {
         let name = tidy_name(&name);
-        if let Some(n) = self.names.get(&k) { self.together = Some(n.clone()); return; }
+        if let Some(n) = self.names.get(&k).cloned() {
+            self.together = Some(n);
+            // They may have removed us and need our key again.
+            if let Some(ev) = self.s.befriend(k) { self.events(ev); }
+            return;
+        }
         if !name.is_empty() && self.meet(&letters(&k), &name, false).is_ok() { self.together = Some(name); self.save(); return; }
         self.asking.retain(|a| a.0 != k);
         self.asking.insert(0, (k, name, now(), true));
