@@ -256,7 +256,7 @@ the signs can stop although you're close, so the alert says you *may* have lost 
 
 ## Signal with your screen
 
-In everyday mode, **Signal with my screen** in the + menu fills the screen with one color and one big word: HELP, HURT, I'M OK or I'M HERE.
+In everyday mode, **Signal with my screen** in the + menu fills the screen with one color and one big word: HELP, HURT, I'M OK, I'M HERE or LOVE.
 It's as bright as the phone allows and pulses slowly, as fast flashing can set off a seizure. Nothing is sent, so it also works alone.
 
 ## Where you parked

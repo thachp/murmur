@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiPeople
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material3.Icon
@@ -51,7 +52,9 @@ import androidx.compose.ui.unit.sp
 /** The whole screen in one color with one big word, for people close by who can't hear us. Nothing is sent. */
 private enum class Signal(val word: String, val icon: ImageVector, val fill: Color, /** Readable from far away, also for people who can't tell the colors apart. */ val ink: Color) {
     HELP("HELP", Icons.Filled.PanTool, Color(0xFFD90416), Color.White), HURT("HURT", Icons.Filled.LocalHospital, Color(0xFFFFB300), Color.Black),
-    OK("I'M OK", Icons.Filled.Check, Color(0xFF12C95B), Color.Black), HERE("I'M HERE", Icons.Filled.EmojiPeople, Color(0xFF1560E8), Color.White)
+    OK("I'M OK", Icons.Filled.Check, Color(0xFF12C95B), Color.Black), HERE("I'M HERE", Icons.Filled.EmojiPeople, Color(0xFF1560E8), Color.White),
+    /** Light, to be far from the red one. */
+    LOVE("LOVE", Icons.Filled.Favorite, Color(0xFFFF8AC4), Color.Black)
 }
 
 @Composable

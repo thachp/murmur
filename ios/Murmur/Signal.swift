@@ -2,10 +2,10 @@ import SwiftUI
 
 /// The whole screen in one color with one big word, for people close by who can't hear us. Nothing is sent.
 enum Signal: String, CaseIterable, Identifiable {
-    case help = "HELP", hurt = "HURT", ok = "I'M OK", here = "I'M HERE"
+    case help = "HELP", hurt = "HURT", ok = "I'M OK", here = "I'M HERE", love = "LOVE"
     var id: Self { self }
-    var icon: String { switch self { case .help: "hand.raised.fill"; case .hurt: "cross.fill"; case .ok: "checkmark"; case .here: "figure.wave" } }
-    var fill: Color { switch self { case .help: Color(0xD90416); case .hurt: Color(0xFFB300); case .ok: Color(0x12C95B); case .here: Color(0x1560E8) } }
+    var icon: String { switch self { case .help: "hand.raised.fill"; case .hurt: "cross.fill"; case .ok: "checkmark"; case .here: "figure.wave"; case .love: "heart.fill" } }
+    var fill: Color { switch self { case .help: Color(0xD90416); case .hurt: Color(0xFFB300); case .ok: Color(0x12C95B); case .here: Color(0x1560E8); /* Light, to be far from the red one. */ case .love: Color(0xFF8AC4) } }
     /// Readable from far away, also for people who can't tell the colors apart.
     var ink: Color { self == .help || self == .here ? .white : .black }
 }
