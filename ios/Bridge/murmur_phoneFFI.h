@@ -259,7 +259,14 @@ typedef void (*UniffiCallbackInterfaceWatcherMethod1)(uint64_t, RustBuffer, void
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD2
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD2
-typedef void (*UniffiCallbackInterfaceWatcherMethod2)(uint64_t, RustBuffer, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceWatcherMethod2)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_WATCHER_METHOD3
+typedef void (*UniffiCallbackInterfaceWatcherMethod3)(uint64_t, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -320,7 +327,8 @@ typedef struct UniffiVTableCallbackInterfaceWatcher {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceWatcherMethod0 _Nonnull changed;
     UniffiCallbackInterfaceWatcherMethod1 _Nonnull buzz;
-    UniffiCallbackInterfaceWatcherMethod2 _Nonnull note;
+    UniffiCallbackInterfaceWatcherMethod2 _Nonnull message;
+    UniffiCallbackInterfaceWatcherMethod3 _Nonnull note;
 } UniffiVTableCallbackInterfaceWatcher;
 
 #endif
@@ -550,6 +558,11 @@ void uniffi_murmur_phone_fn_method_watcher_changed(uint64_t ptr, RustBuffer now,
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_BUZZ
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_BUZZ
 void uniffi_murmur_phone_fn_method_watcher_buzz(uint64_t ptr, RustBuffer why, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_MESSAGE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_MESSAGE
+void uniffi_murmur_phone_fn_method_watcher_message(uint64_t ptr, RustBuffer from, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_WATCHER_NOTE
@@ -1369,6 +1382,12 @@ uint16_t uniffi_murmur_phone_checksum_method_watcher_changed(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_BUZZ
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_BUZZ
 uint16_t uniffi_murmur_phone_checksum_method_watcher_buzz(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_MESSAGE
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_WATCHER_MESSAGE
+uint16_t uniffi_murmur_phone_checksum_method_watcher_message(void
     
 );
 #endif

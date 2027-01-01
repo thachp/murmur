@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct MurmurApp: App {
@@ -22,7 +23,7 @@ struct MurmurApp: App {
     }
 }
 
-final class Delegate: NSObject, UIApplicationDelegate {
+final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     private var cover: UIWindow?
     /// Hides everything from the app switcher, which keeps a picture of the screen.
     /// A window of its own, so it's also above any open sheet.
@@ -30,7 +31,14 @@ final class Delegate: NSObject, UIApplicationDelegate {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hide), name: UIScene.willDeactivateNotification, object: nil)
         center.addObserver(self, selector: #selector(show), name: UIScene.didActivateNotification, object: nil)
+        UNUserNotificationCenter.current().delegate = self
         return true
+    }
+    /// A notice about a message leads to the chat.
+    nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let chat = r.notification.request.identifier.hasPrefix("message")
+        DispatchQueue.main.async { MainActor.assumeIsolated { if chat { Model.shown?.tab = .chat } } }
+        done()
     }
     @objc private func hide(_ n: Notification) {
         guard cover == nil, let scene = n.object as? UIWindowScene else { return }

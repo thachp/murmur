@@ -2512,9 +2512,14 @@ public protocol Watcher: AnyObject, Sendable {
     func changed(now: Snapshot) 
     
     /**
-     * Something was confirmed or a meeting place appeared. The only reasons to buzz.
+     * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
      */
     func buzz(why: Buzz) 
+    
+    /**
+     * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     */
+    func message(from: String, code: String) 
     
     /**
      * A line to show briefly.
@@ -2588,13 +2593,26 @@ open func changed(now: Snapshot)  {try! rustCall() {
 }
     
     /**
-     * Something was confirmed or a meeting place appeared. The only reasons to buzz.
+     * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
      */
 open func buzz(why: Buzz)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_murmur_phone_fn_method_watcher_buzz(
             self.uniffiCloneHandle(),
         FfiConverterTypeBuzz_lower(why),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     */
+open func message(from: String, code: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_watcher_message(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(from),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 }
 }
@@ -2680,6 +2698,35 @@ fileprivate struct UniffiCallbackInterfaceWatcher {
                 }
                 return uniffiObj.buzz(
                      why: try FfiConverterTypeBuzz_lift(why)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        message: { (
+            uniffiHandle: UInt64,
+            from: RustBuffer,
+            code: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let from = from
+            nonisolated(unsafe) let code = code
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeWatcher.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.message(
+                     from: try FfiConverterString.lift(from),
+                     code: try FfiConverterString.lift(code)
                 )
             }
 
@@ -5881,10 +5928,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_murmur_phone_checksum_method_watcher_changed() != 19445) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_watcher_buzz() != 51902) {
+    if (uniffi_murmur_phone_checksum_method_watcher_buzz() != 41642) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_murmur_phone_checksum_method_watcher_note() != 17498) {
+    if (uniffi_murmur_phone_checksum_method_watcher_message() != 8248) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_watcher_note() != 26065) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_air_alone() != 19081) {

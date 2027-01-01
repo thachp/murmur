@@ -130,8 +130,10 @@ pub enum Buzz { Danger { at: Square }, /// A plan's meeting place can be read no
 #[uniffi::export(with_foreign)]
 pub trait Watcher: Send + Sync {
     fn changed(&self, now: Snapshot);
-    /// Something was confirmed or a meeting place appeared. The only reasons to buzz.
+    /// Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
     fn buzz(&self, why: Buzz);
+    /// Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+    fn message(&self, from: String, code: String);
     /// A line to show briefly.
     fn note(&self, text: String);
 }
@@ -399,6 +401,9 @@ impl App {
                 } else if self.asking.len() < MAX_ASKING { self.asking.push((k, name, now(), false)); }
             }
             Update::Touched(k, name) => self.touched(k, name),
+            Update::Engine(Event::Chat(m)) => if let Some(n) = self.names.get(&m.author) {
+                self.watcher.message(n.clone(), if m.body.chat().is_some_and(|c| c.1.is_some()) { letters(&m.author) } else { String::new() });
+            },
             Update::Engine(Event::SpotOpen(_)) => self.watcher.buzz(Buzz::PlaceOpen),
             Update::Engine(Event::Gone(k)) => if let Some(n) = self.names.remove(&k) {
                 self.watcher.note(format!("{n} dropped their identity. Meet again to reconnect."));

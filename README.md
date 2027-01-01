@@ -224,10 +224,20 @@ someone could photograph it from afar. It's good for half an hour. If two people
 added. If the scanner is in another crowd, their phone says so at once. In high-risk mode, and on laptops, the code
 holds nothing but your contact code, nothing is sent back, and both of you have to scan.
 
+## Holding phones together
+
+In everyday mode, two people can also meet by opening **Meet someone** and holding their phones together. The phones
+talk straight over Bluetooth and never pass these messages on. Bluetooth can't tell exactly how close a phone is, so people
+decide: both screens show three pictures, made from what both phones sent. Each phone first sends a hash of its part and shows it
+only once it has the other's, so someone in between has to guess the pictures: 1 in 32,768, and at most 30 tries each time.
+Only after you say they're the same does your phone tell them your name and code, which can't be changed by then. Both of
+you have to say so. High-risk mode only scans codes.
+
 ## Chat
 
 Only people you've met can read your messages. They don't spread to friends of
-friends, can't be confirmed, and never make a sound. A message is delivered to
+friends, and can't be confirmed. In everyday mode, one soft buzz tells you who wrote, not what, unless you turn
+that off. In high-risk mode they make no sound. A message is delivered to
 people who are connected within about an hour, and erased after 3 hours. The other
 person can still copy or photograph it.
 

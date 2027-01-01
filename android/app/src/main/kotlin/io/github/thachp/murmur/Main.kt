@@ -51,9 +51,12 @@ class Main : ComponentActivity() {
         if (!BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         if (BuildConfig.DEBUG && saved == null) { demo?.let(Model::demo); if (intent.hasExtra("autostart")) { Model.start(null, 2); tryVoice(this) } }
         if (demo == null && !(BuildConfig.DEBUG && intent.hasExtra("autostart"))) Model.comeUp()
+        if (saved == null && intent.getBooleanExtra("chat", false)) Model.tab = Tab.CHAT
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(0), androidx.activity.SystemBarStyle.dark(0))
         setContent { Murmur { Root() } }
     }
+    /** A notice about a message leads to the chat. */
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); if (i.getBooleanExtra("chat", false)) Model.tab = Tab.CHAT }
     override fun onStart() { super.onStart(); Model.returned(); Where.watch(this) }
     override fun onStop() { super.onStop(); Where.stop(); if (!isChangingConfigurations) Model.left() }
 

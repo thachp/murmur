@@ -715,6 +715,9 @@ internal interface UniffiCallbackInterfaceWatcherMethod1 : com.sun.jna.Callback 
     fun callback(`uniffiHandle`: Long,`why`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceWatcherMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceWatcherMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAntennaMethod0 : com.sun.jna.Callback {
@@ -738,27 +741,30 @@ internal interface UniffiCallbackInterfaceCallMethod0 : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfaceCallMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "changed", "buzz", "note")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "changed", "buzz", "message", "note")
 internal open class UniffiVTableCallbackInterfaceWatcher(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `changed`: UniffiCallbackInterfaceWatcherMethod0? = null,
     @JvmField internal var `buzz`: UniffiCallbackInterfaceWatcherMethod1? = null,
-    @JvmField internal var `note`: UniffiCallbackInterfaceWatcherMethod2? = null,
+    @JvmField internal var `message`: UniffiCallbackInterfaceWatcherMethod2? = null,
+    @JvmField internal var `note`: UniffiCallbackInterfaceWatcherMethod3? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `changed`: UniffiCallbackInterfaceWatcherMethod0? = null,
         `buzz`: UniffiCallbackInterfaceWatcherMethod1? = null,
-        `note`: UniffiCallbackInterfaceWatcherMethod2? = null,
-    ): UniffiVTableCallbackInterfaceWatcher(`uniffiFree`,`uniffiClone`,`changed`,`buzz`,`note`,), Structure.ByValue
+        `message`: UniffiCallbackInterfaceWatcherMethod2? = null,
+        `note`: UniffiCallbackInterfaceWatcherMethod3? = null,
+    ): UniffiVTableCallbackInterfaceWatcher(`uniffiFree`,`uniffiClone`,`changed`,`buzz`,`message`,`note`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceWatcher) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `changed` = other.`changed`
         `buzz` = other.`buzz`
+        `message` = other.`message`
         `note` = other.`note`
     }
 
@@ -945,6 +951,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_watcher_buzz(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_watcher_message(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_watcher_note(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_air_alone(
@@ -1092,6 +1100,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_watcher_changed(`ptr`: Long,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_watcher_buzz(`ptr`: Long,`why`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_watcher_message(`ptr`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_watcher_note(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1463,10 +1473,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_murmur_phone_checksum_method_watcher_changed() and 0xFFFF) != 19445) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_watcher_buzz() and 0xFFFF) != 51902) {
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_buzz() and 0xFFFF) != 41642) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_murmur_phone_checksum_method_watcher_note() and 0xFFFF) != 17498) {
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_message() and 0xFFFF) != 8248) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_watcher_note() and 0xFFFF) != 26065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_air_alone() and 0xFFFF) != 19081) {
@@ -4834,9 +4847,14 @@ public interface Watcher {
     fun `changed`(`now`: Snapshot)
     
     /**
-     * Something was confirmed or a meeting place appeared. The only reasons to buzz.
+     * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
      */
     fun `buzz`(`why`: Buzz)
+    
+    /**
+     * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     */
+    fun `message`(`from`: kotlin.String, `code`: kotlin.String)
     
     /**
      * A line to show briefly.
@@ -4970,7 +4988,7 @@ open class WatcherImpl: Disposable, AutoCloseable, Watcher
 
     
     /**
-     * Something was confirmed or a meeting place appeared. The only reasons to buzz.
+     * Something was confirmed or a meeting place appeared. The only reasons to buzz hard.
      */override fun `buzz`(`why`: Buzz)
         = 
     callWithHandle {
@@ -4979,6 +4997,23 @@ open class WatcherImpl: Disposable, AutoCloseable, Watcher
         it,
         
         FfiConverterTypeBuzz.lower(`why`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Someone we've met wrote to us. `code`: as in `Snapshot::unread`, where it stays until it's been looked at.
+     */override fun `message`(`from`: kotlin.String, `code`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_watcher_message(
+        it,
+        
+        FfiConverterString.lower(`from`),
+        FfiConverterString.lower(`code`),_status)
 }
     }
     
@@ -5042,7 +5077,20 @@ internal object uniffiCallbackInterfaceWatcher {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `note`: UniffiCallbackInterfaceWatcherMethod2 {
+    internal object `message`: UniffiCallbackInterfaceWatcherMethod2 {
+        override fun callback(`uniffiHandle`: Long,`from`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`message`(
+                    FfiConverterString.lift(`from`),
+                    FfiConverterString.lift(`code`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `note`: UniffiCallbackInterfaceWatcherMethod3 {
         override fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeWatcher.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -5072,6 +5120,7 @@ internal object uniffiCallbackInterfaceWatcher {
         uniffiClone,
         `changed`,
         `buzz`,
+        `message`,
         `note`,
     )
 

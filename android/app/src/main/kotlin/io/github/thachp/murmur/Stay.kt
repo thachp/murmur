@@ -31,13 +31,15 @@ class Stay : Service() {
     companion object {
         private const val ON = "on"
         const val NEWS = "news"
+        const val MESSAGES = "messages"
         fun start(c: Context) = runCatching { c.startForegroundService(Intent(c, Stay::class.java)) }
-        fun open(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, Main::class.java), PendingIntent.FLAG_IMMUTABLE)
+        fun open(c: Context, chat: Boolean = false): PendingIntent = PendingIntent.getActivity(c, if (chat) 1 else 0, Intent(c, Main::class.java).putExtra("chat", chat), PendingIntent.FLAG_IMMUTABLE)
         fun channels(c: Context) {
             val m = c.getSystemService(NotificationManager::class.java)
             m.createNotificationChannel(NotificationChannel(ON, "Running", NotificationManager.IMPORTANCE_LOW))
             // We do the buzzing ourselves, so danger feels different.
             m.createNotificationChannel(NotificationChannel(NEWS, "Something new", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(false); setSound(null, null) })
+            m.createNotificationChannel(NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); vibrationPattern = longArrayOf(0, 90); setSound(null, null) })
         }
     }
 }

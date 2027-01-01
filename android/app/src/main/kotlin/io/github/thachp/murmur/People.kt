@@ -89,7 +89,7 @@ fun Options(close: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
             Section { Toggle("High-risk mode", m.highRisk) { m.risk(it) } }
             Say("Hold to wipe on every screen, no public chat.", 14, Quiet)
-            if (!m.highRisk) { MyName(); Say("Filled in for people you meet by scanning. Nobody else sees it.", 14, Quiet) }
+            if (!m.highRisk) { MyName(); Say("Filled in for people you meet. Nobody else sees it.", 14, Quiet) }
             Section {
                 if (now.canLock) {
                     Act("Lock now") { m.byHand = true; m.go { act { it.lock() } } }
@@ -101,6 +101,10 @@ fun Options(close: () -> Unit) {
             }
             Say(if (!now.canLock && m.highRisk) "Without a lock, everything is gone when Crowdhum closes." else if (!now.canLock) "Saved on this phone, encrypted: your people, crowd and messages. Anyone who can open your phone can open Crowdhum too, unless you lock it." else "Saved on this phone, encrypted. Crowdhum keeps running with the screen off, which uses more battery." +
                 (if (!m.phoneLocked) "" else if (m.highRisk) " Someone could make you unlock with your face or finger. A passphrase is safer." else " If you turn off your phone's lock, what's saved can't be opened again."), 14, Quiet)
+            if (!m.highRisk) {
+                Section { Toggle("Message alerts", m.messageAlerts) { m.alertMessages(it) } }
+                Say("A soft buzz and who it's from, for people you've met. Not for Public or reactions. Warnings always alert you." + (if (now.canLock && m.lockOnLeaving) " While Crowdhum is locked, nothing can alert you." else ""), 14, Quiet)
+            }
             Section { Toggle("Save maps automatically", m.saveMaps, !m.highRisk) { m.mapsByThemselves(it) } }
             Say("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.", 14, Quiet)
             Section {

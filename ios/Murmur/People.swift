@@ -52,7 +52,7 @@ struct Options: View {
             List {
                 Group {
                 Section { Toggle("High-risk mode", isOn: $model.highRisk) } footer: { Text("Hold to wipe on every screen, no public chat.").foregroundStyle(Color.quiet) }
-                if !model.highRisk { Section { MyName() } footer: { Text("Filled in for people you meet by scanning. Nobody else sees it.").foregroundStyle(Color.quiet) } }
+                if !model.highRisk { Section { MyName() } footer: { Text("Filled in for people you meet. Nobody else sees it.").foregroundStyle(Color.quiet) } }
                 Section {
                     if now.canLock {
                         Button("Lock now") { Task { await model.act { try $0.lock() } } }.foregroundStyle(Color.sky)
@@ -62,6 +62,7 @@ struct Options: View {
                     if let l = Safe.phoneLock, !model.highRisk, !(now.canLock && model.phoneLocked) { Button(now.canLock ? "Unlock with \(l) instead" : "Lock Crowdhum with \(l)") { Task { await model.lockWithPhone() } }.foregroundStyle(Color.sky) }
                     if !now.canLock || model.phoneLocked { Button(now.canLock ? "Use a passphrase instead" : "Lock Crowdhum with a passphrase") { locking = true }.foregroundStyle(Color.sky) }
                 } footer: { Group { Text(!now.canLock ? (model.highRisk ? "Without a lock, everything is gone when Crowdhum closes." : "Saved on this phone, encrypted: your people, crowd and messages. Anyone who can open your phone can open Crowdhum too, unless you lock it.") : "Saved on this phone, encrypted. In the background, Crowdhum finds new people slowly." + (!model.phoneLocked ? "" : model.highRisk ? " Someone could make you unlock with your face. A passphrase is safer." : " If you turn off your phone's passcode, what's saved can't be opened again.")) }.foregroundStyle(Color.quiet) }
+                if !model.highRisk { Section { Toggle("Message alerts", isOn: $model.messageAlerts) } footer: { Text("A soft buzz and who it's from, for people you've met. Not for Public or reactions. Warnings always alert you." + (now.canLock && model.lockOnLeaving ? " While Crowdhum is locked, nothing can alert you." : "")).foregroundStyle(Color.quiet) } }
                 Section { Toggle("Save maps automatically", isOn: $model.saveMaps).disabled(model.highRisk) } footer: { Text("The street map around you, and the next one near its edge. About 20 MB each, also over mobile data. The map server sees your internet address and which 20 km area you're in. Never by itself in high-risk mode.").foregroundStyle(Color.quiet) }
                 Section {
                     Toggle("Keep the screen on", isOn: $model.stayAwake)

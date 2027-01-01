@@ -32,6 +32,12 @@ final class Model {
             say(highRisk ? "High-risk mode. Hold the red button for a second to erase everything." + (now.canLock && phoneLocked ? " Someone could make you unlock with your face, so set a passphrase in Settings." : "") + (now.canLock ? "" : " Without a lock, Crowdhum now forgets everyone when it closes.") : "Everyday mode. Erasing everything is in Settings now.")
         }
     }
+    /// Say so when someone we've met writes. Never in high-risk mode, where a buzz should only mean danger.
+    var messageAlerts = UserDefaults.standard.object(forKey: "messageAlerts") == nil || UserDefaults.standard.bool(forKey: "messageAlerts") { didSet { UserDefaults.standard.set(messageAlerts, forKey: "messageAlerts") } }
+    /// A notice was tapped.
+    static weak var shown: Model?
+    /// Without this, nothing can be heard from a phone in a pocket, not even a warning. The phone asks only once.
+    private func askToAlert() { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
     /// Get the street map here without being asked.
     var saveMaps = UserDefaults.standard.object(forKey: "saveMaps") == nil || UserDefaults.standard.bool(forKey: "saveMaps") { didSet { UserDefaults.standard.set(saveMaps, forKey: "saveMaps") } }
     /// It tells a server roughly where we are, so never in high-risk mode, nor while becoming someone new.
@@ -53,6 +59,7 @@ final class Model {
     static let nothing = Snapshot(locked: false, triesLeft: 0, canLock: false, near: 0, need: 0, quiet: nil, myCode: "", myName: "", crowd: nil, contacts: [], nearby: [], asking: [], touching: [], together: nil, chat: [], posts: [], alerts: [], plans: [], unread: [])
 
     init() {
+        Model.shown = self
         #if DEBUG
         if demo() { return }
         #endif
@@ -69,6 +76,7 @@ final class Model {
         case .open(let p):
             (phone, running) = (p, true)
             UIApplication.shared.isIdleTimerDisabled = stayAwake
+            askToAlert()
         case .failed(let t): say(t)
         default: break
         }
@@ -90,6 +98,7 @@ final class Model {
             nearby = crowd == nil && !highRisk
             running = true
             tab = nearby ? .chat : .people
+            askToAlert()
             UIApplication.shared.isIdleTimerDisabled = stayAwake
         } catch { tell(error) }
     }
@@ -221,6 +230,7 @@ final class Model {
 
     @ObservationIgnored private var away = false
     func returned() {
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         guard away else { return }
         away = false
         Task { await act { $0.resumed() } }
@@ -238,6 +248,7 @@ final class Model {
     /// Erase everything and close. Ending the app also clears what the screens held in memory.
     func wipe() {
         now = Model.nothing
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         UserDefaults.standard.removeObject(forKey: "highRisk")
         guard let phone else { Streets.eraseDisk(); exit(0) }
         // In case the core is busy, leave anyway.
@@ -275,6 +286,27 @@ private final class Eyes: Watcher, @unchecked Sendable {
             }
             // One in the list is enough.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 * Double(times)) { center.removeDeliveredNotifications(withIdentifiers: (0..<max(0, times - 1)).map { "new\($0)" }) }
+        }
+    }
+    /// One soft buzz, and who it's from. Not what they wrote: it's readable on a locked phone.
+    func message(from: String, code: String) {
+        later { m in
+            guard m.messageAlerts, !m.highRisk else { return }
+            let text = "New message from \(from)"
+            if UIApplication.shared.applicationState == .active {
+                // Looking at that chat already: then it's read within a moment.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                    guard m.now.unread.contains(code) else { return }
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    m.say(text)
+                }
+                return
+            }
+            let c = UNMutableNotificationContent()
+            c.body = text
+            c.sound = .default
+            // The newest from each person takes the place of the one before.
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "message \(from.hashValue)", content: c, trigger: nil))
         }
     }
     func note(text: String) { later { $0.say(text) } }

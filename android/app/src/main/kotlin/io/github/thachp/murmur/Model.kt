@@ -64,6 +64,10 @@ object Model {
         tab = Tab.CHAT
         say("You're back with people nearby.")
     }
+    /** Say so when someone we've met writes. Never in high-risk mode, where a buzz should only mean danger. */
+    var messageAlerts by mutableStateOf(true)
+        private set
+    fun alertMessages(on: Boolean) { messageAlerts = on; settings.edit().putBoolean("messageAlerts", on).apply() }
     /** Get the street map here without being asked. */
     var saveMaps by mutableStateOf(true)
         private set
@@ -93,6 +97,7 @@ object Model {
         Streets.open(app)
         highRisk = settings.getBoolean("highRisk", false)
         saveMaps = settings.getBoolean("saveMaps", true)
+        messageAlerts = settings.getBoolean("messageAlerts", true)
         introduced = settings.getBoolean("introduced", false)
         phoneLocked = Safe.hasKey(app)
         val k = Safe.keep(app) ?: return
@@ -218,7 +223,7 @@ object Model {
     }
 
     fun checked() { permissions++; chip?.check() }
-    fun returned() { onScreen = true; stepping = false; checked(); go { act { it.resumed() } } }
+    fun returned() { onScreen = true; app.getSystemService(NotificationManager::class.java).apply { cancel(2); cancel(3) }; stepping = false; checked(); go { act { it.resumed() } } }
     fun left() {
         onScreen = false
         if (stepping || now.locked || phone == null) return
@@ -255,6 +260,25 @@ object Model {
         app.getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(app, Stay.NEWS).setSmallIcon(R.drawable.bird).setContentTitle("Something new").setContentIntent(Stay.open(app)).setAutoCancel(true).build())
     }
 
+    /** One soft buzz, and who it's from. Not what they wrote: it's readable on a locked phone. */
+    fun message(from: String, code: String) {
+        if (!messageAlerts || highRisk) return
+        val text = "New message from $from"
+        if (onScreen) {
+            main.launch {
+                // Looking at that chat already: then it's read within a moment.
+                delay(700)
+                if (code !in now.unread) return@launch
+                @Suppress("DEPRECATION")
+                app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(90, VibrationEffect.DEFAULT_AMPLITUDE), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+                say(text)
+            }
+            return
+        }
+        Stay.channels(app)
+        app.getSystemService(NotificationManager::class.java).notify(3, Notification.Builder(app, Stay.MESSAGES).setSmallIcon(R.drawable.bird).setContentTitle(text).setContentIntent(Stay.open(app, true)).setAutoCancel(true).build())
+    }
+
     /** Called by the core, from its own thread. */
     private object Eyes : Watcher {
         override fun changed(now: Snapshot) = later {
@@ -262,6 +286,7 @@ object Model {
             this.now = now
         }
         override fun buzz(why: Buzz) = later { this.buzz(why) }
+        override fun message(from: String, code: String) = later { this.message(from, code) }
         override fun note(text: String) = later { if (BuildConfig.DEBUG) Log.i("murmur", text); say(text) }
     }
 

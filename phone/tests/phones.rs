@@ -4,10 +4,11 @@ use murmur_phone::{place::Square, *};
 use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 #[derive(Default)]
-struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<String>> }
+struct Eyes { now: Mutex<Snapshot>, buzzes: Mutex<Vec<Buzz>>, notes: Mutex<Vec<String>>, messages: Mutex<Vec<(String, String)>> }
 impl Watcher for Eyes {
     fn changed(&self, s: Snapshot) { *self.now.lock().unwrap() = s; }
     fn buzz(&self, why: Buzz) { self.buzzes.lock().unwrap().push(why); }
+    fn message(&self, from: String, code: String) { self.messages.lock().unwrap().push((from, code)); }
     fn note(&self, t: String) { self.notes.lock().unwrap().push(t); }
 }
 struct One { p: Arc<Phone>, e: Arc<Eyes> }
@@ -479,6 +480,25 @@ fn a_reply_shows_what_it_answers_but_nothing_private_elsewhere() {
     until("public answer", || v[2].see().posts.len() == 2);
     let l = v[2].see().posts.into_iter().find(|l| l.text == "yes").unwrap();
     assert_eq!(l.re.map(|q| (q.mine, q.text)), Some((true, Some("open?".into()))));
+}
+
+#[test]
+fn a_message_from_someone_met_is_announced_once() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    for (a, b, n) in [(0, 1, "Liz"), (1, 0, "Patrick")] { v[a].p.meet(v[b].see().my_code, n.into()).unwrap(); }
+    until("reachable", || v[0].see().contacts[0].reachable && v[1].see().contacts[0].reachable);
+    v[1].p.chat("Where are you?".into(), Some(v[0].see().my_code), None).unwrap();
+    v[1].p.chat("Hello all".into(), None, None).unwrap();
+    v[1].p.post("Anyone here?".into(), None).unwrap();
+    until("both told", || v[0].e.messages.lock().unwrap().len() == 2);
+    until("public one too", || v[0].see().posts.len() == 1);
+    std::thread::sleep(Duration::from_millis(500));
+    let mut got = v[0].e.messages.lock().unwrap().clone();
+    got.sort();
+    assert_eq!(got, [("Liz".to_string(), String::new()), ("Liz".to_string(), v[1].see().my_code)]);
+    assert!(got.iter().all(|g| v[0].see().unread.contains(&g.1)));
+    assert!(v[1].e.messages.lock().unwrap().is_empty() && v[2].e.messages.lock().unwrap().is_empty());
 }
 
 #[test]
