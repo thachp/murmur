@@ -19,6 +19,7 @@ which erases what's in it.
 ## What's different from the iPhone version
 
 - **It keeps going in your pocket.** Android allows it as long as a notice, "Crowdhum is on", stays visible.
+  Its **Stop** button closes Crowdhum until you open it again. In high-risk mode without a lock that erases everything, so it asks first.
   It also keeps the processor awake, which uses more battery than most apps. Some makers (Xiaomi, Huawei,
   Samsung) still stop apps to save power; allow Crowdhum to run unrestricted in the battery settings.
 - **It finds laptops on the same Wi-Fi by itself**, without Bluetooth.

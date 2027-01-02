@@ -317,10 +317,27 @@ object Model {
     fun returned() { onScreen = true; app.getSystemService(NotificationManager::class.java).apply { cancel(2); cancel(3); cancel(4) }; stepping = false; checked(); go { act { it.resumed() } } }
     fun left() {
         onScreen = false
+        // A lock or high-risk mode changes what its Stop button does.
+        if (running && trial == null) Stay.start(app)
         if (stepping || now.locked || phone == null) return
         val lock = now.canLock && lockOnLeaving
         if (lock) now = nothing.copy(locked = true, canLock = true, near = now.near, triesLeft = 5u)
         go { act { if (lock) it.lock() else it.save() } }
+    }
+    /** Nothing is kept once Crowdhum closes. */
+    val forgets get() = highRisk && !now.canLock
+    /** Save and close, until it's opened again. Nothing is passed on or received meanwhile. */
+    fun stop() {
+        Main.shown?.finishAndRemoveTask()
+        Thread {
+            // In case the core is busy, leave anyway.
+            val t = Thread { runCatching { phone?.save() } }.apply { isDaemon = true; start() }
+            // Long enough for the screen to go too, or Android opens it again.
+            Thread.sleep(700)
+            t.join(2000)
+            app.getSystemService(NotificationManager::class.java).cancelAll()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }.start()
     }
     /** Erase everything and close. Ending the app also clears what the screens held in memory. */
     fun wipe() {
