@@ -441,6 +441,11 @@ void uniffi_murmur_phone_fn_method_phone_hide_note(uint64_t ptr, RustBuffer id, 
 void uniffi_murmur_phone_fn_method_phone_hide_pin(uint64_t ptr, RustBuffer id, int8_t all, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_WARNING
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_HIDE_WARNING
+void uniffi_murmur_phone_fn_method_phone_hide_warning(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_JOIN_CROWD
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_FN_METHOD_PHONE_JOIN_CROWD
 void uniffi_murmur_phone_fn_method_phone_join_crowd(uint64_t ptr, RustBuffer crowd, RustBuffer name, RustCallStatus *_Nonnull out_status
@@ -1534,6 +1539,12 @@ uint16_t uniffi_murmur_phone_checksum_method_phone_hide_note(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_PIN
 #define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_PIN
 uint16_t uniffi_murmur_phone_checksum_method_phone_hide_pin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_WARNING
+#define UNIFFI_FFIDEF_UNIFFI_MURMUR_PHONE_CHECKSUM_METHOD_PHONE_HIDE_WARNING
+uint16_t uniffi_murmur_phone_checksum_method_phone_hide_warning(void
     
 );
 #endif

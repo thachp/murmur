@@ -62,7 +62,7 @@ struct About: View {
                     Text("Public chat and warnings can be read by anyone in the crowd.").foregroundStyle(Color.quiet)
                     Text("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum.").foregroundStyle(Color.quiet)
                     Text("Help and rules").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
-                    Text("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.").foregroundStyle(Color.quiet)
+                    Text("To report someone, hold their message, or use the menu on a pin or warning. For anything else, write to us.").foregroundStyle(Color.quiet)
                     NavigationLink { Rules().navigationTitle("Rules") } label: { HStack { Text("Rules").fontWeight(.semibold); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.buttonStyle(.plain)
                     Link(destination: URL(string: "mailto:" + Us.mail)!) { HStack { Text(Us.mail).fontWeight(.semibold); Spacer(); Image(systemName: "envelope").foregroundStyle(Color.quiet) }.padding(.horizontal, 16).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 14)) }.foregroundStyle(Color.paper)
                     Papers()

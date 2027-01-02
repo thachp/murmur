@@ -324,6 +324,13 @@ final class Model {
         #endif
         await act { try $0.clear(id: a.id) }
     }
+    /// The same, but it stays away once it's confirmed too.
+    func hide(_ a: Alert) async {
+        #if DEBUG
+        if phone == nil { return await clear(a) }
+        #endif
+        await act { try $0.hideWarning(id: a.id) }
+    }
     /// Do something with the core. Shows a note and returns nil if it couldn't be done.
     @discardableResult
     func act<T: Sendable>(_ f: @escaping @Sendable (Phone) throws -> T) async -> T? {

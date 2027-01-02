@@ -171,7 +171,8 @@ fun Modifier.dashed(color: Color, corner: Dp) = drawBehind { drawRoundRect(color
 fun spaced(code: String) = code.chunked(4).joinToString(" ")
 private const val CLOCK = DateUtils.FORMAT_SHOW_TIME
 /** Who something is from, in the middle of a sentence. */
-fun sender(name: String) = if (name.isEmpty()) "you" else if (name == "Someone you haven't met") "someone you haven't met" else name
+fun isStranger(name: String) = name == "Someone you haven't met"
+fun sender(name: String) = if (name.isEmpty()) "you" else if (isStranger(name)) "someone you haven't met" else name
 /** "today at 18:00", "tomorrow at 18:00" or "Fri, 2 Jan at 18:00". */
 @Composable
 fun clock(t: ULong): String {

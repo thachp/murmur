@@ -935,6 +935,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_hide_pin(
     ): Int
+    external fun uniffi_murmur_phone_checksum_method_phone_hide_warning(
+    ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_join_crowd(
     ): Int
     external fun uniffi_murmur_phone_checksum_method_phone_keep_parked(
@@ -1140,6 +1142,8 @@ internal object UniffiLib {
     external fun uniffi_murmur_phone_fn_method_phone_hide_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_hide_pin(`ptr`: Long,`id`: RustBuffer.ByValue,`all`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_murmur_phone_fn_method_phone_hide_warning(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_murmur_phone_fn_method_phone_join_crowd(`ptr`: Long,`crowd`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1612,6 +1616,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_hide_pin() and 0xFFFF) != 24940) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_murmur_phone_checksum_method_phone_hide_warning() and 0xFFFF) != 56905) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_murmur_phone_checksum_method_phone_join_crowd() and 0xFFFF) != 47345) {
@@ -3911,6 +3918,12 @@ public interface PhoneInterface {
     fun `hidePin`(`id`: kotlin.String, `all`: kotlin.Boolean)
     
     /**
+     * The same for good: it doesn't come back once it's confirmed, as `clear` lets it. Only this one, not all from whoever sent it:
+     * each warning to everyone is signed with a key of its own, so nobody can tell which come from the same person.
+     */
+    fun `hideWarning`(`id`: kotlin.String)
+    
+    /**
      * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
      * the same signals in several crowds tell whoever is in two of them that it's the same phone.
      */
@@ -4445,6 +4458,24 @@ open class Phone: Disposable, AutoCloseable, PhoneInterface
         
         FfiConverterString.lower(`id`),
         FfiConverterBoolean.lower(`all`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The same for good: it doesn't come back once it's confirmed, as `clear` lets it. Only this one, not all from whoever sent it:
+     * each warning to everyone is signed with a key of its own, so nobody can tell which come from the same person.
+     */
+    @Throws(Oops::class)override fun `hideWarning`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(Oops) { _status ->
+    UniffiLib.uniffi_murmur_phone_fn_method_phone_hide_warning(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     

@@ -53,21 +53,21 @@ fun Rules(agree: (() -> Unit)?) = Column(Modifier.fillMaxSize()) {
     if (agree != null) Box(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) { Big("I agree", Sky, OnSky, tap = agree) }
 }
 
-/** Something someone wrote or shared, to tell the makers about. `what`: "message", "pin" or "comment". `hide` stops showing things from whoever it was; null for people we've met, as they can be removed. */
+/** Something someone wrote or shared, to tell the makers about. `what`: "message", "pin", "comment" or "warning". `hide` stops showing things from whoever it was, or only this if it's a warning, as strangers' can't be told apart; null for people we've met, as they can be removed. */
 class Report(val what: String, val from: String, val text: String, val at: ULong, val hide: (() -> Unit)?)
 
 @Composable
 fun Reporting(r: Report, close: () -> Unit) {
     val c = LocalContext.current
     fun send(why: String) {
-        val text = "Reason: $why\nWhat: a ${r.what} from ${if (r.hide == null) "someone I've met" else r.from}\nWhen: ${java.time.Instant.ofEpochSecond(r.at.toLong())}\nText: ${r.text.ifEmpty { "(none)" }}\n\nAnything to add, such as what a photo shows:\n"
+        val text = "Reason: $why\nWhat: a ${r.what} from ${if (r.hide == null) "someone I've met" else if (isStranger(r.from)) "someone I haven't met" else r.from}\nWhen: ${java.time.Instant.ofEpochSecond(r.at.toLong())}\nText: ${r.text.ifEmpty { "(none)" }}\n\nAnything to add, such as what a photo shows:\n"
         r.hide?.invoke()
         if (!c.visit("mailto:${Us.MAIL}?subject=${Uri.encode("Crowdhum report: $why")}&body=${Uri.encode(text)}", Intent.ACTION_SENDTO)) {
             c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Report", text))
             Model.say("No email app here. The report is copied, so you can send it to ${Us.MAIL} yourself.")
         }
     }
-    val end = if (r.hide == null) "To stop hearing from ${r.from}, remove them under People." else "${r.from} is hidden right away."
+    val end = if (r.hide == null) "To stop hearing from ${r.from}, remove them under People." else if (r.what == "warning") "This warning is hidden right away. Strangers' warnings carry no name, so the same person's others can still show." else "${r.from} is hidden right away."
     Ask("What's wrong with it?\n\nThis opens an email to the makers of Crowdhum with this ${r.what} in it. They only get it if you send it, and then they see your email address. $end",
         *listOf("Hate or threats", "Sexual content", "Private details or photos of someone", "Spam or a lie", "Something else").map { it to { send(it) } }.toTypedArray(), close = close)
 }

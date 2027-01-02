@@ -36,7 +36,10 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -247,6 +250,7 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Say(if (d == null) "Go: ${a.text}" else if (d == Danger.HELP) if (a.from.isEmpty()) "You asked for help" else "Someone needs help" else d.title, 17, ink, bold = true, modifier = Modifier.weight(1f))
                 Say(ago(a.at), 14, if (a.sure) OnAmber else Quiet, bold = true, modifier = Modifier.padding(start = 8.dp))
+                if (a.from.isNotEmpty()) AlertMore(a)
             }
             if (d != null && !own) Marked(Icons.Filled.LocationOn, a.square?.let(Where::away)?.words?.let { if (it == "here") "Right here" else it } ?: "Place unknown", ink)
             if (!own) Marked(if (a.sure) Icons.Filled.Verified else Icons.AutoMirrored.Filled.HelpOutline, if (a.sure) "Confirmed" else if (d == Danger.HELP) "Unconfirmed, so be careful" else "Unconfirmed, may be false", if (a.sure) OnAmber else fill)
@@ -254,6 +258,26 @@ private fun AlertCard(a: Alert, modifier: Modifier, tap: (() -> Unit)?) {
             if (under.isNotEmpty()) Say(under, 15, if (a.sure) OnAmber else Quiet)
             // Under the text, so that gets the full width. Always in sight, as it's what confirms a warning.
             if (!a.sure && !a.backed) Box(Modifier.padding(top = 6.dp)) { Small("I see it") { Model.go { act { it.back(a.id) } } } }
+        }
+    }
+}
+/** What else can be done with someone else's. */
+@Composable
+private fun AlertMore(a: Alert) {
+    var more by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<Report?>(null) }
+    val hide = { Model.go { act { it.hideWarning(a.id) } } }
+    report?.let { Reporting(it) { report = null } }
+    // Larger to the touch than it looks.
+    Box(Modifier.size(32.dp, 24.dp).wrapContentSize(Alignment.CenterStart, unbounded = true)) {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { more = true }.semantics { contentDescription = "More about this" }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = if (a.sure) OnAmber else Quiet) }
+        DropdownMenu(more, { more = false }, containerColor = Raised) {
+            DropdownMenuItem({ Say("Hide this warning", 16, bold = true) }, { more = false; hide() })
+            if (!Model.highRisk) DropdownMenuItem({ Say("Report", 16, Coral, bold = true) }, {
+                more = false
+                val what = if (a.danger == null) "Go: ${a.text}" else if (a.danger == Danger.HELP) "Someone needs help" else a.danger!!.title
+                report = Report("warning", a.from, "$what, ${if (a.sure) "confirmed" else "unconfirmed"}${if (a.text.isEmpty() || a.danger == null) "" else ": ${a.text}"}", a.at, if (isStranger(a.from)) ({ hide() }) else null)
+            })
         }
     }
 }

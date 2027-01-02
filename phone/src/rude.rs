@@ -1,5 +1,5 @@
-//! Covers up abusive words where strangers can write: the public chat, and pins and comments for everyone. On this phone only.
-//! Nothing is held back, as someone may be swearing about a fire. Not for warnings, nor between people who've met.
+//! Covers up abusive words where strangers can write: the public chat, pins and comments for everyone, and their warnings. On this
+//! phone only. Nothing is held back, as someone may be swearing about a fire. Not between people who've met.
 
 /// Slurs, and the strongest swearing and sexual words. Only words that mean little else, in small letters. Nothing about
 /// violence: "rape" or "shooting" may be just what people need to read.

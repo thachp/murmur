@@ -554,8 +554,11 @@ impl App {
         st.alerts = shown.into_iter().filter_map(|a| {
             let m = self.node().item(&a.id)?;
             let at = match m.body { Body::Warning { at, .. } | Body::Direction { at, .. } => at, _ => return None };
+            let text = clean(&a.text.unwrap_or_default());
+            // People who've met may swear as they like.
+            let text = if m.author == me || self.names.contains_key(&m.author) { text } else { rude::cover(&text) };
             Some(Alert { id: letters(&a.id), danger: a.hazard.map(|h| h.0.into()), square: a.hazard.map(|h| Square { x: h.1 .0, y: h.1 .1 }), sure: a.status == Status::Confirmed,
-                text: clean(&a.text.unwrap_or_default()), from: self.who(&m.author), at, backed: m.author == me || self.here.backed.contains(&a.id) })
+                text, from: self.who(&m.author), at, backed: m.author == me || self.here.backed.contains(&a.id) })
         }).collect();
         let plans = self.node().plans();
         self.here.seen.retain(|k, _| plans.contains(k));
@@ -1326,6 +1329,11 @@ impl Phone {
     /// Take a warning off our own screen. Others keep theirs.
     pub fn clear(&self, id: String) -> Result<(), Oops> {
         self.act(move |a| { let id = a.item(&id)?; let sure = a.node().is_confirmed(&id); a.here.cleared.insert((id, sure)); a.changed = true; Ok(()) })
+    }
+    /// The same for good: it doesn't come back once it's confirmed, as `clear` lets it. Only this one, not all from whoever sent it:
+    /// each warning to everyone is signed with a key of its own, so nobody can tell which come from the same person.
+    pub fn hide_warning(&self, id: String) -> Result<(), Oops> {
+        self.act(move |a| { let id = a.item(&id)?; a.here.cleared.extend([(id, false), (id, true)]); a.changed = true; Ok(()) })
     }
     pub fn back(&self, id: String) -> Result<(), Oops> { self.send(move |a| a.back(&id)) }
     pub fn plan(&self, p: NewPlan) -> Result<(), Oops> { self.send(move |a| a.plan(p)) }

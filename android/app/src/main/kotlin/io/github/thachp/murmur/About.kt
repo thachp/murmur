@@ -53,7 +53,7 @@ private fun About(close: () -> Unit, rules: () -> Unit, terms: () -> Unit) = Ove
         Say("Public chat and warnings can be read by anyone in the crowd.", 16, Quiet)
         Say("Only maps come from the internet. The map server sees your internet address and which 20 km area you're in. Your network can tell it's a map for Crowdhum.", 16, Quiet)
         Say("Help and rules", 18, bold = true, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
-        Say("To report someone, hold their message, or use the menu on a pin. For anything else, write to us.", 16, Quiet)
+        Say("To report someone, hold their message, or use the menu on a pin or warning. For anything else, write to us.", 16, Quiet)
         Big("Rules", Raised, Paper, tap = rules)
         val c = LocalContext.current
         Big(Us.MAIL, Raised, Paper) { c.write("No email app here. Write to ${Us.MAIL}.") }

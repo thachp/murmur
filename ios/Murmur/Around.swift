@@ -230,6 +230,7 @@ private struct AtMost: Layout {
 struct AlertRow: View {
     @Environment(Model.self) private var model
     let a: Alert, away: Away?
+    @State private var report: Report?
     var body: some View {
         // Swiped left, there's a button to take it off this phone.
         ScrollView(.horizontal) {
@@ -241,6 +242,14 @@ struct AlertRow: View {
         }
         .scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
         .accessibilityAction(named: "Clear") { Task { await model.clear(a) } }
+        // Here rather than as a menu, or the whole warning would be read out as one.
+        .accessibilityActions { if !a.from.isEmpty { more } }
+        .reporting($report)
+    }
+    /// What else can be done with someone else's.
+    @ViewBuilder private var more: some View {
+        Button("Hide this warning", systemImage: "eye.slash") { Task { await model.hide(a) } }
+        if !model.highRisk { Button("Report", systemImage: "exclamationmark.bubble", role: .destructive) { report = Report(what: "warning", from: a.from, text: "\(title), \(a.sure ? "confirmed" : "unconfirmed")\(a.text.isEmpty || a.danger == nil ? "" : ": " + a.text)", at: a.at, hide: isStranger(a.from) ? { await model.hide(a) } : nil) } }
     }
     private var ink: Color { a.sure ? .onAmber : .paper }
     private var fill: Color { a.danger?.fill ?? .amber }
@@ -250,7 +259,10 @@ struct AlertRow: View {
             Image(systemName: a.danger?.icon ?? "figure.walk").font(.system(size: 20, weight: .semibold)).foregroundStyle(fill)
                 .frame(width: 46, height: 46).background(a.sure ? Color.onAmber : fill.opacity(0.16), in: .circle).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) { Text(title).font(.headline); Spacer(minLength: 8); Text(ago(a.at)).font(.footnote.weight(.semibold)).foregroundStyle(a.sure ? Color.onAmber : .quiet) }
+                HStack(alignment: .firstTextBaseline) { Text(title).font(.headline); Spacer(minLength: 8); Text(ago(a.at)).font(.footnote.weight(.semibold)).foregroundStyle(a.sure ? Color.onAmber : .quiet)
+                    // Larger to the touch than it looks.
+                    if !a.from.isEmpty { Menu { more } label: { Image(systemName: "ellipsis").foregroundStyle(a.sure ? Color.onAmber : .quiet).frame(width: 44, height: 44).contentShape(.rect) }.padding(.vertical, -14).padding(.trailing, -12).padding(.leading, -8).accessibilityHidden(true) }
+                }
                 if let p = place { Label(p, systemImage: "location.fill").labelStyle(Tight()).font(.subheadline.weight(.semibold)) }
                 if !own { Label(a.sure ? "Confirmed" : a.danger == .help ? "Unconfirmed, so be careful" : "Unconfirmed, may be false", systemImage: a.sure ? "checkmark.seal.fill" : "questionmark.circle").labelStyle(Tight()).font(.subheadline.weight(.semibold)).foregroundStyle(a.sure ? Color.onAmber : fill) }
                 if let u = under { Text(u).font(.subheadline).foregroundStyle(a.sure ? Color.onAmber : .quiet) }

@@ -396,13 +396,17 @@ it's the real app, but nobody else is reached and nothing is saved except a stre
 
 The phone apps ask everyone to agree to a few rules before they start. They're under About too.
 
-**Report** is in the menu of a message, pin or comment from someone else, in everyday mode. There's no server to report to, so it
+**Report** is in the menu of a message, pin, comment or warning from someone else, in everyday mode. There's no server to report to, so it
 opens an email to the makers, with the text and the passing name in it, and nothing goes out unless you send it. A stranger is also hidden
 right away. The makers can't take anything back from other phones.
 
-In the public chat, and on lilac pins and their comments, each phone covers up slurs and the strongest swearing with stars, in a few
-languages. It's a short list and easy to get around. Nothing is held back, so that "s***, fire!" still gets through. Warnings and
-what people you've met write are left as they are.
+**Hide this warning**, in the same menu, takes a warning off your phone for good. Swiping it away and tapping Clear does too, but then it
+comes back once it's confirmed. Nobody can hide everything from whoever sent one to everyone: each is signed with a key of its own, so
+that it can't be tied to a person. Reporting a stranger's warning therefore hides only that one.
+
+In the public chat, on lilac pins and their comments, and in warnings from people you haven't met, each phone covers up slurs and the strongest swearing with stars, in a few
+languages. It's a short list and easy to get around. Nothing is held back, so that "s***, fire!" still gets through. What
+people you've met write is left as it is.
 
 ## Licenses
 

@@ -1697,6 +1697,12 @@ public protocol PhoneProtocol: AnyObject, Sendable {
     func hidePin(id: String, all: Bool) throws 
     
     /**
+     * The same for good: it doesn't come back once it's confirmed, as `clear` lets it. Only this one, not all from whoever sent it:
+     * each warning to everyone is signed with a key of its own, so nobody can tell which come from the same person.
+     */
+    func hideWarning(id: String) throws 
+    
+    /**
      * Join one more crowd, up to three, and show it. Nothing passes between them. Not in high-risk mode:
      * the same signals in several crowds tell whoever is in two of them that it's the same phone.
      */
@@ -2139,6 +2145,19 @@ open func hidePin(id: String, all: Bool)throws   {try rustCallWithError(FfiConve
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterBool.lower(all),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The same for good: it doesn't come back once it's confirmed, as `clear` lets it. Only this one, not all from whoever sent it:
+     * each warning to everyone is signed with a key of its own, so nobody can tell which come from the same person.
+     */
+open func hideWarning(id: String)throws   {try rustCallWithError(FfiConverterTypeOops_lift) {
+        uniffiCallStatus in
+    uniffi_murmur_phone_fn_method_phone_hide_warning(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 }
 }
@@ -8078,6 +8097,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_hide_pin() != 24940) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_murmur_phone_checksum_method_phone_hide_warning() != 56905) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_murmur_phone_checksum_method_phone_join_crowd() != 47345) {

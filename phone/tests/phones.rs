@@ -442,6 +442,35 @@ fn a_cleared_warning_is_gone_here_only_and_returns_once_confirmed() {
 }
 
 #[test]
+fn a_strangers_warning_has_its_swearing_covered_and_can_be_hidden_for_good() {
+    let (_rt, v) = room(3, 2);
+    until("connected", || v.iter().all(|a| a.see().near == 2));
+    // Ana and Ben have met. Cy is a stranger to both.
+    let (a, b) = (v[0].see().my_code, v[1].see().my_code);
+    v[0].p.meet(b, "Ben".into()).unwrap();
+    v[1].p.meet(a, "Ana".into()).unwrap();
+    until("reachable", || v[..2].iter().all(|p| p.see().contacts.iter().all(|c| c.reachable)));
+    v[2].p.warn(Danger::Fire, Square { x: 5, y: -6 }, "shit, get out".into(), true).unwrap();
+    until("warning", || v[..2].iter().all(|p| p.see().alerts.len() == 1));
+    let w = v[0].see().alerts[0].clone();
+    assert!(w.from == "Someone you haven't met" && w.text.is_empty());
+    v[1].p.hide_warning(w.id.clone()).unwrap();
+    until("hidden", || v[1].see().alerts.is_empty());
+    v[0].p.back(w.id.clone()).unwrap();
+    v[1].p.back(w.id.clone()).unwrap();
+    until("confirmed", || v[0].see().alerts.first().is_some_and(|a| a.sure));
+    assert_eq!(v[0].see().alerts[0].text, "s***, get out");
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(v[1].see().alerts.is_empty());
+    // Someone we've met writes as they like.
+    v[0].p.warn(Danger::Gas, Square { x: 1, y: 1 }, "shit, gas".into(), false).unwrap();
+    until("from Ana", || v[1].see().alerts.len() == 1);
+    v[1].p.back(v[1].see().alerts[0].id.clone()).unwrap();
+    until("confirmed too", || v[1].see().alerts[0].sure);
+    assert_eq!(v[1].see().alerts[0].text, "shit, gas");
+}
+
+#[test]
 fn new_messages_are_marked_until_looked_at() {
     let (_rt, v) = room(2, 2);
     until("connected", || v.iter().all(|a| a.see().near == 1));

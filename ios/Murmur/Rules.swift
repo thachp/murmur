@@ -52,10 +52,10 @@ struct Rules: View {
 
 /// Something someone wrote or shared, to tell the makers about.
 struct Report: Identifiable {
-    /// "message", "pin" or "comment".
+    /// "message", "pin", "comment" or "warning".
     let what: String
     let from: String, text: String, at: UInt64
-    /// Stops showing things from whoever it was. None for people we've met: they can be removed.
+    /// Stops showing things from whoever it was, or only this if it's a warning: strangers' can't be told apart. None for people we've met: they can be removed.
     var hide: (() async -> Void)?
     var id: String { "\(what) \(from) \(at)" }
 }
@@ -66,11 +66,11 @@ private struct Reporting: ViewModifier {
         content.confirmationDialog("What's wrong with it?", isPresented: .init { report != nil } set: { if !$0 { report = nil } }, titleVisibility: .visible, presenting: report) { r in
             ForEach(["Hate or threats", "Sexual content", "Private details or photos of someone", "Spam or a lie", "Something else"], id: \.self) { why in Button(why) { send(r, why) } }
         } message: { r in
-            Text("This opens an email to the makers of Crowdhum with this \(r.what) in it. They only get it if you send it, and then they see your email address. " + (r.hide == nil ? "To stop hearing from \(r.from), remove them under People." : "\(r.from) is hidden right away."))
+            Text("This opens an email to the makers of Crowdhum with this \(r.what) in it. They only get it if you send it, and then they see your email address. " + (r.hide == nil ? "To stop hearing from \(r.from), remove them under People." : r.what == "warning" ? "This warning is hidden right away. Strangers' warnings carry no name, so the same person's others can still show." : "\(r.from) is hidden right away."))
         }
     }
     private func send(_ r: Report, _ why: String) {
-        let text = "Reason: \(why)\nWhat: a \(r.what) from \(r.hide == nil ? "someone I've met" : r.from)\nWhen: \(Date(timeIntervalSince1970: TimeInterval(r.at)).formatted(.iso8601))\nText: \(r.text.isEmpty ? "(none)" : r.text)\n\nAnything to add, such as what a photo shows:\n"
+        let text = "Reason: \(why)\nWhat: a \(r.what) from \(r.hide == nil ? "someone I've met" : isStranger(r.from) ? "someone I haven't met" : r.from)\nWhen: \(Date(timeIntervalSince1970: TimeInterval(r.at)).formatted(.iso8601))\nText: \(r.text.isEmpty ? "(none)" : r.text)\n\nAnything to add, such as what a photo shows:\n"
         var u = URLComponents()
         (u.scheme, u.path) = ("mailto", Us.mail)
         u.queryItems = [.init(name: "subject", value: "Crowdhum report: \(why)"), .init(name: "body", value: text)]
