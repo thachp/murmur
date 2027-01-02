@@ -10,8 +10,8 @@ android {
         applicationId = "dev.crowdhum"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "1.0"
         // Real phones only, unless asked for the pretend ones: -Pabis=x86_64
         ndk { abiFilters += (project.findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",") }
     }
